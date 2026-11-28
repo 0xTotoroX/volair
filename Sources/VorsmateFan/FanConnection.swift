@@ -83,14 +83,15 @@ public final class FanConnection {
         let id = UUID()
         value.remoteObjectInterface = NSXPCInterface(with: FanHelperProtocol.self)
         value.setCodeSigningRequirement(requirement)
-        value.invalidationHandler = { [weak self] in
+        // Foundation 在 XPC 队列执行这些闭包，只有连接状态更新需要回到主 actor。
+        value.invalidationHandler = { @Sendable [weak self] in
             Task { @MainActor in
                 guard let self, self.connectionID == id else { return }
                 self.connection = nil
                 self.connectionID = nil
             }
         }
-        value.interruptionHandler = { [weak self] in
+        value.interruptionHandler = { @Sendable [weak self] in
             Task { @MainActor in
                 guard let self, self.connectionID == id else { return }
                 self.invalidate()
