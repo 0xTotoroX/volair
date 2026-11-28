@@ -1,5 +1,5 @@
 // [INPUT]: 可替换风扇驱动、已存档位、保存回调与工作区睡眠 / 唤醒事件。
-// [OUTPUT]: 跨启动恢复、睡眠与关机前释放 / 唤醒或失败恢复、安静读数刷新及独立的手动处理状态。
+// [OUTPUT]: 跨启动恢复、睡眠与关机前释放 / 唤醒或失败恢复、安静读数刷新及独立的回读错误与手动处理状态。
 // [POS]: 界面与助手的装配；串行请求和代次检查阻止迟到回读与停用后接管。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -10,7 +10,8 @@ import VorsmateFan
 @MainActor
 final class FanModel: ObservableObject {
     @Published private(set) var snapshot = FanSnapshot()
-    @Published private(set) var error: String?
+    @Published private var operationError: String?
+    @Published private var statusReadError: String?
     @Published private(set) var busy = false
     @Published private(set) var helperEnabled = false
     @Published private(set) var needsApproval = false
@@ -29,6 +30,7 @@ final class FanModel: ObservableObject {
     private var releasingForShutdown = false
     private var panelVisible = false
     private var refreshing = false
+    var error: String? { statusReadError ?? operationError }
     var polling: Bool { timer != nil }
     var competingApp: String? { driver.competingApp }
 
@@ -126,15 +128,23 @@ final class FanModel: ObservableObject {
                     self.snapshot = try self.driver.read()
                 }
                 self.controlConfirmed = true
-                if self.error == nil || self.error == FanFailure.competingTool.localizedDescription {
-                    self.error = nil
+                self.statusReadError = nil
+                if self.operationError == FanFailure.competingTool.localizedDescription {
+                    self.operationError = nil
                 }
             } catch {
                 guard self.revision == token, !self.releasingForShutdown else { return }
-                self.error = error.localizedDescription
+                self.setReadFailure(error)
                 self.controlConfirmed = !self.helperEnabled
                 self.readLocal()
             }
+        }
+    }
+    private func setReadFailure(_ error: Error) {
+        if let failure = error as? FanFailure, case .competingTool = failure {
+            operationError = failure.localizedDescription
+        } else {
+            statusReadError = error.localizedDescription
         }
     }
     private func readLocal() {
@@ -146,17 +156,17 @@ final class FanModel: ObservableObject {
                 reading.safetyClearedFixedFanIDs = snapshot.safetyClearedFixedFanIDs
             }
             snapshot = reading
-        } catch { self.error = error.localizedDescription }
+        } catch { self.statusReadError = error.localizedDescription }
     }
     func configure(id: Int, profile: FanProfile) {
         guard active, !sleeping, !releasingForShutdown, !busy else { return }
         authorization()
         guard competingApp == nil else {
-            error = FanFailure.competingTool.localizedDescription
+            operationError = FanFailure.competingTool.localizedDescription
             return
         }
         guard helperEnabled else {
-            error = FanFailure.notAuthorized.localizedDescription
+            operationError = FanFailure.notAuthorized.localizedDescription
             return
         }
         let previousSaved = savedProfiles
@@ -186,13 +196,14 @@ final class FanModel: ObservableObject {
                 }
                 self.savedProfiles = persistTarget
                 self.snapshot = state
+                self.statusReadError = nil
                 do {
                     try self.persist(persistTarget)
                     self.controlConfirmed = true
-                    self.error = nil
+                    self.operationError = nil
                 } catch {
                     self.savedProfiles = previousSaved
-                    self.error = error.localizedDescription
+                    self.operationError = error.localizedDescription
                     let rollbackProfile = previousSaved[id] ?? FanProfile()
                     if let rolledBack = try? await self.driver.request(
                         FanCommand(action: .configure, fanID: id, profile: rollbackProfile)),
@@ -205,13 +216,14 @@ final class FanModel: ObservableObject {
             } catch {
                 guard self.revision == token, !self.releasingForShutdown else { return }
                 self.savedProfiles = previousSaved
-                self.error = error.localizedDescription
+                self.operationError = self.commandErrorMessage(error)
                 self.controlConfirmed = false
                 if let state = try? await self.driver.request(FanCommand(action: .status)),
                     self.revision == token, !self.releasingForShutdown
                 {
                     self.applySnapshot(state)
                     self.controlConfirmed = true
+                    self.statusReadError = nil
                 }
             }
         }
@@ -246,7 +258,7 @@ final class FanModel: ObservableObject {
                         do {
                             _ = try await self.driver.request(
                                 FanCommand(action: .configure, fanID: id, profile: profiles[id]))
-                        } catch { failures.append("风扇 \(id + 1)：\(error.localizedDescription)") }
+                        } catch { failures.append("风扇 \(id + 1)：\(self.commandErrorMessage(error))") }
                     }
                     let state = try await self.driver.request(FanCommand(action: .status))
                     guard self.revision == token, !self.releasingForShutdown else { return }
@@ -255,19 +267,27 @@ final class FanModel: ObservableObject {
                     self.snapshot = try self.driver.read()
                 }
                 self.controlConfirmed = true
+                self.statusReadError = nil
                 if !failures.isEmpty {
-                    self.error = failures.joined(separator: "；")
-                } else if self.error == nil || self.error == FanFailure.competingTool.localizedDescription {
-                    self.error = nil
+                    self.operationError = failures.joined(separator: "；")
+                } else if self.operationError == FanFailure.competingTool.localizedDescription {
+                    self.operationError = nil
                 }
             } catch {
                 guard self.revision == token, !self.releasingForShutdown else { return }
-                self.error = error.localizedDescription
+                self.setReadFailure(error)
                 self.controlConfirmed = false
                 self.readLocal()
             }
         }
     }
+    private func commandErrorMessage(_ error: Error) -> String {
+        if let failure = error as? FanFailure, case .connectionTimeout = failure {
+            return "风扇助手未确认此次调速。"
+        }
+        return error.localizedDescription
+    }
+
     private func applySnapshot(_ state: FanSnapshot) {
         snapshot = state
         let clearedIDs = state.safetyClearedFixedFanIDs.filter { savedProfiles[$0]?.mode == .fixed }
@@ -280,7 +300,7 @@ final class FanModel: ObservableObject {
         do {
             try persist(updated)
         } catch {
-            self.error = error.localizedDescription
+            self.operationError = error.localizedDescription
         }
     }
     func willSleep() {
@@ -307,9 +327,10 @@ final class FanModel: ObservableObject {
                     if self.revision == token {
                         self.snapshot = state
                         self.controlConfirmed = true
+                        self.statusReadError = nil
                     }
                 }
-            } catch { if self.revision == token { self.error = error.localizedDescription } }
+            } catch { if self.revision == token { self.statusReadError = error.localizedDescription } }
             self.driver.invalidate()
         }
     }
@@ -327,7 +348,8 @@ final class FanModel: ObservableObject {
         if revision == token {
             snapshot = state
             controlConfirmed = true
-            error = nil
+            operationError = nil
+            statusReadError = nil
         }
         driver.invalidate()
     }
@@ -349,7 +371,7 @@ final class FanModel: ObservableObject {
         do {
             try driver.install()
             restoreSavedProfiles()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.operationError = error.localizedDescription }
     }
     func uninstallHelper() {
         guard !preview, !busy else { return }
@@ -364,9 +386,10 @@ final class FanModel: ObservableObject {
                 try await self.driver.uninstall()
                 self.driver.invalidate()
                 self.authorization()
+                self.statusReadError = nil
                 self.readLocal()
-                self.error = nil
-            } catch { self.error = error.localizedDescription }
+                self.operationError = nil
+            } catch { self.operationError = error.localizedDescription }
         }
     }
     // 测试等待模型队列，不调用真实硬件。
