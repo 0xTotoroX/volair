@@ -1,5 +1,5 @@
 // [INPUT]: UnattendedAuthAX 辅助功能 / 验签工具、NSWorkspace 与锁屏/唤醒通知。
-// [OUTPUT]: 授权弹窗模型、驱动协议、事件驱动系统监听/批准实现（含软件权限许可）与纯内存预览驱动。
+// [OUTPUT]: 授权弹窗模型、驱动协议、事件驱动系统监听与批准、需本人确认的权限提示与内存预览驱动。
 // [POS]: VorsmateSystem 无人值守授权驱动核心；已有弹窗和未匹配请求仅保留本人确认或忽略，受阻绝不伪装已批准。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -118,14 +118,14 @@ public final class PreviewUnattendedAuthDriver: UnattendedAuthSystemDriver {
 public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
     public let isPreview = false
 
-    private static let authHostBundleIDs: Set<String> = [
+    private nonisolated static let authHostBundleIDs: Set<String> = [
         "com.apple.SecurityAgent",
         "com.apple.coreservices.uiagent",
         "com.apple.CoreServicesUIAgent",
         "com.apple.LocalAuthentication.UIAgent",
         "com.apple.CoreAuthenticationUI",
     ]
-    private static let authHostNameFragments = [
+    private nonisolated static let authHostNameFragments = [
         "SecurityAgent",
         "CoreServicesUIAgent",
         "coreautha",
@@ -163,6 +163,16 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         let detectedAt: Date
     }
 
+    // 工作队列只读取这些 AX 对象，创建快照后交给主 actor 更新会话。
+    private struct EmbeddedAuthWindow: @unchecked Sendable {
+        let pid: pid_t
+        let window: AXUIElement
+        let inspected: UnattendedAuthInspectedDialog
+        var fallbackName = "密码与通行密钥"
+        var category: UnattendedAuthDialogCategory = .credentialAndAppAuth
+        var fallbackPasswordField: AXUIElement?
+    }
+
     public enum WindowPresence: Equatable, Sendable {
         case present
         case absent
@@ -179,6 +189,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
     private var recentFingerprints: [String: Date] = [:]
     private var handledWindows: [pid_t: [AXUIElement]] = [:]
     private var embeddedAuthApplicationObserver: NSKeyValueObservation?
+    private let embeddedAuthReadQueue = DispatchQueue(label: "app.vorsmate.unattended-auth.read")
     private var embeddedAuthScanTask: Task<Void, Never>?
     private var appPermissionScanTask: Task<Void, Never>?
     private var monitoringID: UUID?
@@ -249,7 +260,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 isExisting: true)
         }
         attachEmbeddedAuthObservers()
-        _ = inspectEmbeddedAuthDialogs(isExisting: true)
+        scheduleEmbeddedAuthScan(isExisting: true)
     }
 
     public func stopMonitoring() {
@@ -365,11 +376,11 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         return await verifyDialogDismissed(tracked, monitoringID: capturedMonitoringID)
     }
 
-    public static func isVerifiedAppleProcess(pid: pid_t) -> Bool {
+    public nonisolated static func isVerifiedAppleProcess(pid: pid_t) -> Bool {
         UnattendedAuthAX.isVerifiedAppleProcess(pid: pid)
     }
 
-    public static func matchesAuthHost(bundleIdentifier: String?, processNames: [String]) -> Bool {
+    public nonisolated static func matchesAuthHost(bundleIdentifier: String?, processNames: [String]) -> Bool {
         if let bundleID = bundleIdentifier,
             authHostBundleIDs.contains(where: { $0.caseInsensitiveCompare(bundleID) == .orderedSame })
         {
@@ -380,7 +391,8 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    public static func matchesEmbeddedAuthService(bundleIdentifier: String?, processNames: [String]) -> Bool {
+    public nonisolated static func matchesEmbeddedAuthService(bundleIdentifier: String?, processNames: [String]) -> Bool
+    {
         if let bundleID = bundleIdentifier,
             embeddedAuthServiceBundleIDs.contains(where: { $0.caseInsensitiveCompare(bundleID) == .orderedSame })
         {
@@ -391,7 +403,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    public static func matchesPrivacyAuthHost(bundleIdentifier: String?) -> Bool {
+    public nonisolated static func matchesPrivacyAuthHost(bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier else { return false }
         return bundleIdentifier.caseInsensitiveCompare(privacyExtensionID) == .orderedSame
             || bundleIdentifier.caseInsensitiveCompare(systemSettingsID) == .orderedSame
@@ -410,6 +422,10 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
 
     public static func matchesAppPermissionPrompt(texts: [String], buttonTitles: [String]) -> Bool {
         UnattendedAuthAX.matchesAppPermissionPrompt(texts: texts, buttonTitles: buttonTitles)
+    }
+
+    public static func manualAppPermissionReason(texts: [String], buttonTitles: [String]) -> String? {
+        UnattendedAuthAX.manualAppPermissionReason(texts: texts, buttonTitles: buttonTitles)
     }
 
     public static func isPasswordRejectedText(_ text: String) -> Bool {
@@ -565,7 +581,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    private func verifiedControlPID(
+    private nonisolated func verifiedControlPID(
         for element: AXUIElement,
         category: UnattendedAuthDialogCategory,
         fallbackHostPID: pid_t
@@ -706,14 +722,17 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    private func scheduleEmbeddedAuthScan() {
-        embeddedAuthScanTask?.cancel()
+    private func scheduleEmbeddedAuthScan(isExisting: Bool = false) {
+        guard embeddedAuthScanTask == nil, let expectedID = monitoringID else { return }
         embeddedAuthScanTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.monitoringID == expectedID { self.embeddedAuthScanTask = nil }
+            }
             // 后台服务可能先注册，界面弹层与远程密码框随后才挂入窗口树。
             for delay in [0, 150, 450, 900, 1_500] {
                 if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
-                guard !Task.isCancelled, let self, self.monitoring else { return }
-                if self.inspectEmbeddedAuthDialogs(isExisting: false) { return }
+                guard !Task.isCancelled, let self, self.monitoringID == expectedID else { return }
+                if await self.inspectEmbeddedAuthDialogs(isExisting: isExisting, monitoringID: expectedID) { return }
             }
         }
     }
@@ -731,31 +750,38 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    private func inspectEmbeddedAuthDialogs(isExisting: Bool) -> Bool {
-        var found = false
-        if inspectPrivacySettingsDialogs(isExisting: isExisting) {
-            found = true
-        }
-        if inspectRunningEmbeddedAuthServices(isExisting: isExisting) {
-            found = true
-        }
-        if hasRunningEmbeddedAuthService() {
-            if inspectFocusedEmbeddedPasswordField(isExisting: isExisting) {
-                found = true
-            }
-            if inspectFrontmostEmbeddedSheets(isExisting: isExisting) {
-                found = true
+    private func inspectEmbeddedAuthDialogs(isExisting: Bool, monitoringID expectedID: UUID) async -> Bool {
+        let windows = await withCheckedContinuation { continuation in
+            embeddedAuthReadQueue.async {
+                continuation.resume(returning: self.readEmbeddedAuthDialogs())
             }
         }
-        return found
+        guard !Task.isCancelled, monitoringID == expectedID else { return false }
+        for snapshot in windows {
+            report(
+                window: snapshot.window, pid: snapshot.pid, fallbackName: snapshot.fallbackName,
+                category: snapshot.category, isExisting: isExisting, inspected: snapshot.inspected,
+                fallbackPasswordField: snapshot.fallbackPasswordField)
+        }
+        return !windows.isEmpty
     }
 
-    private func inspectPrivacySettingsDialogs(isExisting: Bool) -> Bool {
-        var found = false
+    private nonisolated func readEmbeddedAuthDialogs() -> [EmbeddedAuthWindow] {
+        var windows = readPrivacySettingsDialogs()
+        let services = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && isEmbeddedAuthService($0) }
+        guard !services.isEmpty else { return windows }
+        windows += services.flatMap { Self.readEmbeddedAuthWindows(pid: $0.processIdentifier) }
+        if let focused = readFocusedEmbeddedPasswordField() { windows.append(focused) }
+        windows += readFrontmostEmbeddedSheets()
+        return windows
+    }
+
+    private nonisolated func readPrivacySettingsDialogs() -> [EmbeddedAuthWindow] {
+        var windows: [EmbeddedAuthWindow] = []
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.privacyExtensionID)
         where !app.isTerminated && Self.isVerifiedAppleProcess(pid: app.processIdentifier) {
             let pid = app.processIdentifier
-            let appElement = AXUIElementCreateApplication(pid)
+            let appElement = Self.authReadApplication(pid: pid)
             // 系统设置拥有窗口，隐私与安全扩展的焦点窗口指向内嵌弹层。
             guard let sheet = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
                 UnattendedAuthAX.copyStringAttribute(sheet, kAXRoleAttribute) == kAXSheetRole
@@ -764,71 +790,70 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             guard inspected.passwordField != nil || inspected.usePasswordButton != nil, !inspected.texts.isEmpty else {
                 continue
             }
-            found = true
-            report(
-                window: sheet, pid: pid, fallbackName: "隐私与安全", category: .privacySettings,
-                isExisting: isExisting, inspected: inspected)
+            windows.append(
+                EmbeddedAuthWindow(
+                    pid: pid, window: sheet, inspected: inspected, fallbackName: "隐私与安全",
+                    category: .privacySettings))
         }
-        if !found {
+        if windows.isEmpty {
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.systemSettingsID)
             where !app.isTerminated && Self.isVerifiedAppleProcess(pid: app.processIdentifier) {
                 let pid = app.processIdentifier
-                let appElement = AXUIElementCreateApplication(pid)
+                let appElement = Self.authReadApplication(pid: pid)
                 for sheet in UnattendedAuthAX.collectSheets(of: appElement) {
                     let inspected = UnattendedAuthAX.inspectWindow(sheet)
                     guard inspected.passwordField != nil || inspected.usePasswordButton != nil,
                         !inspected.texts.isEmpty
                     else { continue }
-                    found = true
-                    report(
-                        window: sheet, pid: pid, fallbackName: "隐私与安全", category: .privacySettings,
-                        isExisting: isExisting, inspected: inspected)
+                    windows.append(
+                        EmbeddedAuthWindow(
+                            pid: pid, window: sheet, inspected: inspected, fallbackName: "隐私与安全",
+                            category: .privacySettings))
                 }
             }
         }
-        return found
+        return windows
     }
 
-    private func inspectRunningEmbeddedAuthServices(isExisting: Bool) -> Bool {
-        var found = false
-        for app in NSWorkspace.shared.runningApplications where !app.isTerminated && isEmbeddedAuthService(app) {
-            let pid = app.processIdentifier
-            let appElement = AXUIElementCreateApplication(pid)
-            var candidates: [AXUIElement] = []
-            var value: CFTypeRef?
-            if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &value) == .success,
-                let windows = value as? [AXUIElement]
-            {
-                candidates.append(contentsOf: windows)
-            }
-            if let focused = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
-                !candidates.contains(where: { CFEqual($0, focused) })
-            {
-                candidates.append(focused)
-            }
-            for sheet in UnattendedAuthAX.collectSheets(of: appElement)
-            where !candidates.contains(where: { CFEqual($0, sheet) }) {
+    private nonisolated static func authReadApplication(pid: pid_t) -> AXUIElement {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.25)
+        return element
+    }
+
+    private nonisolated static func readEmbeddedAuthWindows(pid: pid_t) -> [EmbeddedAuthWindow] {
+        let appElement = authReadApplication(pid: pid)
+        let messageTimeout: Float = 0.25
+        var value: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &value)
+        guard status != .cannotComplete else { return [] }
+        var candidates = value as? [AXUIElement] ?? []
+        if let focused = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
+            !candidates.contains(where: { CFEqual($0, focused) })
+        {
+            candidates.append(focused)
+        }
+        for window in candidates {
+            AXUIElementSetMessagingTimeout(window, messageTimeout)
+            for sheet in UnattendedAuthAX.copySheets(window) where !candidates.contains(where: { CFEqual($0, sheet) }) {
+                AXUIElementSetMessagingTimeout(sheet, messageTimeout)
                 candidates.append(sheet)
             }
-            for window in candidates {
-                let inspected = UnattendedAuthAX.inspectWindow(window)
-                guard inspected.passwordField != nil || inspected.usePasswordButton != nil else { continue }
-                found = true
-                report(
-                    window: window, pid: pid, fallbackName: "密码与通行密钥", category: .credentialAndAppAuth,
-                    isExisting: isExisting, inspected: inspected)
-            }
         }
-        return found
+        return candidates.compactMap { window in
+            let inspected = UnattendedAuthAX.inspectWindow(window)
+            guard inspected.passwordField != nil || inspected.usePasswordButton != nil else { return nil }
+            return EmbeddedAuthWindow(pid: pid, window: window, inspected: inspected)
+        }
     }
 
-    private func inspectFocusedEmbeddedPasswordField(isExisting: Bool) -> Bool {
-        guard let focused = UnattendedAuthAX.focusedUIElement() else { return false }
+    private nonisolated func readFocusedEmbeddedPasswordField() -> EmbeddedAuthWindow? {
+        guard let focused = UnattendedAuthAX.focusedUIElement() else { return nil }
         let focusedPID = UnattendedAuthAX.pid(of: focused)
         guard let focusedApp = NSRunningApplication(processIdentifier: focusedPID),
             !focusedApp.isTerminated,
             isEmbeddedAuthService(focusedApp) || isAuthHost(focusedApp)
-        else { return false }
+        else { return nil }
 
         let fallbackField = UnattendedAuthAX.isSecureTextField(focused) ? focused : nil
         let frontmost = NSWorkspace.shared.frontmostApplication
@@ -845,11 +870,9 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             if containerIsAuth || containerRole == kAXSheetRole {
                 let inspected = UnattendedAuthAX.inspectWindow(container, fallbackPasswordField: fallbackField)
                 if hasTrustedEmbeddedControl(inspected, category: .credentialAndAppAuth, fallbackPID: focusedPID) {
-                    report(
-                        window: container, pid: containerPID, fallbackName: fallbackName,
-                        category: .credentialAndAppAuth, isExisting: isExisting, inspected: inspected,
+                    return EmbeddedAuthWindow(
+                        pid: containerPID, window: container, inspected: inspected, fallbackName: fallbackName,
                         fallbackPasswordField: fallbackField)
-                    return true
                 }
             } else {
                 // 若容器是普通宿主应用主窗口，优先取其最内层 AXSheet。
@@ -858,54 +881,48 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                     let sheetPID = UnattendedAuthAX.pid(of: sheet)
                     let inspected = UnattendedAuthAX.inspectWindow(sheet, fallbackPasswordField: fallbackField)
                     if hasTrustedEmbeddedControl(inspected, category: .credentialAndAppAuth, fallbackPID: focusedPID) {
-                        report(
-                            window: sheet, pid: sheetPID, fallbackName: fallbackName,
-                            category: .credentialAndAppAuth, isExisting: isExisting, inspected: inspected,
+                        return EmbeddedAuthWindow(
+                            pid: sheetPID, window: sheet, inspected: inspected, fallbackName: fallbackName,
                             fallbackPasswordField: fallbackField)
-                        return true
                     }
                 }
             }
         }
 
         // 回退到焦点应用自身的窗口，或前台应用的最内层弹层。
-        let focusedAppElement = AXUIElementCreateApplication(focusedPID)
+        let focusedAppElement = Self.authReadApplication(pid: focusedPID)
         if let appWindow = UnattendedAuthAX.copyElementAttribute(focusedAppElement, kAXFocusedWindowAttribute) {
             let inspected = UnattendedAuthAX.inspectWindow(appWindow, fallbackPasswordField: fallbackField)
             if hasTrustedEmbeddedControl(inspected, category: .credentialAndAppAuth, fallbackPID: focusedPID) {
-                report(
-                    window: appWindow, pid: focusedPID, fallbackName: fallbackName,
-                    category: .credentialAndAppAuth, isExisting: isExisting, inspected: inspected,
+                return EmbeddedAuthWindow(
+                    pid: focusedPID, window: appWindow, inspected: inspected, fallbackName: fallbackName,
                     fallbackPasswordField: fallbackField)
-                return true
             }
         }
         if let frontmost, !frontmost.isTerminated {
-            let sheets = UnattendedAuthAX.collectSheets(of: AXUIElementCreateApplication(frontmost.processIdentifier))
+            let sheets = UnattendedAuthAX.collectSheets(of: Self.authReadApplication(pid: frontmost.processIdentifier))
             for sheet in sheets.reversed() {
                 let sheetPID = UnattendedAuthAX.pid(of: sheet)
                 let inspected = UnattendedAuthAX.inspectWindow(sheet, fallbackPasswordField: fallbackField)
                 if hasTrustedEmbeddedControl(inspected, category: .credentialAndAppAuth, fallbackPID: focusedPID) {
-                    report(
-                        window: sheet, pid: sheetPID, fallbackName: fallbackName,
-                        category: .credentialAndAppAuth, isExisting: isExisting, inspected: inspected,
+                    return EmbeddedAuthWindow(
+                        pid: sheetPID, window: sheet, inspected: inspected, fallbackName: fallbackName,
                         fallbackPasswordField: fallbackField)
-                    return true
                 }
             }
         }
-        return false
+        return nil
     }
 
-    private func inspectFrontmostEmbeddedSheets(isExisting: Bool) -> Bool {
+    private nonisolated func readFrontmostEmbeddedSheets() -> [EmbeddedAuthWindow] {
         guard let frontmost = NSWorkspace.shared.frontmostApplication,
             !frontmost.isTerminated,
             !isAuthHost(frontmost),
             !Self.matchesPrivacyAuthHost(bundleIdentifier: frontmost.bundleIdentifier)
-        else { return false }
+        else { return [] }
 
         let pid = frontmost.processIdentifier
-        let appElement = AXUIElementCreateApplication(pid)
+        let appElement = Self.authReadApplication(pid: pid)
         var candidates = UnattendedAuthAX.collectSheets(of: appElement)
         if let focused = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
             UnattendedAuthAX.copyStringAttribute(focused, kAXRoleAttribute) == kAXSheetRole,
@@ -914,22 +931,17 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             candidates.append(focused)
         }
 
-        var found = false
         let fallbackName = frontmost.localizedName ?? "密码与通行密钥"
-        for sheet in candidates.reversed() {
+        return candidates.reversed().compactMap { sheet in
             let inspected = UnattendedAuthAX.inspectWindow(sheet)
             guard hasTrustedEmbeddedControl(inspected, category: .credentialAndAppAuth, fallbackPID: pid) else {
-                continue
+                return nil
             }
-            found = true
-            report(
-                window: sheet, pid: pid, fallbackName: fallbackName, category: .credentialAndAppAuth,
-                isExisting: isExisting, inspected: inspected)
+            return EmbeddedAuthWindow(pid: pid, window: sheet, inspected: inspected, fallbackName: fallbackName)
         }
-        return found
     }
 
-    private func hasTrustedEmbeddedControl(
+    private nonisolated func hasTrustedEmbeddedControl(
         _ inspected: UnattendedAuthInspectedDialog,
         category: UnattendedAuthDialogCategory,
         fallbackPID: pid_t
@@ -977,7 +989,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
     }
 
-    private func isAuthHost(_ app: NSRunningApplication) -> Bool {
+    private nonisolated func isAuthHost(_ app: NSRunningApplication) -> Bool {
         let names = [app.localizedName, app.executableURL?.lastPathComponent].compactMap { $0 }
         guard Self.matchesAuthHost(bundleIdentifier: app.bundleIdentifier, processNames: names) else {
             return false
@@ -985,7 +997,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         return Self.isVerifiedAppleProcess(pid: app.processIdentifier)
     }
 
-    private func isAppPermissionHost(_ app: NSRunningApplication) -> Bool {
+    private nonisolated func isAppPermissionHost(_ app: NSRunningApplication) -> Bool {
         let names = [app.localizedName, app.executableURL?.lastPathComponent].compactMap { $0 }
         guard Self.matchesAppPermissionHost(bundleIdentifier: app.bundleIdentifier, processNames: names) else {
             return false
@@ -1027,7 +1039,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         return found
     }
 
-    private func isEmbeddedAuthService(_ app: NSRunningApplication) -> Bool {
+    private nonisolated func isEmbeddedAuthService(_ app: NSRunningApplication) -> Bool {
         let names = [app.localizedName, app.executableURL?.lastPathComponent].compactMap { $0 }
         guard Self.matchesEmbeddedAuthService(bundleIdentifier: app.bundleIdentifier, processNames: names) else {
             return false
@@ -1089,12 +1101,12 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                         isExisting: false, inspected: inspected)
                 }
             } else {
-                _ = inspectEmbeddedAuthDialogs(isExisting: false)
+                scheduleEmbeddedAuthScan()
             }
             return
         }
         if let app, !app.isTerminated, isEmbeddedAuthService(app) {
-            _ = inspectEmbeddedAuthDialogs(isExisting: false)
+            scheduleEmbeddedAuthScan()
             return
         }
         if let app, !app.isTerminated, isAppPermissionHost(app) {
@@ -1181,21 +1193,19 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         if trackedDialogs.values.contains(where: { $0.pid == pid && CFEqual($0.window, window) }) { return false }
         let hasPassword = inspected.passwordField != nil
         let isTouchIDOnly = !hasPassword && inspected.usePasswordButton != nil
+        let permissionReason = Self.manualAppPermissionReason(
+            texts: inspected.texts, buttonTitles: inspected.buttonTitles)
+        let matchesPermission =
+            permissionReason != nil
+            || (inspected.permissionApproveButton != nil
+                && Self.matchesAppPermissionPrompt(texts: inspected.texts, buttonTitles: inspected.buttonTitles))
         var effectiveCategory = category
-        if category == .systemAdmin
-            && !hasPassword
-            && !isTouchIDOnly
-            && inspected.permissionApproveButton != nil
-            && Self.matchesAppPermissionPrompt(texts: inspected.texts, buttonTitles: inspected.buttonTitles)
-        {
+        if category == .systemAdmin && !hasPassword && !isTouchIDOnly && matchesPermission {
             effectiveCategory = .appPermissions
         }
+        let manualReason = manualReason ?? (effectiveCategory == .appPermissions ? permissionReason : nil)
         if effectiveCategory == .appPermissions {
-            guard !hasPassword,
-                !isTouchIDOnly,
-                inspected.permissionApproveButton != nil,
-                Self.matchesAppPermissionPrompt(texts: inspected.texts, buttonTitles: inspected.buttonTitles)
-            else { return false }
+            guard !hasPassword, !isTouchIDOnly, matchesPermission else { return false }
         } else {
             if (effectiveCategory == .privacySettings || effectiveCategory == .credentialAndAppAuth
                 || manualReason != nil)

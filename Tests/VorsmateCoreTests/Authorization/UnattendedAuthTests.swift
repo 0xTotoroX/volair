@@ -897,6 +897,31 @@ struct UnattendedAuthTests {
         #expect(!SystemUnattendedAuthDriver.isVerifiedAppleProcess(pid: getpid()))
     }
 
+    @Test(
+        "相机扩展提示与直接录屏请求保留本人确认",
+        arguments: [
+            (
+                ["“Remio Host”想使用新相机扩展", "你可以在“登录项与扩展”中启用此扩展。"],
+                ["打开系统设置", "好"],
+                "请在系统设置的登录项与扩展中启用相机扩展"
+            ),
+            (
+                ["“Remio Host”正在请求绕过系统无痕浏览窗口选择器，直接访问屏幕和音频。"],
+                ["打开系统设置", "允许"],
+                "直接访问屏幕与音频需由本人确认"
+            ),
+            (
+                ["Allow Example to bypass the system private window picker and directly access the screen and audio."],
+                ["Don’t Allow", "Allow"],
+                "直接访问屏幕与音频需由本人确认"
+            ),
+        ])
+    func sensitivePermissionPromptsRemainManual(texts: [String], titles: [String], reason: String) {
+        #expect(SystemUnattendedAuthDriver.manualAppPermissionReason(texts: texts, buttonTitles: titles) == reason)
+        #expect(!SystemUnattendedAuthDriver.matchesAppPermissionPrompt(texts: texts, buttonTitles: titles))
+        #expect(SystemUnattendedAuthDriver.manualAppPermissionReason(texts: ["普通系统提示"], buttonTitles: titles) == nil)
+    }
+
     @Test("软件权限许可弹窗正反文案识别与请求方提取准确")
     func appPermissionPromptMatchingAndRequesterExtraction() {
         #expect(
