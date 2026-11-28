@@ -1,5 +1,5 @@
 // [INPUT]: ApplicationServices 辅助功能元素、CoreGraphics 键盘事件与 Security 代码签名核验。
-// [OUTPUT]: Apple 系统进程验签、有界 AX 弹窗/弹层遍历、软件权限许可识别、窗口存活判定与受控键盘提交辅助函数。
+// [OUTPUT]: Apple 系统进程验签、有界 AX 弹窗/弹层遍历、软件权限及本人确认提示识别、窗口存活判定与受控键盘提交辅助函数。
 // [POS]: VorsmateSystem 无人值守授权底层 AX / 签名工具；仅供 SystemUnattendedAuthDriver 调用，不读取密码框内容。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -146,6 +146,7 @@ enum UnattendedAuthAX {
     }
 
     static func matchesAppPermissionPrompt(texts: [String], buttonTitles: [String]) -> Bool {
+        guard manualAppPermissionReason(texts: texts, buttonTitles: buttonTitles) == nil else { return false }
         let hasAllowButton = buttonTitles.contains {
             permissionPrimaryApproveTitles.contains($0) || permissionFallbackApproveTitles.contains($0)
         }
@@ -172,6 +173,28 @@ enum UnattendedAuthAX {
             lower.contains("allow ")
             && englishPermissionAllowPhrases.contains(where: { lower.contains($0) })
         return matchesEnglishVerb || matchesEnglishAllow
+    }
+
+    static func manualAppPermissionReason(texts: [String], buttonTitles: [String]) -> String? {
+        let prompt = texts.joined(separator: " ").lowercased()
+        let bypassesScreenPicker =
+            (prompt.contains("绕过系统") && prompt.contains("窗口选择器") && prompt.contains("屏幕")
+                && prompt.contains("音频"))
+            || (prompt.contains("bypass") && prompt.contains("window picker") && prompt.contains("screen")
+                && prompt.contains("audio"))
+        if bypassesScreenPicker, buttonTitles.contains(where: permissionPrimaryApproveTitles.contains) {
+            return "直接访问屏幕与音频需由本人确认"
+        }
+
+        let announcesCameraExtension =
+            prompt.contains("想使用新相机扩展") || prompt.contains("wants to use a new camera extension")
+        if announcesCameraExtension,
+            buttonTitles.contains("打开系统设置") || buttonTitles.contains("Open System Settings"),
+            buttonTitles.contains(where: permissionFallbackApproveTitles.contains)
+        {
+            return "请在系统设置的登录项与扩展中启用相机扩展"
+        }
+        return nil
     }
 
     private static func buttonTitle(for button: AXUIElement) -> String {
