@@ -1,5 +1,5 @@
 // [INPUT]: Apple Music 原始封面读取器与 Eagle 本机回环接口。
-// [OUTPUT]: 按文件夹分页去重、保留歌曲和专辑信息的封面收藏结果。
+// [OUTPUT]: 按文件夹分页去重，传递原始图片字节并回读实际入库结果。
 // [POS]: 视频和内容工作流之外的独立收藏适配器。预检不写 Eagle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Darwin
@@ -19,6 +19,7 @@ public enum MusicCoverError: LocalizedError, Equatable, Sendable {
     case noArtwork
     case eagleUnavailable
     case eagleResponse
+    case eagleImportUnconfirmed
     case busy
     case localStorage
 
@@ -31,6 +32,7 @@ public enum MusicCoverError: LocalizedError, Equatable, Sendable {
         case .noArtwork: "当前歌曲没有可读取的封面。"
         case .eagleUnavailable: "请打开 Eagle 并载入素材库。"
         case .eagleResponse: "Eagle 未能完成请求，请检查当前素材库。"
+        case .eagleImportUnconfirmed: "暂未确认封面已入库，请在 Eagle 中查看后再重试。"
         case .busy: "另一次封面收藏正在进行。"
         case .localStorage: "暂时无法准备封面文件。"
         }
@@ -47,6 +49,7 @@ public struct MusicCoverArchive: Sendable {
     private let gate: URL
     private let read: Read
     private let send: Send
+    private let confirmationTimeout: Duration
 
     public init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -57,10 +60,11 @@ public struct MusicCoverArchive: Sendable {
         self.init(gate: Self.defaultGate, read: MusicCoverReader.read, send: { try await session.data(for: $0) })
     }
 
-    init(gate: URL, read: @escaping Read, send: @escaping Send) {
+    init(gate: URL, read: @escaping Read, confirmationTimeout: Duration = .seconds(8), send: @escaping Send) {
         self.gate = gate
         self.read = read
         self.send = send
+        self.confirmationTimeout = confirmationTimeout
     }
 
     public func archive(dryRun: Bool = false) async throws -> MusicCoverResult {
@@ -78,16 +82,20 @@ public struct MusicCoverArchive: Sendable {
         let lock = dryRun ? nil : try acquireGate()
         defer { if let lock { close(lock) } }
         let existing = try await folderID()
-        if let existing, try await hasDuplicate(metadata, in: existing) {
+        if let existing, try await containsItem(in: existing, matching: metadata.matches) {
             return .duplicate(metadata.name)
         }
         if dryRun { return .preview(metadata.name) }
+        let image = try Data(contentsOf: artwork.file)
+        let dataURL = "data:\(artwork.mimeType);base64,\(image.base64EncodedString())"
         let folder = if let existing { existing } else { try await createFolder() }
+        // Eagle queues imports after replying. Send the bytes so the queue never depends on our scratch file.
         _ = try await request(
-            "item/addFromPath",
+            "item/addFromURL",
             body: Import(
-                path: metadata.file.path, name: metadata.name, annotation: metadata.annotation,
+                url: dataURL, name: metadata.name, annotation: metadata.annotation,
                 tags: metadata.tags, folderId: folder))
+        try await confirmImport(metadata, in: folder)
         return .archived(metadata.name)
     }
 
@@ -121,17 +129,36 @@ public struct MusicCoverArchive: Sendable {
         return created.id
     }
 
-    private func hasDuplicate(_ candidate: CoverMetadata, in folder: String) async throws -> Bool {
+    private func confirmImport(_ candidate: CoverMetadata, in folder: String) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: confirmationTimeout)
+        while true {
+            do {
+                if try await containsItem(in: folder, newestFirst: true, matching: candidate.confirms) { return }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw MusicCoverError.eagleImportUnconfirmed
+            }
+            guard clock.now < deadline else { throw MusicCoverError.eagleImportUnconfirmed }
+            try await clock.sleep(until: min(deadline, clock.now.advanced(by: .milliseconds(300))))
+        }
+    }
+
+    private func containsItem(
+        in folder: String, newestFirst: Bool = false, matching: (Item) -> Bool
+    ) async throws -> Bool {
         var offset = 0
         var seen: Set<String> = []
         while true {
-            let query = [
+            var query = [
                 URLQueryItem(name: "folders", value: folder),
                 URLQueryItem(name: "limit", value: String(Self.pageSize)),
                 URLQueryItem(name: "offset", value: String(offset)),
             ]
+            if newestFirst { query.append(URLQueryItem(name: "orderBy", value: "-CREATEDATE")) }
             let items = try parse([Item].self, from: await request("item/list", query: query))
-            if items.contains(where: candidate.matches) { return true }
+            if items.contains(where: matching) { return true }
             if items.count < Self.pageSize { return false }
             let count = seen.count
             seen.formUnion(items.map(\.id))
@@ -197,7 +224,7 @@ public struct MusicCoverArchive: Sendable {
         let isDeleted: Bool?
     }
     private struct Import: Encodable {
-        let path: String
+        let url: String
         let name: String
         let annotation: String
         let tags: [String]
@@ -205,13 +232,11 @@ public struct MusicCoverArchive: Sendable {
     }
 
     private struct CoverMetadata {
-        let file: URL
         let track: String
         let artist: String
         let album: String
 
         init(_ artwork: MusicCoverArtwork) {
-            file = artwork.file
             track = artwork.track.trimmingCharacters(in: .whitespacesAndNewlines)
             artist = artwork.artist.trimmingCharacters(in: .whitespacesAndNewlines)
             album = artwork.album.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -232,6 +257,11 @@ public struct MusicCoverArchive: Sendable {
         var annotation: String {
             [("歌曲", track), ("歌手", artist), ("专辑", album)]
                 .filter { !$0.1.isEmpty }.map { "\($0.0)：\($0.1)" }.joined(separator: "\n")
+        }
+
+        func confirms(_ item: Item) -> Bool {
+            item.isDeleted != true && item.name.trimmingCharacters(in: .whitespacesAndNewlines) == name
+                && (item.annotation ?? "") == annotation
         }
 
         func matches(_ existing: Item) -> Bool {

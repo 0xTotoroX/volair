@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 
 struct MusicCoverArtwork: Sendable {
     let file: URL
+    let mimeType: String
     let track: String
     let artist: String
     let album: String
@@ -35,12 +36,14 @@ enum MusicCoverReader {
         let tags = try PropertyListDecoder().decode([String: String].self, from: Data(contentsOf: metadata))
         guard let image = CGImageSourceCreateWithURL(raw as CFURL, nil),
             CGImageSourceGetCount(image) > 0, let kind = CGImageSourceGetType(image),
-            let fileExtension = UTType(kind as String)?.preferredFilenameExtension
+            let type = UTType(kind as String), let mimeType = type.preferredMIMEType,
+            let fileExtension = type.preferredFilenameExtension
         else { throw MusicCoverError.noArtwork }
         let file = raw.appendingPathExtension(fileExtension)
         try FileManager.default.moveItem(at: raw, to: file)
         return MusicCoverArtwork(
-            file: file, track: tags["track"] ?? "", artist: tags["artist"] ?? "", album: tags["album"] ?? "")
+            file: file, mimeType: mimeType, track: tags["track"] ?? "", artist: tags["artist"] ?? "",
+            album: tags["album"] ?? "")
     }
 
     // Store metadata as a plist so newlines and Unicode in track names survive intact.
