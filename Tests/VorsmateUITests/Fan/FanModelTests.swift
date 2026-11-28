@@ -170,7 +170,17 @@ struct FanModelTests {
         await model.waitForOperations()
         #expect(model.savedProfiles.isEmpty)
         #expect(driver.snapshot.profiles.isEmpty)
-        #expect(model.error != nil)
+        let savedError = model.error
+        #expect(savedError != nil)
+        driver.failStatus = true
+        model.refresh()
+        await model.waitForOperations()
+        #expect(model.error == FanFailure.connectionTimeout.localizedDescription)
+        driver.failStatus = false
+        model.refresh()
+        await model.waitForOperations()
+        #expect(model.controlConfirmed)
+        #expect(model.error == savedError)
         model.stop()
         await model.waitForOperations()
 
@@ -252,6 +262,32 @@ struct FanModelTests {
         model.stop()
         await model.waitForOperations()
     }
+    @Test("首次和后台回读超时后，助手重新应答即清除提示", arguments: [true, false])
+    func clearsExpiredStatusError(onStartup: Bool) async {
+        let driver = FanMock()
+        let model = FanModel(preview: true, driver: driver)
+        driver.failStatus = onStartup
+        model.activate()
+        await model.waitForOperations()
+        if !onStartup {
+            driver.failStatus = true
+            model.refresh()
+            await model.waitForOperations()
+        }
+
+        #expect(!model.controlConfirmed)
+        #expect(model.error == FanFailure.connectionTimeout.localizedDescription)
+
+        driver.failStatus = false
+        model.refresh()
+        await model.waitForOperations()
+        #expect(model.controlConfirmed)
+        #expect(model.error == nil)
+
+        model.stop()
+        await model.waitForOperations()
+    }
+
     @Test("状态读取在途仍接受手动切档，旧回读不覆盖新选择")
     func configureDuringRefresh() async {
         let driver = FanMock()
@@ -357,12 +393,14 @@ private final class FanMock: FanModelDriver {
     var snapshot = FanSnapshot()
     var hold = false
     var holdStatus = false
+    var failStatus = false
     var rejectedID: Int?
     private var continuation: CheckedContinuation<Void, Never>?
     private var statusContinuation: CheckedContinuation<Void, Never>?
     func read() throws -> FanSnapshot { snapshot }
     func request(_ command: FanCommand) async throws -> FanSnapshot {
         actions.append(command.action)
+        if command.action == .status, failStatus { throw FanFailure.connectionTimeout }
         if command.action == .status, holdStatus {
             let reading = snapshot
             await withCheckedContinuation { statusContinuation = $0 }
