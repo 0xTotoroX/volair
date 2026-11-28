@@ -28,8 +28,8 @@ enum BrandIcon {
             let context = CGContext(consumer: consumer, mediaBox: &canvas, nil)
         else { return nil }
 
-        // 海鸥轮廓很宽而薄，增加可见厚度并把画布限制在原生状态项高度内。
-        let drawingRect = canvas.insetBy(dx: 0, dy: -9)
+        // 加厚海鸥并沿 PDF 坐标向下移 1 点，使可见重心与相邻图标对齐。
+        let drawingRect = canvas.insetBy(dx: 0, dy: -9).offsetBy(dx: 0, dy: -1)
         context.beginPDFPage(nil)
         context.translateBy(x: drawingRect.minX, y: drawingRect.minY)
         context.scaleBy(x: drawingRect.width / bounds.width, y: drawingRect.height / bounds.height)
