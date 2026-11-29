@@ -25,7 +25,7 @@
 - Screenshot/TranslationPanelView.swift：总览内「截图」摘要行、就地展开「开始截图」入口及统一内联卡片中的快捷键 / 双引擎预设 / 密钥 / 语种设置。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
-- OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停和网页入口，保留在途操作结果。
+- OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停、OpenList 首页及 rclone 管理入口，保留在途操作结果。
 - Tasks/TasksModel.swift 管理待办读取、按项目新增、带原标题核对的改名和勾选，按需打开随附或已安装的提醒事项连接器。停用时取消轮询与在途请求。
 - Tasks/TasksView.swift 在同宽菜单栏内显示项目清单、行内新增与改名、独立的勾选按钮，按系统外观呈现。
 - Screenshot/SystemTranslationBridge.swift：macOS 15+ Apple `Translation` 框架 `.translationTask` 离线批量翻译桥接与离线预览替身。

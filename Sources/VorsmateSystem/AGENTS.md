@@ -24,7 +24,7 @@
 - Tasks/TasksHubClient.swift 每次访问时查找当前用户的提醒事项连接器，使用本机地址、原状态核对与可替换的网络传输。
 - CoverArchive/MusicCoverReader.swift：读取 Apple Music 当前或选中曲目的元数据与原始封面。
 - CoverArchive/MusicCoverArchive.swift：Eagle 回环传输原图、分页去重与入库回读，支持预检及互斥写入。
-- OpenList/OpenListClient.swift：已有本机连接器的固定操作、状态和回环网页登录地址校验。
+- OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。
 - LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程与回环 HTTP 边界。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
 - Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；保存诊断快照并提供 Typeless 的正常退出和打开操作。

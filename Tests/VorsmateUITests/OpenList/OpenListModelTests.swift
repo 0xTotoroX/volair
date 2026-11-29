@@ -47,6 +47,30 @@ struct OpenListModelTests {
         #expect(model.status?.mounted == 4 && model.indicator == .error)
     }
 
+    @Test("两个网页入口各自打开正确地址，无须开启挂载")
+    func opensRequestedPage() async {
+        var opened: [URL] = []
+        let client = TestOpenList()
+        let model = OpenListModel(
+            client: client,
+            showURL: {
+                opened.append($0)
+                return true
+            },
+            openMounts: {
+                Issue.record("不应打开 Finder")
+                return false
+            }, openConfiguration: {})
+        model.activate()
+        for action in [OpenListModel.Action.site, .web] {
+            model.perform(action)
+            for _ in 0..<200 where model.pending != nil { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(model.error == nil)
+        }
+        #expect(opened.map(\.absoluteString) == ["http://127.0.0.1:15244/", "http://127.0.0.1:5580/login"])
+        #expect(await client.starts == 0)
+    }
+
     private actor TestOpenList: OpenListClientProtocol {
         private(set) var starts = 0
         func status() -> OpenListStatus { OpenListStatus(mounted: 4, total: 4, connectionLoaded: true) }
@@ -55,6 +79,7 @@ struct OpenListModelTests {
             try? await Task.sleep(for: .milliseconds(30))
         }
         func stop() throws { throw OpenListError.operationRejected("仍有待上传修改") }
-        func webInterface() throws -> URL { throw OpenListError.invalidResponse }
+        func webInterface() -> URL { URL(string: "http://127.0.0.1:5580/login")! }
+        func siteURL() -> URL { URL(string: "http://127.0.0.1:15244/")! }
     }
 }

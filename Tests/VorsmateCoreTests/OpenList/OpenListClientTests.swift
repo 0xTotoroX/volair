@@ -23,6 +23,8 @@ struct OpenListClientTests {
                 return LocalToolResult(status: 0, output: "")
             case "gui":
                 return LocalToolResult(status: 0, output: "http://127.0.0.1:5580/login\n")
+            case "site":
+                return LocalToolResult(status: 0, output: "http://127.0.0.1:15244/\n")
             default: throw OpenListError.invalidResponse
             }
         }
@@ -30,6 +32,7 @@ struct OpenListClientTests {
         try await client.start()
         try await client.stop()
         #expect(try await client.webInterface().absoluteString == "http://127.0.0.1:5580/login")
+        #expect(try await client.siteURL().absoluteString == "http://127.0.0.1:15244/")
     }
 
     @Test("正在上传的拒绝回执保留，且不会重试或绕过")
@@ -57,6 +60,19 @@ struct OpenListClientTests {
         defer { try? FileManager.default.removeItem(at: runner.deletingLastPathComponent()) }
         let client = OpenListClient(runner: runner) { _, _ in LocalToolResult(status: 0, output: address) }
         await #expect(throws: OpenListError.invalidResponse) { try await client.webInterface() }
+    }
+
+    @Test(
+        "OpenList 只打开回环首页，不接受登录页、凭据或外部地址",
+        arguments: [
+            "http://127.0.0.1:5580/login", "https://example.invalid/", "http://127.0.0.1:15244/?token=test",
+            "http://test@127.0.0.1:15244/", "http://127.0.0.1:65536/",
+        ])
+    func rejectsUnexpectedSiteURL(_ address: String) async throws {
+        let runner = try Self.stubRunner()
+        defer { try? FileManager.default.removeItem(at: runner.deletingLastPathComponent()) }
+        let client = OpenListClient(runner: runner) { _, _ in LocalToolResult(status: 0, output: address) }
+        await #expect(throws: OpenListError.invalidResponse) { try await client.siteURL() }
     }
 
     @Test("连接器缺失时不执行任何本机命令")
