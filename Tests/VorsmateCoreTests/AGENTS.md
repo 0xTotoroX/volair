@@ -23,6 +23,7 @@
 - Power/ShutdownTests.swift：Mock 验证倒计时与 15 种取消组合、清理与回读期间取消、批量排除、固定应用范围、退出顺序、终端强制退出回读 / 超时和等待回执防重。
 - Authorization/UnattendedAuthTests.swift：内存替身与可注入时钟验证重启默认关闭、可选截止与状态文案、锁屏保持与到期 / 失效核对、受阻不伪装批准、密码变更 / 删除、活动记录脱敏往返与停用清理。
 - Fan/FanCommandTests.swift：助手关机 / 重启固定无参数命令、额外载荷和未知动作拒绝。
+- Fan/FanConnectionTests.swift：使用匿名 XPC 验证在途请求遇到两端断连时收到错误，同一客户端可重连读取。
 
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
 

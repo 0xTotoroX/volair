@@ -1,5 +1,5 @@
 // [INPUT]: Foundation XPC、Security 签名身份、Codable 风扇命令。
-// [OUTPUT]: 固定风扇 / 关机 / 重启协议、双向验签与开发助手哈希、应答 PID、单次完成与超时。
+// [OUTPUT]: 固定风扇 / 关机 / 重启协议、双向验签与开发助手哈希、应答 PID、跨队列单次完成与超时。
 // [POS]: UI 与 root 助手的窄边界；不接受任意文件、进程、命令或 SMC 键。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -58,8 +58,11 @@ public final class FanConnection {
     private var connection: NSXPCConnection?
     private var connectionID: UUID?
     public var peerPID: pid_t? { connection?.processIdentifier }
-    private let developmentHash: String?
-    private init(developmentHash: String?) { self.developmentHash = developmentHash }
+    private let makeConnection: () throws -> NSXPCConnection
+    init(makeConnection: @escaping () throws -> NSXPCConnection) { self.makeConnection = makeConnection }
+    private convenience init(developmentHash: String?) {
+        self.init { try Self.signedConnection(developmentHash: developmentHash) }
+    }
     public convenience init() {
         self.init(
             developmentHash: Bundle.main.object(forInfoDictionaryKey: "VorsmateDevelopmentFanHelperHash") as? String)
@@ -70,8 +73,7 @@ public final class FanConnection {
         defer { previous.invalidate() }
         _ = try await previous.request(FanCommand(action: .release))
     }
-    private func connected() throws -> NSXPCConnection {
-        if let connection { return connection }
+    private static func signedConnection(developmentHash: String?) throws -> NSXPCConnection {
         var requirement = try FanServiceIdentity.requirement(identifier: FanServiceIdentity.name)
         if let developmentHash {
             guard developmentHash.range(of: "^[0-9a-fA-F]{40}$", options: .regularExpression) != nil else {
@@ -80,9 +82,14 @@ public final class FanConnection {
             requirement += " and cdhash H\"\(developmentHash)\""
         }
         let value = NSXPCConnection(machServiceName: FanServiceIdentity.name, options: .privileged)
+        value.setCodeSigningRequirement(requirement)
+        return value
+    }
+    private func connected() throws -> NSXPCConnection {
+        if let connection { return connection }
+        let value = try makeConnection()
         let id = UUID()
         value.remoteObjectInterface = NSXPCInterface(with: FanHelperProtocol.self)
-        value.setCodeSigningRequirement(requirement)
         // Foundation 在 XPC 队列执行这些闭包，只有连接状态更新需要回到主 actor。
         value.invalidationHandler = { @Sendable [weak self] in
             Task { @MainActor in
@@ -114,8 +121,18 @@ public final class FanConnection {
         return try await withCheckedThrowingContinuation { continuation in
             let pending = PendingReply(continuation)
             let proxy =
-                connection.remoteObjectProxyWithErrorHandler { error in
-                    pending.finish(.failure(error))
+                connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
+                    // Foundation 在 XPC 队列报错；调用方收到断连后即可发起下一次查询。
+                    Task { @MainActor in
+                        let failure = error as NSError
+                        if failure.domain == NSCocoaErrorDomain,
+                            failure.code == NSXPCConnectionInterrupted || failure.code == NSXPCConnectionInvalid,
+                            let self, self.connectionID == id
+                        {
+                            self.invalidate()
+                        }
+                        pending.finish(.failure(error))
+                    }
                 } as? FanHelperProtocol
             guard let proxy else {
                 pending.finish(.failure(FanFailure.notAuthorized))
