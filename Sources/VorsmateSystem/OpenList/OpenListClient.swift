@@ -1,4 +1,4 @@
-// [INPUT]: 私有 OpenList 本机连接器的固定命令、文本状态与回环网页登录地址。
+// [INPUT]: 私有 OpenList 本机连接器的固定命令、文本状态、rclone 登录地址与 OpenList 首页地址。
 // [OUTPUT]: 网盘挂载状态、按需启停和网页入口；安全停止保留连接器的互斥和待上传检查。
 // [POS]: VorsmateSystem 本机适配器，使用用户提供的 Python 入口，配置和凭据留在原目录。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -51,6 +51,7 @@ public protocol OpenListClientProtocol: Sendable {
     func start() async throws
     func stop() async throws
     func webInterface() async throws -> URL
+    func siteURL() async throws -> URL
 }
 
 public struct OpenListClient: OpenListClientProtocol {
@@ -85,8 +86,16 @@ public struct OpenListClient: OpenListClientProtocol {
         return url
     }
 
+    public func siteURL() async throws -> URL {
+        let value = try await execute(.site)
+        guard let url = URL(string: value), let port = url.port, (1...65535).contains(port),
+            value == "http://127.0.0.1:\(port)/"
+        else { throw OpenListError.invalidResponse }
+        return url
+    }
+
     private enum Command: String {
-        case status, start, stop, gui
+        case status, start, stop, gui, site
     }
 
     private func execute(_ command: Command) async throws -> String {
@@ -101,6 +110,9 @@ public struct OpenListClient: OpenListClientProtocol {
         }
         let value = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.status == 0 else {
+            if command == .site, value == "不支持的操作。" {
+                throw OpenListError.operationRejected("请更新本机网盘连接器以打开 OpenList。")
+            }
             // Preserve a safe local explanation without surfacing CLI URLs or credential-bearing output.
             let line = value.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             let lowered = line.lowercased()

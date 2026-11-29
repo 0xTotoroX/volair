@@ -1,5 +1,5 @@
 // [INPUT]: 本机网盘连接器、面板生命周期及可替换的 Finder／浏览器入口。
-// [OUTPUT]: 查看挂载状态，按需开启、关闭或打开网盘界面。
+// [OUTPUT]: 查看挂载状态、按需启停，以及分别打开 OpenList 首页和 rclone 管理页。
 // [POS]: 用户发起的后台工作完成后回读状态；关闭面板不会中断在途操作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -10,14 +10,15 @@ import VorsmateSystem
 @MainActor
 final class OpenListModel: ObservableObject, VorsmatePlugin {
     enum Action {
-        case refresh, start, stop, web
+        case refresh, start, stop, web, site
 
         var progress: String {
             switch self {
             case .refresh: "正在读取状态"
             case .start: "正在开启"
             case .stop: "正在关闭"
-            case .web: "正在打开网盘界面"
+            case .web: "正在打开 rclone 管理"
+            case .site: "正在打开 OpenList"
             }
         }
     }
@@ -117,10 +118,11 @@ final class OpenListModel: ObservableObject, VorsmatePlugin {
                 case .stop:
                     try await client.stop()
                     feedback = "网盘和专用连接已关闭。"
-                case .web:
-                    let url = try await client.webInterface()
-                    guard showURL(url) else { throw OpenListError.operationRejected("无法打开网盘界面。") }
-                    feedback = "已打开网盘界面。"
+                case .web, .site:
+                    let name = action == .site ? "OpenList" : "rclone 管理"
+                    let url = try await (action == .site ? client.siteURL() : client.webInterface())
+                    guard showURL(url) else { throw OpenListError.operationRejected("无法打开 \(name)。") }
+                    feedback = "已打开 \(name)。"
                 }
             } catch {
                 self.error = error as? OpenListError ?? .unavailable
@@ -149,6 +151,10 @@ private actor PreviewOpenListClient: OpenListClientProtocol {
     func webInterface() -> URL {
         connected = true
         return URL(string: "http://127.0.0.1:5580/login")!
+    }
+    func siteURL() -> URL {
+        connected = true
+        return URL(string: "http://127.0.0.1:15244/")!
     }
 }
 
@@ -185,7 +191,12 @@ struct OpenListSection: View {
                                     .accessibilityIdentifier("openList.start")
                                 Button("关闭网盘") { model.perform(.stop) }
                                     .accessibilityIdentifier("openList.stop")
-                                Button("网盘界面") { model.perform(.web) }
+                            }
+                            .disabled(model.pending != nil)
+                            HStack(spacing: 8) {
+                                Button("打开 OpenList") { model.perform(.site) }
+                                    .accessibilityIdentifier("openList.site")
+                                Button("rclone 管理") { model.perform(.web) }
                                     .accessibilityIdentifier("openList.web")
                             }
                             .disabled(model.pending != nil)
