@@ -31,6 +31,8 @@ struct KeepAwakeView: View {
         .controlSize(.small)
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, 12)
+        .accessibilityLabel(PluginID.keepAwake.title)
+        .accessibilityHint(controller.error ?? "空闲时保持屏幕唤醒")
         .accessibilityIdentifier("keepAwake.enabled")
     }
 }
