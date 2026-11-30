@@ -112,6 +112,24 @@ struct PluginHostTests {
         #expect(PluginCategory.tools.orderedPlugins(in: fixture.orderedEnabledPlugins) == [.coverArchive, .openList])
     }
 
+    @Test("防锁屏仅在显式开启后生效，停用模块和退出都撤销")
+    func keepAwakeModeWithPluginLifecycle() {
+        let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview"]))
+        defer { model.stop() }
+        #expect(model.enabledPlugins.contains(.keepAwake))
+        #expect(!model.keepAwake.isEnabled)
+        model.keepAwake.setEnabled(true)
+        #expect(model.keepAwake.isEnabled)
+        #expect(model.categoryIndicator(for: .system) == .active)
+        model.setPlugin(.keepAwake, enabled: false)
+        #expect(!model.keepAwake.isEnabled)
+        model.setPlugin(.keepAwake, enabled: true)
+        #expect(!model.keepAwake.isEnabled)
+        model.keepAwake.setEnabled(true)
+        model.stop()
+        #expect(!model.keepAwake.isEnabled)
+    }
+
     @Test("时间对照与其他信息模块一起排序，待办保持最后")
     func informationOrderAfterMovingTimeComparison() {
         let model = AppModel(

@@ -103,7 +103,7 @@ struct PluginPreferencesTests {
     @Test("可选模块排在内置模块之后")
     func order() {
         let expected: [PluginID] = [
-            .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .remote,
+            .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
         ]
         #expect(PluginID.allCases == expected)
@@ -136,7 +136,7 @@ struct PluginPreferencesTests {
             ])
         #expect(
             PluginCategory.system.orderedPlugins(in: PluginID.allCases) == [
-                .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth,
+                .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake,
             ])
 
         var prefs = Preferences()

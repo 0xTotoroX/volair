@@ -63,6 +63,7 @@ extension AppModel {
         let fan = fan
         let shutdown = shutdown
         let unattendedAuth = unattendedAuth
+        let keepAwake = keepAwake
         let windowDrag = windowDrag
         let translation = translation
         let tasks = tasks
@@ -115,6 +116,14 @@ extension AppModel {
                 row: { context in
                     UnattendedAuthSummary(controller: unattendedAuth, open: context.openDetail)
                 }),
+            PanelPluginRegistration(
+                plugin: BuiltinPlugin(id: .keepAwake, deactivate: { keepAwake.setEnabled(false) }),
+                changes: keepAwake.objectWillChange,
+                indicator: {
+                    if keepAwake.error != nil { return .error }
+                    return keepAwake.isEnabled ? .active : .none
+                },
+                row: { _ in KeepAwakeView(controller: keepAwake) }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: .windowDrag, activate: { windowDrag.start() }, deactivate: { windowDrag.stop() },
