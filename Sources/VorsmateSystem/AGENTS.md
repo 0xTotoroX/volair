@@ -8,6 +8,7 @@
 - Devices/ReceiverMonitor.swift：后台串行读取厂商接口，按 USB 序列号匹配音频 UID；有界读取、断连重开、过期回退和停止清理，不写接收器设置。
 - Devices/ChannelController.swift：ObservableObject 运行时；选择与拖动松手单次保存、监听切换与有界回读、冷却重试与持续异常反馈；保存失败保持原策略，停用取消复查并拒绝迟到通知，保留只读刷新与配置重载。
 
+- Power/KeepAwakeController.swift：按当前会话管理亮屏断言和空闲活动，模块停用与退出时释放。
 - Power/ShutdownController.swift：五秒倒计时、批量选择保存、开始时固定待退出进程、收起面板继续执行、取消反馈、强制退出有界回读与系统提交。
 - Power/ShutdownDriver.swift：常规应用枚举、退出前资格复核、温和退出与 SIGKILL 强制退出、原进程内核存活回读、CFPreferences 窗口恢复设置与 ByHost 列表清理、后台线程 System Events 动作与权限错误归类及纯内存预览。
 - Authorization/UnattendedAuthCredentials.swift：本机非同步钥匙串密码存储、OpenDirectory 本地口令核验及内存 / 固定值测试替身。
