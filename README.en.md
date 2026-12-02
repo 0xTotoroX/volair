@@ -28,6 +28,7 @@ Switch between Information, Tools, and System by clicking a tab, scrolling a mou
 | Information | Time comparison | See both time zones in one row. Expand to edit dates or compare times with a slider that accounts for daylight saving. |
 | System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable five-second countdown, search, exclusion list, and force quit toggle. |
 | System | Unattended Authorization | Verify and store your admin password in the local Keychain to approve matching Apple-signed system prompts during a timed or open session, with automatic approval or manual confirmation configurable by prompt type. |
+| System | Keep Awake | Keep the idle display awake for this session. You can still lock your Mac manually. The switch resets when Vorsmate quits. |
 
 ### Optional modules
 
@@ -40,6 +41,8 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Tasks | View Apple Reminders in the Project group. Use the plus beside a list to add a task, click its title to edit, or click its circle to complete it. Requires the separately installed Reminders Connector, which you can open from Tasks. Obsidian and the browser can use the same connection. The connector currently requires Apple Silicon and macOS 27.2 or later. |
 | Screenshot & Translation | Trigger window-snapping screen capture by hotkey, annotate with rectangles, arrows, or freehand ink, copy offline OCR text, translate in place via macOS Translation or a custom OpenAI-compatible endpoint, and pin scalable translucent stickers. |
 | Window Drag | Grant Vorsmate Accessibility access, then hold Option and drag anywhere inside a movable window with the left mouse button. Choose a different modifier under Tools → Window Drag. |
+| Close windows in Mission Control | Hover over a window thumbnail and click × to close it. Requires Accessibility permission. The app handles its own unsaved documents. |
+| System cleanup | Run the default cleanup from an installed Mole CLI. The job continues with the panel closed and reports the space reclaimed. |
 | Xiaomi Remote | Place the built `VorsmateRemote.app` beside `Vorsmate.app` to map RC003 buttons to per-app shortcuts, gestures, and hold-to-repeat, with voice input via MiRemoteV 2ch. |
 | Save Cover | Save the original artwork of the playing or selected Apple Music track to Eagle with metadata and duplicate detection. Open Eagle and allow Vorsmate to access Music. |
 | OpenList | Mount or stop drives, open your OpenList site, or manage rclone from Tools. Requires a [local connector](docs/tool-integrations.md). |
@@ -52,7 +55,7 @@ macOS 14 or later on Apple Silicon or Intel (Universal binary). The app interfac
 
 ### Download installer
 
-1. Download `Vorsmate-0.6.0.dmg` from [GitHub Releases](https://github.com/0xTotoroX/vorsmate/releases/tag/v0.6.0).
+1. Download `Vorsmate-0.7.0.dmg` from [GitHub Releases](https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0).
 2. Open the disk image and drag `Vorsmate.app` into `Applications`.
 3. Launch Vorsmate from Applications and click the gull icon in the menu bar.
 
