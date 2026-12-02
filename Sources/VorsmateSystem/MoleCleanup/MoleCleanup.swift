@@ -9,11 +9,12 @@ public enum MoleCleanupAction: Sendable {
 }
 
 public enum MoleCleanupError: LocalizedError {
-    case unavailable, invalidRoots, incompatible, incomplete, busy, failed
+    case unavailable, noProjectRoots, invalidRoots, incompatible, incomplete, busy, failed
 
     public var errorDescription: String? {
         switch self {
         case .unavailable: "未找到 Mole CLI，可用 brew install mole 安装。"
+        case .noProjectRoots: "未找到常用项目目录，可在「清理设置」中指定。"
         case .invalidRoots: "项目目录已移动或不可用，请重新选择。"
         case .incompatible: "当前 Mole 版本不支持限定项目范围，请检查更新。"
         case .incomplete: "部分项目未能处理，请检查目录访问权限后重试。"
@@ -27,8 +28,10 @@ public struct MoleCleanupClient: Sendable {
     let executable: URL?
     let bridge: URL?
     let run: LocalToolProcess.Run
+    let home: URL
 
     public init() {
+        home = FileManager.default.homeDirectoryForCurrentUser
         executable = ["/opt/homebrew/bin/mo", "/usr/local/bin/mo", "/usr/local/bin/mole"]
             .map { URL(fileURLWithPath: $0) }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
         bridge = Bundle.main.url(forResource: "mole-purge", withExtension: "sh")
@@ -50,10 +53,31 @@ public struct MoleCleanupClient: Sendable {
         }
     }
 
-    init(executable: URL, bridge: URL, run: @escaping LocalToolProcess.Run) {
+    init(
+        executable: URL, bridge: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        run: @escaping LocalToolProcess.Run
+    ) {
         self.executable = executable
         self.bridge = bridge
+        self.home = home
         self.run = run
+    }
+
+    public static func standardProjectRoots(in home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String]
+    {
+        let base = home.resolvingSymlinksInPath()
+        let locations = [
+            "Documents/Projects", "Projects", "Developer", "Development", "Code", "GitHub", "Repos", "Workspace", "dev",
+            "Documents/GitHub", "Documents/Code", "Documents/Developer",
+        ]
+        return locations.compactMap { location in
+            let url = base.appendingPathComponent(location)
+            var directory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue,
+                url.resolvingSymlinksInPath().path == url.path
+            else { return nil }
+            return url.path
+        }
     }
 
     public func clean(_ action: MoleCleanupAction) async throws -> String {
@@ -62,7 +86,7 @@ public struct MoleCleanupClient: Sendable {
         switch action {
         case .system(keepTrash: true):
             // 仅此子进程看不到用户废纸篓，Mole 的白名单和其他软件的偏好保持各自生效。
-            let trash = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath()
+            let trash = home.resolvingSymlinksInPath()
                 .appendingPathComponent(".Trash").path
             let profile = #"(version 1)(allow default)(deny file-read-data file-write* (subpath (param "TRASH")))"#
             result = try await run(
@@ -71,9 +95,11 @@ public struct MoleCleanupClient: Sendable {
         case .system(keepTrash: false):
             result = try await run(executable, ["clean"])
         case .projects(let paths):
-            guard !paths.isEmpty, let bridge else { throw MoleCleanupError.incompatible }
+            let roots = paths.isEmpty ? Self.standardProjectRoots(in: home) : paths
+            guard !roots.isEmpty else { throw MoleCleanupError.noProjectRoots }
+            guard let bridge else { throw MoleCleanupError.incompatible }
             let root = executable.resolvingSymlinksInPath().deletingLastPathComponent()
-            result = try await run(URL(fileURLWithPath: "/bin/bash"), [bridge.path, root.path] + paths)
+            result = try await run(URL(fileURLWithPath: "/bin/bash"), [bridge.path, root.path] + roots)
         }
         let output = result.output.replacingOccurrences(
             of: #"\x1B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
