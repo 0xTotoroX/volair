@@ -139,7 +139,7 @@ final class AppModel: ObservableObject {
         self.updates = UpdateModel(enabled: !preview && !development)
         if !preview {
             if canManageLogin { refreshLoginStatus() }
-            do { preferences = try store.load() } catch {
+            do { preferences = try store.loadForManagement() } catch {
                 configurationError = "无法读取配置：\(error.localizedDescription)"
                 canSave = false
             }
@@ -260,7 +260,7 @@ final class AppModel: ObservableObject {
         if canManageLogin { refreshLoginStatus() }
         if !canSave {
             do {
-                preferences = try store.load()
+                preferences = try store.loadForManagement()
                 canSave = true
                 configurationError = nil
                 for controller in controllers { controller.reload(preferences[controller.channel], start: false) }

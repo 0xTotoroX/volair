@@ -1,9 +1,10 @@
 // [INPUT]: 模块启停、鼠标左键和调度中心当前命中的缩略图。
 // [OUTPUT]: 悬停关闭按钮，以及仅针对同一窗口的原生关闭请求。
-// [POS]: 应用主线程持有事件源和悬浮面板，测试模式仅展示就绪状态。
+// [POS]: 主线程核对窗口与呈现按钮，独立输入线程配对点击。
 import AppKit
 import ApplicationServices
 import Combine
+import os
 
 @MainActor
 final class MissionControlCloseMonitor: ObservableObject {
@@ -14,24 +15,32 @@ final class MissionControlCloseMonitor: ObservableObject {
     @Published private(set) var status = Status.inactive
     private let currentPointer: () -> CGPoint?
     private let preview: Bool
-    private let windows = MissionControlWindows()
-    private var port: CFMachPort?
-    private var source: CFRunLoopSource?
+    private let windows: any MissionControlWindowActions
+    private let permissionGranted: () -> Bool
+    private var permissionCheck: Task<Void, Never>?
+    private var input = OSAllocatedUnfairLock(initialState: MissionControlClickState())
+    private var tap: MissionControlPointerTap?
+    private var movement: DispatchSourceUserDataAdd?
+    private var generation = 0
     private var sampling: DispatchSourceTimer?
     private var scheduledAt = DispatchTime.distantFuture
     private var lastSample = DispatchTime(uptimeNanoseconds: 0)
     private var overThumbnail = false
-    private var closing: Task<Void, Never>?
     private var panel: MissionControlCloseBadge?
     private var unavailable: MissionControlThumbnail?
     private(set) var visible: MissionControlThumbnail?
-    private var pressed: MissionControlThumbnail?
-    private var suppressMouseUp = false
-    private var lastClick: CGPoint?
+    private var lastClick: MissionControlPress?
+    private var retrySameWindowAfter = DispatchTime.now()
     private var retryAfter = Date.distantPast
     private var enabled = false
 
-    init(preview: Bool, currentPointer: @escaping () -> CGPoint? = { CGEvent(source: nil)?.location }) {
+    init(
+        preview: Bool, currentPointer: @escaping () -> CGPoint? = { CGEvent(source: nil)?.location },
+        permissionGranted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        windows: any MissionControlWindowActions = MissionControlWindows()
+    ) {
+        self.windows = windows
+        self.permissionGranted = permissionGranted
         self.currentPointer = currentPointer
         self.preview = preview
     }
@@ -47,46 +56,60 @@ final class MissionControlCloseMonitor: ObservableObject {
             status = .ready
             return
         }
-        guard AXIsProcessTrusted() else {
-            detach()
+        guard permissionGranted() else {
+            if tap != nil { detach() }
             if status != .permissionRequired { status = .permissionRequired }
+            if permissionCheck == nil {
+                permissionCheck = Task { [weak self] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        guard !Task.isCancelled, let self, self.enabled else { return }
+                        if self.permissionGranted() {
+                            self.refresh()
+                            return
+                        }
+                    }
+                }
+            }
             return
         }
-        guard port == nil else { return }
-        let mask = [CGEventType.leftMouseDown, .leftMouseUp, .mouseMoved].reduce(CGEventMask(0)) {
-            $0 | (1 << $1.rawValue)
+        permissionCheck?.cancel()
+        permissionCheck = nil
+        guard tap == nil else { return }
+        input = OSAllocatedUnfairLock(initialState: MissionControlClickState())
+        let session = generation
+        let moved = DispatchSource.makeUserDataAddSource(queue: .main)
+        moved.setEventHandler { [weak self] in
+            guard let self, self.generation == session else { return }
+            self.pointerMoved()
         }
-        let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: { _, type, event, context in
-                guard let context else { return Unmanaged.passUnretained(event) }
-                let monitor = Unmanaged<MissionControlCloseMonitor>.fromOpaque(context).takeUnretainedValue()
-                let point = event.location
-                let clicks = event.getIntegerValueField(.mouseEventClickState)
-                let consumed = MainActor.assumeIsolated {
-                    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                        monitor.resetGesture()
-                        if let port = monitor.port { CGEvent.tapEnable(tap: port, enable: true) }
-                        return false
-                    }
-                    return monitor.consume(type, at: point, clickCount: clicks)
+        moved.resume()
+        tap = MissionControlPointerTap(
+            state: input, moved: moved,
+            close: { [weak self] press in
+                DispatchQueue.main.async {
+                    guard let self, self.generation == session else { return }
+                    self.close(press)
                 }
-                return consumed ? nil : Unmanaged.passUnretained(event)
-            }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        guard let tap, let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            },
+            reset: { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.generation == session else { return }
+                    self.lastClick = nil
+                    self.clearBadge()
+                }
+            })
+        guard tap != nil else {
+            moved.cancel()
             status = .unavailable
             return
         }
-        port = tap
-        self.source = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        movement = moved
         status = .ready
         let timer = DispatchSource.makeTimerSource(queue: .main)
         sampling = timer
         timer.setEventHandler { [weak self] in
-            guard let self, self.enabled else { return }
+            guard let self, self.enabled, self.generation == session else { return }
             self.scheduledAt = .distantFuture
             self.lastSample = .now()
             self.overThumbnail = self.samplePointer()
@@ -116,79 +139,54 @@ final class MissionControlCloseMonitor: ObservableObject {
         guard enabled, !preview, status == .ready else { return false }
         let tile = windows.thumbnail(at: point)
         if let lastClick {
-            if tile != nil && hypot(point.x - lastClick.x, point.y - lastClick.y) < 6 { return true }
+            if let tile, hypot(point.x - lastClick.point.x, point.y - lastClick.point.y) < 6,
+                !tile.representsSameWindow(as: lastClick.target) || DispatchTime.now() < retrySameWindowAfter
+            {
+                return true
+            }
+            input.withLock { $0.ignoreRepeatAt = nil }
             self.lastClick = nil
         }
         guard let tile else {
             clearBadge()
             return false
         }
-        if !tile.representsSameWindow(as: visible) {
+        if !tile.representsSameWindow(as: visible) || visible?.buttonFrame != tile.buttonFrame {
             if visible != nil { clearBadge() }
-            if tile.representsSameWindow(as: unavailable), Date() < retryAfter { return true }
-            guard windows.closeButton(for: tile) != nil else {
+            if tile == unavailable, Date() < retryAfter { return true }
+            let center = CGPoint(x: tile.buttonFrame.midX, y: tile.buttonFrame.midY)
+            guard confirmedHit(tile, at: center), windows.canClose(tile) else {
                 unavailable = tile
                 retryAfter = Date().addingTimeInterval(0.15)
                 return true
             }
             unavailable = nil
-        }
-        if visible?.buttonFrame != tile.buttonFrame {
             // 调度中心会对已存在的 NSPanel 做位置过渡，哪怕 setFrame 禁用了动画。
             // 直接在目标位置呈现新标记，避免合成器将它从上一个窗口滑过来。
-            panel?.orderOut(nil)
             let badge = MissionControlCloseBadge(at: tile.buttonFrame)
             panel = badge
+            input.withLock { $0.badge = tile }
             badge.orderFrontRegardless()
         }
         visible = tile
         return true
     }
 
-    func consume(_ type: CGEventType, at point: CGPoint, clickCount: Int64) -> Bool {
-        switch type {
-        case .mouseMoved:
-            // 连续移动只唤醒一次，辅助功能查询留到事件回调返回之后。
-            let soonest = lastSample + .milliseconds(overThumbnail ? 12 : 40)
-            scheduleSample(at: max(.now(), soonest))
-            return false
-        case .leftMouseDown:
-            pressed = nil
-            suppressMouseUp = false
-            if clickCount > 1, let lastClick, hypot(point.x - lastClick.x, point.y - lastClick.y) < 6,
-                windows.thumbnail(at: point) != nil
-            {
-                suppressMouseUp = true
-                return true
-            }
-            guard let visible, confirmedHit(visible, at: point) else {
-                return false
-            }
-            pressed = visible
-            return true
-        case .leftMouseUp:
-            if suppressMouseUp {
-                suppressMouseUp = false
-                return true
-            }
-            guard let target = pressed else { return false }
-            pressed = nil
-            guard clickCount == 1, target.representsSameWindow(as: visible), target.buttonContains(point) else {
-                return true
-            }
-            clearBadge()
-            lastClick = point
-            closing = Task { [weak self] in
-                guard !Task.isCancelled, let self, self.confirmedHit(target, at: point),
-                    let button = self.windows.closeButton(for: target)
-                else { return }
-                AXUIElementSetMessagingTimeout(button, 0.15)
-                _ = AXUIElementPerformAction(button, kAXPressAction as CFString)
-            }
-            return true
-        default:
-            return false
+    private func pointerMoved() {
+        let soonest = lastSample + .milliseconds(overThumbnail ? 12 : 40)
+        scheduleSample(at: max(.now(), soonest))
+    }
+
+    private func close(_ press: MissionControlPress) {
+        guard enabled, !preview, press.target.representsSameWindow(as: visible) else { return }
+        clearBadge()
+        if confirmedHit(press.target, at: press.point), windows.pressClose(on: press.target) {
+            lastClick = press
+            retrySameWindowAfter = .now() + .milliseconds(500)
+            input.withLock { $0.ignoreRepeatAt = press.point }
         }
+        // 拒绝、超时或重排只触发重新取样。绝不自动重发关闭请求。
+        scheduleSample(at: .now())
     }
 
     private func confirmedHit(_ target: MissionControlThumbnail, at point: CGPoint) -> Bool {
@@ -206,36 +204,31 @@ final class MissionControlCloseMonitor: ObservableObject {
 
     func stop() {
         enabled = false
+        permissionCheck?.cancel()
+        permissionCheck = nil
         detach()
         status = .inactive
     }
 
     private func clearBadge() {
         panel?.orderOut(nil)
+        input.withLock { $0.badge = nil }
         panel = nil
         visible = nil
         unavailable = nil
     }
 
-    private func resetGesture() {
-        closing?.cancel()
-        closing = nil
-        pressed = nil
-        suppressMouseUp = false
-        lastClick = nil
-        clearBadge()
-    }
-
     private func detach() {
+        generation &+= 1
+        tap = nil
+        movement?.cancel()
+        movement = nil
         sampling?.cancel()
         sampling = nil
         scheduledAt = .distantFuture
         overThumbnail = false
-        resetGesture()
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        if let port { CFMachPortInvalidate(port) }
-        port = nil
-        source = nil
-        panel = nil
+        lastClick = nil
+        input.withLock { $0 = MissionControlClickState() }
+        clearBadge()
     }
 }
