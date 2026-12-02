@@ -60,6 +60,7 @@ final class AppModel: ObservableObject {
         )
     }()
     lazy var keepAwake = KeepAwakeController(preview: preview)
+    lazy var missionControlClose = MissionControlCloseMonitor(preview: preview)
     lazy var windowDrag = WindowDragMonitor(modifier: preferences.windowDragModifier, preview: preview)
     lazy var remote = RemoteCompanion(preview: preview)
     lazy var translation = TranslationModel(preview: preview, preferences: preferences.translation) {

@@ -67,6 +67,20 @@ struct PluginHostTests {
         restored.stop()
     }
 
+    @Test("调度中心关闭窗口默认关闭，独立启停且预览不安装监听")
+    func missionControlCloseLifecycle() {
+        let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview"]))
+        defer { model.stop() }
+        #expect(!model.enabledPlugins.contains(.missionControlClose))
+        #expect(model.missionControlClose.status == .inactive)
+        model.setPlugin(.missionControlClose, enabled: true)
+        #expect(model.missionControlClose.status == .ready)
+        #expect(model.windowDrag.status == .inactive)
+        #expect(!model.missionControlClose.sample(at: .zero))
+        model.setPlugin(.missionControlClose, enabled: false)
+        #expect(model.missionControlClose.status == .inactive)
+    }
+
     @Test("窗口拖动默认关闭，内存预览可改键、停用并重新启用")
     func windowDragLifecycle() {
         let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview"]))

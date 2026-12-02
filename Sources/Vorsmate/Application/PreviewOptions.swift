@@ -38,7 +38,7 @@ struct PreviewOptions {
 
     var initialCategory: PluginCategory? {
         if let initialSection { return initialSection.defaultCategory }
-        if translation || toolIntegrations { return .tools }
+        if translation || toolIntegrations || flags.contains("--preview-mission-control-close") { return .tools }
         if tasks || information { return .information }
         return nil
     }
@@ -51,6 +51,7 @@ struct PreviewOptions {
                 lockedID: "preview-offline"
             )
         }
+        if flags.contains("--preview-mission-control-close") { preferences.missionControlCloseEnabled = true }
         if windowDrag { preferences.windowDragEnabled = true }
         if popover { preferences.remoteEnabled = true }
         if information {

@@ -17,6 +17,7 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
+                    .missionControlClose,
                 ])
             #expect(value.weatherCity == nil)
         }
@@ -34,6 +35,8 @@ struct PluginPreferencesTests {
         value.translateEnabled = true
         value.tasksEnabled = true
         value.disabledAtRuntime.remove(.windowDrag)
+        value.disabledAtRuntime.remove(.missionControlClose)
+        #expect(value.missionControlCloseEnabled && !value.disabledPlugins.contains(.missionControlClose))
         value.windowDragModifier = .commandOption
         #expect(value.windowDragEnabled && !value.disabledPlugins.contains(.windowDrag))
         value.weatherEnabled = true
@@ -79,6 +82,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
+                .missionControlClose,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -104,7 +108,7 @@ struct PluginPreferencesTests {
     func order() {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
-            .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
+            .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -132,7 +136,7 @@ struct PluginPreferencesTests {
             PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [.time, .weather, .markets, .tasks])
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
-                .remote, .translate, .windowDrag, .coverArchive, .openList,
+                .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose,
             ])
         #expect(
             PluginCategory.system.orderedPlugins(in: PluginID.allCases) == [
