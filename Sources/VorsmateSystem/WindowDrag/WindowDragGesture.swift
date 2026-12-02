@@ -39,13 +39,14 @@ final class WindowDragGesture {
                 && dx * firstMotion.dx + dy * firstMotion.dy > 0
         }
 
-        var freshCandidate: WindowDragTarget? {
-            guard let preparedAt, ContinuousClock.now - preparedAt < .milliseconds(350) else { return nil }
+        func freshCandidate(at now: ContinuousClock.Instant) -> WindowDragTarget? {
+            guard let preparedAt, now - preparedAt < .milliseconds(350) else { return nil }
             return candidate
         }
 
         func prepareTitlePress(
-            for event: CGEvent, stillExposed: (WindowDragTarget.Hit, CGPoint) -> Bool, forward: (CGEvent) -> Void
+            for event: CGEvent, at now: ContinuousClock.Instant, stillExposed: (WindowDragTarget.Hit, CGPoint) -> Bool,
+            forward: (CGEvent) -> Void
         ) {
             if var title = titlePress {
                 guard !deliveredFirstMotion, event.location != down.location else { return }
@@ -56,7 +57,7 @@ final class WindowDragGesture {
                 titlePress = title
                 return
             }
-            guard !checkedFocus, let target = freshCandidate, let point = target.titleBarPoint else { return }
+            guard !checkedFocus, let target = freshCandidate(at: now), let point = target.titleBarPoint else { return }
             checkedFocus = true
             // 首个系统拖动事件可先在已聚焦窗口按住空白标题栏，避免启动时丢失抓取点。
             guard target.isFocused(), stillExposed(hit, point), let copy = down.copy() else { return }
@@ -78,6 +79,7 @@ final class WindowDragGesture {
         case untilMouseUp
     }
 
+    private let titleCacheTime: @MainActor () -> ContinuousClock.Instant
     private let hitTest: @MainActor (CGPoint) -> WindowDragTarget.Hit?
     private let resolve: @MainActor (WindowDragTarget.Hit, CGPoint) -> WindowDragTarget?
     private let stillExposed: @MainActor (WindowDragTarget.Hit, CGPoint) -> Bool
@@ -93,10 +95,12 @@ final class WindowDragGesture {
     }
 
     init(
+        titleCacheTime: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
         hitTest: @escaping @MainActor (CGPoint) -> WindowDragTarget.Hit? = WindowDragTarget.hit,
         resolve: @escaping @MainActor (WindowDragTarget.Hit, CGPoint) -> WindowDragTarget? = WindowDragTarget.resolve,
         stillExposed: @escaping @MainActor (WindowDragTarget.Hit, CGPoint) -> Bool = WindowDragTarget.stillExposed
     ) {
+        self.titleCacheTime = titleCacheTime
         self.hitTest = hitTest
         self.resolve = resolve
         self.stillExposed = stillExposed
@@ -119,7 +123,7 @@ final class WindowDragGesture {
                 Task { @MainActor [weak self, weak press] in
                     guard let self, let press else { return }
                     press.candidate = self.resolve(press.hit, press.down.location)
-                    press.preparedAt = .now
+                    press.preparedAt = self.titleCacheTime()
                 }
             }
             return true
@@ -145,7 +149,8 @@ final class WindowDragGesture {
                 let hasTitle = beginTitleDrag != nil && press.candidate?.titleBarPoint != nil
                 if hasTitle {
                     guard press.startsTitleDrag(dx: dx, dy: dy) else {
-                        press.prepareTitlePress(for: event, stillExposed: stillExposed, forward: forward)
+                        press.prepareTitlePress(
+                            for: event, at: titleCacheTime(), stillExposed: stillExposed, forward: forward)
                         return true
                     }
                     if let started = press.titlePress, let beginTitleDrag {
@@ -189,7 +194,7 @@ final class WindowDragGesture {
     }
 
     private func targetForDrag(_ press: Press) -> WindowDragTarget? {
-        if let candidate = press.freshCandidate,
+        if let candidate = press.freshCandidate(at: titleCacheTime()),
             stillExposed(press.hit, candidate.titleBarPoint ?? press.down.location)
         {
             return candidate

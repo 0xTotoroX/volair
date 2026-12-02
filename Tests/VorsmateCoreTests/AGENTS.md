@@ -16,7 +16,7 @@
 
 - Configuration/MissionControlOrderTests.swift：0.7 三个新增模块的排序和开关往返、0.6 可解码字段与启动时无损修正早期开发版配置。
 - Configuration/PluginPreferencesTests.swift：旧版配置默认回退、新字段原子保存往返 / 冲突、可选插件的独立开关及模块顺序（含无人值守授权、截图、待办）。
-- WindowDrag/WindowDragTests.swift：用合成事件和内存窗口验证普通输入透传、点击与轻微抖动、标题栏预读与遮挡复核、初始抓取点和提前松手、跨坐标拖动、暂忙恢复，以及松键和停用取消重试。
+- WindowDrag/WindowDragTests.swift：用合成事件和内存窗口验证普通输入透传、点击与轻微抖动、标题栏预读的 350 毫秒到期边界与遮挡复核、初始抓取点和提前松手、跨坐标拖动、暂忙恢复，以及松键和停用取消重试。
 - Tasks/TasksPolicyTests.swift：runtime.json 解析 / 离线回退、Reminders tree 投影、codex:// 校验与 Mock Hub HTTP 客户端测试。
 - CoverArchive/MusicCoverArchiveTests.swift：Eagle 预检、分页去重、互斥、原字节及延迟入库回读回归。
 - MoleCleanup/MoleCleanupTests.swift：验证默认清理命令、空间回执、异常退出和旧配置兼容。
