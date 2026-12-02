@@ -23,7 +23,7 @@
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
 - Screenshot/TranslationPanelView.swift：总览内「截图」摘要行、就地展开「开始截图」入口及统一内联卡片中的快捷键 / 双引擎预设 / 密钥 / 语种设置。
-- MissionControl/：调度中心缩略图按窗口编号匹配、悬停关闭标记、鼠标事件和工具模块启停。
+- MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停、OpenList 首页及 rclone 管理入口，保留在途操作结果。

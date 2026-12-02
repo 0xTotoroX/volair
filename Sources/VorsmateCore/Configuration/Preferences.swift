@@ -83,12 +83,27 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var shutdownPolicy = ShutdownPolicy()
     public var translation = TranslationPreferences()
     public var unattendedAuth = UnattendedAuthPreferences()
-    public var pluginOrder: [PluginID] = []
+    private var legacyPluginOrder: [PluginID] = []
+    private var missionControlCloseOrderIndex: Int?
+    public var pluginOrder: [PluginID] {
+        get {
+            guard let index = missionControlCloseOrderIndex else { return legacyPluginOrder }
+            var order = legacyPluginOrder
+            order.insert(.missionControlClose, at: min(max(index, 0), order.count))
+            return order
+        }
+        set {
+            legacyPluginOrder = newValue.filter { $0 != .missionControlClose }
+            missionControlCloseOrderIndex = newValue.firstIndex(of: .missionControlClose)
+        }
+    }
     public init() {}
     private enum CodingKeys: String, CodingKey {
         case windowDragEnabled, windowDragModifier, missionControlCloseEnabled
         case version, policies, disabledPlugins, remoteEnabled, translateEnabled, tasksEnabled, fanProfiles,
-            shutdownPolicy, translation, unattendedAuth, pluginOrder
+            shutdownPolicy, translation, unattendedAuth
+        case legacyPluginOrder = "pluginOrder"
+        case missionControlCloseOrderIndex
         case weatherEnabled, marketsEnabled, weatherCity
         case coverArchiveEnabled, openListEnabled
     }
@@ -116,7 +131,10 @@ public struct Preferences: Codable, Equatable, Sendable {
         unattendedAuth =
             try values.decodeIfPresent(UnattendedAuthPreferences.self, forKey: .unattendedAuth)
             ?? UnattendedAuthPreferences()
-        pluginOrder = try values.decodeIfPresent([PluginID].self, forKey: .pluginOrder) ?? []
+        pluginOrder = try values.decodeIfPresent([PluginID].self, forKey: .legacyPluginOrder) ?? []
+        if let index = try values.decodeIfPresent(Int.self, forKey: .missionControlCloseOrderIndex) {
+            missionControlCloseOrderIndex = min(max(index, 0), legacyPluginOrder.count)
+        }
     }
     public func resolvedOrder(from candidates: [PluginID]) -> [PluginID] {
         let candidateSet = Set(candidates)
@@ -172,12 +190,43 @@ public struct PreferencesStore: Sendable {
     }
     public func load() throws -> Preferences {
         guard FileManager.default.fileExists(atPath: url.path) else { return Preferences() }
-        let value = try JSONDecoder().decode(Preferences.self, from: Data(contentsOf: url))
+        return try decode(Data(contentsOf: url))
+    }
+    private func decode(_ data: Data) throws -> Preferences {
+        let value = try JSONDecoder().decode(Preferences.self, from: data)
         guard value.version == 1 else {
             throw PreferenceError.unsupportedVersion(value.version)
         }
         return value
     }
+    public func loadForManagement() throws -> Preferences {
+        guard FileManager.default.fileExists(atPath: url.path) else { return Preferences() }
+        let data = try Data(contentsOf: url)
+        let current = try decode(data)
+        guard current.pluginOrder.contains(.missionControlClose), try needsOrderMigration(data) else { return current }
+        // 早期开发版已经写入的排序，在启动时原子修正；--inspect 等只读入口仍使用 load()。
+        var result = current
+        try withConfigurationWriteLock(at: url) {
+            let latest = try Data(contentsOf: url)
+            result = try decode(latest)
+            guard var json = try JSONSerialization.jsonObject(with: latest) as? [String: Any],
+                let order = json["pluginOrder"] as? [String],
+                order.contains(PluginID.missionControlClose.rawValue),
+                let index = result.pluginOrder.firstIndex(of: .missionControlClose)
+            else { return }
+            json["missionControlCloseOrderIndex"] = index
+            json["pluginOrder"] = order.filter { $0 != PluginID.missionControlClose.rawValue }
+            try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+                .write(to: url, options: .atomic)
+        }
+        return result
+    }
+
+    private func needsOrderMigration(_ data: Data) throws -> Bool {
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return (json?["pluginOrder"] as? [String])?.contains(PluginID.missionControlClose.rawValue) == true
+    }
+
     public func save(_ value: Preferences, replacing expected: Preferences? = nil) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
