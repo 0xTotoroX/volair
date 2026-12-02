@@ -1,6 +1,6 @@
 // [INPUT]: UnattendedAuthSystemDriver、密码存储/核验协议、历史存储与可注入时钟。
 // [OUTPUT]: 无人值守授权运行时状态机；管理开关、可选截止时间、锁屏一致性、密码校验与活动记录。
-// [POS]: 主线程无人值守授权控制器；重启默认关闭、锁屏不改开关、密码不落盘日志。
+// [POS]: 重开时回显上次的开关选择，恢复监听需本人确认；凭据验证在后台完成。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
@@ -40,6 +40,16 @@ public final class UnattendedAuthController: ObservableObject {
     private var approvalTasks: [UUID: Task<Void, Never>] = [:]
 
     public var isPreview: Bool { driver.isPreview }
+
+    public var offersSessionRestore: Bool {
+        let lastChoice = preferences.offerRestoreOnLaunch ?? (history.first?.stopReason == .appTerminated)
+        return !isEnabled && !isStarting && lastChoice
+    }
+
+    public func keepSessionClosed() {
+        guard offersSessionRestore else { return }
+        updatePreferences { $0.offerRestoreOnLaunch = false }
+    }
 
     public var preferredDeadlineChoice: UnattendedAuthDeadlineChoice {
         if let saved = preferences.deadlineChoice { return saved }
@@ -107,9 +117,6 @@ public final class UnattendedAuthController: ObservableObject {
         deadline = nil
         currentSession = nil
         history = historyStore.load()
-        if history.first?.stopReason == .appTerminated {
-            statusBannerMessage = "上次会话随应用退出而结束，点开关可按已保存的设置开启。"
-        }
         refresh()
     }
 
@@ -118,6 +125,8 @@ public final class UnattendedAuthController: ObservableObject {
         cancelStart()
         if isEnabled {
             disable(reason: .pluginDisabled)
+        } else {
+            keepSessionClosed()
         }
         active = false
     }
@@ -194,6 +203,7 @@ public final class UnattendedAuthController: ObservableObject {
             if isEnabled {
                 disable(reason: .passwordDeleted)
             } else {
+                keepSessionClosed()
                 statusBannerMessage = nil
             }
             logger.info("Admin password deleted from local Keychain.")
@@ -311,6 +321,10 @@ public final class UnattendedAuthController: ObservableObject {
         deadline = resolvedDeadline
         isScreenLocked = driver.isScreenCurrentlyLocked()
         currentSession = UnattendedAuthSessionRecord(startedAt: now, deadline: resolvedDeadline)
+        updatePreferences {
+            $0.offerRestoreOnLaunch = true
+            $0.deadlineChoice = deadlineChoice
+        }
         startTicker(token: generation)
         logger.info("Unattended authorization enabled. hasDeadline=\(resolvedDeadline != nil, privacy: .public)")
         driver.checkExistingDialogs()
@@ -343,6 +357,9 @@ public final class UnattendedAuthController: ObservableObject {
             persistHistory()
         }
 
+        if reason != .appTerminated {
+            updatePreferences { $0.offerRestoreOnLaunch = false }
+        }
         switch reason {
         case .manual:
             statusBannerMessage = nil
