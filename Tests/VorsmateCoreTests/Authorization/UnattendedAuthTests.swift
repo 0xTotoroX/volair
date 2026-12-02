@@ -1065,6 +1065,79 @@ struct UnattendedAuthTests {
         #expect(!SystemUnattendedAuthDriver.isPasswordRejectedText("请输入密码以允许此操作。"))
     }
 
+    @Test("重开后恢复已选的截止条件；旧配置的无期限会话也能找回选项")
+    func deadlineChoiceSurvivesRelaunch() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+        let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
+        let store = InMemoryUnattendedPasswordStore(initialPassword: "preview")
+        func launch() throws -> UnattendedAuthController {
+            let controller = UnattendedAuthController(
+                driver: FakeUnattendedAuthDriver(), passwordStore: store, passwordVerifier: FixedPasswordVerifier(),
+                historyStore: history, preferences: try settings.load().unattendedAuth,
+                persist: { choice in
+                    var next = try settings.load()
+                    next.unattendedAuth = choice
+                    try settings.save(next)
+                })
+            controller.activate()
+            return controller
+        }
+        let initial = try launch()
+        #expect(initial.preferredDeadlineChoice == .durationMinutes(30))
+        for choice: UnattendedAuthDeadlineChoice in [.none, .durationMinutes(47), .specificDate(Self.baseDate)] {
+            initial.updatePreferences { $0.deadlineChoice = choice }
+            let next = try launch()
+            #expect(next.preferredDeadlineChoice == choice)
+            #expect(!next.isEnabled && !next.isStarting)
+        }
+        try settings.save(Preferences())
+        try history.save([
+            UnattendedAuthSessionRecord(
+                startedAt: Self.baseDate, endedAt: Self.baseDate.addingTimeInterval(60),
+                deadline: nil, stopReason: .appTerminated)
+        ])
+        let migrated = try launch()
+        #expect(migrated.preferredDeadlineChoice == .none && !migrated.isEnabled)
+        #expect(migrated.statusBannerMessage?.contains("上次会话") == true)
+    }
+
+    @Test("本机凭据慢读期间可取消或退出；迟到结果不能开启会话")
+    func cancelPendingStart() async throws {
+        final class SlowVerifier: UnattendedAuthPasswordVerifier, @unchecked Sendable {
+            let entered = AsyncStream<Void>.makeStream()
+            let finished = AsyncStream<Void>.makeStream()
+            let release = DispatchSemaphore(value: 0)
+            func verifyPassword(_ password: String) -> UnattendedAuthPasswordVerification {
+                #expect(!Thread.isMainThread)
+                entered.continuation.yield(())
+                defer { finished.continuation.yield(()) }
+                guard release.wait(timeout: .now() + 5) == .success else { return .unavailable("等待超时") }
+                return .valid
+            }
+        }
+        for terminate in [false, true] {
+            let verifier = SlowVerifier()
+            let driver = FakeUnattendedAuthDriver()
+            let controller = UnattendedAuthController(
+                driver: driver, passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "preview"),
+                passwordVerifier: verifier, historyStore: .inMemory)
+            controller.activate()
+            controller.requestEnable(deadlineChoice: .none)
+            #expect(controller.isStarting && !controller.isEnabled)
+            var entered = verifier.entered.stream.makeAsyncIterator()
+            _ = await entered.next()
+            if terminate { controller.terminate() } else { controller.cancelStart() }
+            #expect(!controller.isStarting && !driver.isMonitoring)
+            verifier.release.signal()
+            var finished = verifier.finished.stream.makeAsyncIterator()
+            _ = await finished.next()
+            try await Task.sleep(for: .milliseconds(20))
+            #expect(!controller.isEnabled && !driver.isMonitoring)
+        }
+    }
+
     private func makeReadyController(
         driver: FakeUnattendedAuthDriver,
         passwordStore: InMemoryUnattendedPasswordStore = InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026"),

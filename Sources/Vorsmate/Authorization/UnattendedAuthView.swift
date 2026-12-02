@@ -12,6 +12,7 @@ struct UnattendedAuthSummary: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     private var statusText: String {
+        if controller.isStarting { return "正在验证" }
         if controller.isEnabled {
             if let deadline = controller.deadline {
                 return "至 \(UnattendedAuthStatusFormatter.deadlineClockText(deadline, now: controller.now))"
@@ -148,6 +149,27 @@ struct UnattendedAuthView: View {
     @State private var bodyHeight: CGFloat = 180
     @FocusState private var focusedField: FocusField?
 
+    init(
+        controller: UnattendedAuthController, maximumHeight: CGFloat, protectInteraction: @escaping (Bool) -> Void,
+        back: @escaping () -> Void
+    ) {
+        self.controller = controller
+        self.maximumHeight = maximumHeight
+        self.protectInteraction = protectInteraction
+        self.back = back
+        switch controller.preferredDeadlineChoice {
+        case .none:
+            _deadlineMode = State(initialValue: .none)
+        case .durationMinutes(let minutes):
+            let preset = DurationPreset.minutes(minutes)
+            _durationPreset = State(initialValue: Self.durationPresets.contains(preset) ? preset : .custom)
+            _customMinutesText = State(initialValue: String(minutes))
+        case .specificDate(let date):
+            _deadlineMode = State(initialValue: .specificDate)
+            _specificDeadline = State(initialValue: date)
+        }
+    }
+
     private var parsedCustomMinutes: Int? {
         let trimmed = customMinutesText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value = Int(trimmed), (1...UnattendedAuthPolicy.maxCustomMinutes).contains(value) else {
@@ -183,6 +205,7 @@ struct UnattendedAuthView: View {
             && !controller.passwordInvalidated
             && controller.accessibilityTrusted
             && !isCustomDurationInvalid
+            && (deadlineMode != .specificDate || specificDeadline > controller.now)
     }
 
     private var needsInteractionProtection: Bool {
@@ -197,7 +220,7 @@ struct UnattendedAuthView: View {
             get: { controller.isEnabled },
             set: { next in
                 if next {
-                    _ = controller.enable(deadlineChoice: selectedDeadlineChoice)
+                    controller.requestEnable(deadlineChoice: selectedDeadlineChoice)
                 } else {
                     controller.disable(reason: .manual)
                 }
@@ -230,7 +253,7 @@ struct UnattendedAuthView: View {
                             }
 
                             if !controller.isEnabled {
-                                deadlineBar
+                                deadlineBar.disabled(controller.isStarting)
                             }
 
                             if hasControlsAboveOptions {
@@ -270,18 +293,14 @@ struct UnattendedAuthView: View {
             .frame(height: min(bodyHeight, max(64, maximumHeight - headerHeight)))
         }
         .onAppear {
-            if specificDeadline <= controller.now.addingTimeInterval(60) {
-                specificDeadline = controller.now.addingTimeInterval(30 * 60)
-            }
             protectInteraction(needsInteractionProtection)
         }
         .onChange(of: needsInteractionProtection) { _, active in
             protectInteraction(active)
         }
-        .onChange(of: deadlineMode) { _, mode in
-            if mode == .specificDate && specificDeadline <= controller.now.addingTimeInterval(60) {
-                specificDeadline = controller.now.addingTimeInterval(30 * 60)
-            }
+        .onChange(of: selectedDeadlineChoice) { _, choice in
+            guard !controller.isEnabled, !controller.isStarting, !isCustomDurationInvalid else { return }
+            controller.updatePreferences { $0.deadlineChoice = choice }
         }
         .onChange(of: controller.hasSavedPassword) { _, hasSaved in
             if !hasSaved {
@@ -344,7 +363,11 @@ struct UnattendedAuthView: View {
                     Text(PluginID.unattendedAuth.title)
                         .font(.title2.weight(.semibold))
 
-                    if controller.isEnabled {
+                    if controller.isStarting {
+                        Text("正在验证本机凭据…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    } else if controller.isEnabled {
                         HStack(spacing: 6) {
                             Circle()
                                 .fill(Color.accentColor)
@@ -372,12 +395,18 @@ struct UnattendedAuthView: View {
 
                 Spacer(minLength: 8)
 
-                Toggle("", isOn: enabledBinding)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .disabled(!controller.isEnabled && !canEnable)
-                    .accessibilityLabel(controller.isEnabled ? "关闭无人值守授权" : "开启无人值守授权")
-                    .accessibilityIdentifier(controller.isEnabled ? "unattendedAuth.disable" : "unattendedAuth.enable")
+                if controller.isStarting {
+                    Button("取消开启") { controller.cancelStart() }
+                        .controlSize(.small)
+                } else {
+                    Toggle("", isOn: enabledBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .disabled(!controller.isEnabled && !canEnable)
+                        .accessibilityLabel(controller.isEnabled ? "关闭无人值守授权" : "开启无人值守授权")
+                        .accessibilityIdentifier(
+                            controller.isEnabled ? "unattendedAuth.disable" : "unattendedAuth.enable")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -493,7 +522,6 @@ struct UnattendedAuthView: View {
                 DatePicker(
                     "截止时刻",
                     selection: $specificDeadline,
-                    in: controller.now.addingTimeInterval(60)...,
                     displayedComponents: [.date, .hourAndMinute]
                 )
                 .labelsHidden()
@@ -502,6 +530,9 @@ struct UnattendedAuthView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityLabel("截止时刻")
                 .accessibilityIdentifier("unattendedAuth.specificDate")
+                if specificDeadline <= controller.now {
+                    Text("此截止时刻已过，请选择新的时间。").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

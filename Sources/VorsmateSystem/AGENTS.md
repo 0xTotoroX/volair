@@ -14,7 +14,7 @@
 - Authorization/UnattendedAuthCredentials.swift：本机非同步钥匙串密码存储、OpenDirectory 本地口令核验及内存 / 固定值测试替身。
 - Authorization/UnattendedAuthAccessibility.swift：Apple 进程签名核验（`anchor apple`）、有界 AX 弹窗 / 嵌套弹层遍历、软件权限许可弹窗识别、焦点远程控件归属查询、窗口存活判定与受控键盘提交辅助函数。
 - Authorization/UnattendedAuthDriver.swift：无人值守授权事件监听（含系统管理员弹窗、隐私与安全、应用软件权限许可及通行密钥 / Apple 密码内嵌远程验证服务）、开启时补查、审批流程协调、控件所属进程验签与内存预览驱动。
-- Authorization/UnattendedAuthController.swift：主线程无人值守授权状态机；重启默认关闭、按选项持久化并路由自动批准或保留本人确认、可选截止定时、锁屏状态保持与到期 / 失效核对、密码失效自动停用及脱敏活动记录。
+- Authorization/UnattendedAuthController.swift：无人值守会话状态与后台凭据验证；待开启可取消，重开后恢复截止选项，会话默认关闭、按选项持久化并路由自动批准或保留本人确认、可选截止定时、锁屏状态保持与到期 / 失效核对、密码失效自动停用及脱敏活动记录。
 - Screenshot/TranslationDriver.swift：ScreenCaptureKit 桌面快照与 CGWindowList 窗口矩形采集、录屏权限预检 / 引导、Vision 带位置框 OCR 区块提取、剪贴板图文读写、PNG 保存面板与离线预览替身。
 - Screenshot/SceneImageRenderer.swift：屏幕选区像素裁切、局部背景 / 前景对比色采样、原场景文字回填与矢量标注叠加合成图像。
 - Screenshot/TranslationService.swift：本机非同步钥匙串 API 密钥存储、NaturalLanguage 语种判断与 OpenAI 兼容批量翻译客户端（支持网络替身）。
