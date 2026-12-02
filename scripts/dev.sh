@@ -1,15 +1,27 @@
 #!/bin/bash
-# [INPUT]: 工作区源码、签名身份、本机 vorsmate.followFanHelper 选择、可选 --build-only。
+# [INPUT]: 工作树源码、签名身份、助手跟随选择；支持单独构建或重载另一工作树的日常实例。
 # [OUTPUT]: 项目内的开发版主应用及配套插件，构建通过后可重开自身。
 # [POS]: 交接固定路径的开发实例，通过其签名程序同步已选择的风扇助手。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
-DEV_ROOT="$PROJECT_ROOT/artifacts/dev"
+RUN_PROJECT="$PROJECT_ROOT"
+if [[ $# == 2 && "$1" == --reload-at ]]; then
+    RUN_PROJECT="$(cd "$2" && pwd -P)"
+    if [[ "$(git -C "$RUN_PROJECT" rev-parse --show-toplevel)" != "$RUN_PROJECT" ||
+          "$(git -C "$RUN_PROJECT" rev-parse --path-format=absolute --git-common-dir)" != "$(git -C "$PROJECT_ROOT" rev-parse --path-format=absolute --git-common-dir)" ||
+          ! -d "$RUN_PROJECT/artifacts/dev/run/Vorsmate.app" ]]; then
+        printf '请选择同一仓库中已有日常开发版的工作树根目录。\n' >&2
+        exit 2
+    fi
+    export VORSMATE_REMINDERS_CONNECTOR_ARCHIVE="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$RUN_PROJECT/artifacts/optional/RemindersConnector.zip}"
+    shift 2
+fi
+DEV_ROOT="$RUN_PROJECT/artifacts/dev"
 case "$*" in
     --build-only) BUILD_ONLY=true ;;
     "") BUILD_ONLY=false ;;
-    *) printf 'Usage: bash scripts/dev.sh [--build-only]\n' >&2; exit 2 ;;
+    *) printf 'Usage: bash scripts/dev.sh [--build-only | --reload-at <daily-worktree>]\n' >&2; exit 2 ;;
 esac
 
 mkdir -p "$DEV_ROOT"
