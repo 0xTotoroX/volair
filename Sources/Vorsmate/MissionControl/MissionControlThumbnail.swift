@@ -9,9 +9,13 @@ struct MissionControlThumbnail: Equatable {
     let pid: pid_t
     let frame: CGRect
 
+    func representsSameWindow(as other: Self?) -> Bool {
+        number == other?.number && pid == other?.pid
+    }
+
     var buttonFrame: CGRect {
         let side: CGFloat = 24
-        return CGRect(x: frame.minX + 2, y: frame.minY + 2, width: side, height: side)
+        return CGRect(x: frame.minX.rounded() + 2, y: frame.minY.rounded() + 2, width: side, height: side)
     }
 
     func buttonContains(_ point: CGPoint) -> Bool {
@@ -75,10 +79,41 @@ final class MissionControlWindows {
         for window in windows {
             var number: CGWindowID = 0
             guard readID(window, &number) == .success, number == tile.number else { continue }
-            guard let button = element(kAXCloseButtonAttribute, window),
+            if let button = element(kAXCloseButtonAttribute, window),
                 attribute(kAXEnabledAttribute, button) as? Bool == true
-            else { return nil }
-            return button
+            {
+                return button
+            }
+            guard attribute(kAXIdentifierAttribute, window) as? String == "open-panel" else { return nil }
+            if let cancel = element(kAXCancelButtonAttribute, window),
+                attribute(kAXEnabledAttribute, cancel) as? Bool == true
+            {
+                return cancel
+            }
+            // AppKit 的独立打开面板把 CancelButton 放在远程内容的分栏下。
+            // 只沿当前面板的容器查找，忽略文件列表与其他窗口。
+            return filePanelCancel(in: window, depth: 0)
+        }
+        return nil
+    }
+
+    private func filePanelCancel(in container: AXUIElement, depth: Int) -> AXUIElement? {
+        guard depth < 3, let children = attribute(kAXChildrenAttribute, container) as? [AXUIElement] else { return nil }
+        let groups = children.prefix(32)
+        for child in groups where attribute(kAXIdentifierAttribute, child) as? String == "CancelButton" {
+            if attribute(kAXRoleAttribute, child) as? String == kAXButtonRole,
+                attribute(kAXEnabledAttribute, child) as? Bool == true
+            {
+                return child
+            }
+        }
+        for child in groups {
+            let role = attribute(kAXRoleAttribute, child) as? String
+            if role == kAXSplitGroupRole || role == kAXGroupRole,
+                let button = filePanelCancel(in: child, depth: depth + 1)
+            {
+                return button
+            }
         }
         return nil
     }

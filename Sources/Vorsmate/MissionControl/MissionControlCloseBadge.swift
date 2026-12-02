@@ -5,10 +5,14 @@ import AppKit
 
 @MainActor
 final class MissionControlCloseBadge: NSPanel {
-    init() {
+    init(at quartzFrame: CGRect) {
+        let rect = CGRect(
+            x: quartzFrame.minX, y: CGDisplayBounds(CGMainDisplayID()).height - quartzFrame.maxY,
+            width: quartzFrame.width, height: quartzFrame.height)
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 24, height: 24),
+            contentRect: rect,
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        animationBehavior = .none
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
