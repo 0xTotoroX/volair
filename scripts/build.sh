@@ -43,6 +43,7 @@ if REVISION="$(git rev-parse HEAD 2>/dev/null)"; then
     /usr/libexec/PlistBuddy -c "Add :VorsmateSourceRevision string $REVISION" "$STAGED_APP/Contents/Info.plist"
 fi
 cp "$PROJECT_ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/"
+cp "$PROJECT_ROOT/Resources/mole-purge.sh" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/StatusIcon.pdf" "$STAGED_APP/Contents/Resources/"
 # Optional standalone connector supplied with the local distribution.
 connector_archive="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$PROJECT_ROOT/artifacts/optional/RemindersConnector.zip}"

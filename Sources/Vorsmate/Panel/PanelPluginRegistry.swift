@@ -182,6 +182,7 @@ extension AppModel {
             missionControlClose.registration,
             coverArchive.registration,
             openList.registration,
+            moleCleanup.registration,
         ]
     }
 }

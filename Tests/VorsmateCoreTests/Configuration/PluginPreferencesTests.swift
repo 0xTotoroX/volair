@@ -17,7 +17,7 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                    .missionControlClose,
+                    .missionControlClose, .moleCleanup,
                 ])
             #expect(value.weatherCity == nil)
         }
@@ -82,7 +82,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose,
+                .missionControlClose, .moleCleanup,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -109,6 +109,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
+            .moleCleanup,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -136,7 +137,7 @@ struct PluginPreferencesTests {
             PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [.time, .weather, .markets, .tasks])
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
-                .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose,
+                .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose, .moleCleanup,
             ])
         #expect(
             PluginCategory.system.orderedPlugins(in: PluginID.allCases) == [
