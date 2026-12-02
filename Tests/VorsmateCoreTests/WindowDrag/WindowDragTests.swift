@@ -21,6 +21,7 @@ struct WindowDragTests {
         var titlePoint: CGPoint?
         var exposed = true
         var focused = false
+        var titleCacheTime = ContinuousClock.now
         var rechecks: [CGPoint] = []
         var hits: [CGPoint] = []
         var resolutions: [CGWindowID] = []
@@ -28,6 +29,7 @@ struct WindowDragTests {
         var moves: [CGPoint] = []
         var forwarded: [CGEvent] = []
         lazy var gesture = WindowDragGesture(
+            titleCacheTime: { [unowned self] in self.titleCacheTime },
             hitTest: { [unowned self] in
                 self.hits.append($0)
                 return self.number.map { WindowDragTarget.Hit(number: $0, pid: 42) }
@@ -101,6 +103,19 @@ struct WindowDragTests {
             #expect(!f.send(.leftMouseUp))
             #expect(f.forwarded.map(\.type) == [.leftMouseDown])
         }
+    }
+
+    @Test("标题栏预读在 350 毫秒时到期，拖动前重新定位", arguments: [349, 350])
+    func preparedTitleLifetime(elapsed: Int) async throws {
+        let f = Fixture()
+        f.titlePoint = .zero
+        let receive: (WindowTitleDrag) -> Void = { _ in }
+        f.send(.leftMouseDown, beginTitleDrag: receive)
+        try await f.waitForResolution()
+        f.titleCacheTime += .milliseconds(elapsed)
+        #expect(f.send(.leftMouseDragged, dx: 3, beginTitleDrag: receive))
+        #expect(f.resolutions == (elapsed < 350 ? [17] : [17, 17]))
+        #expect(f.rechecks == (elapsed < 350 ? [.zero] : []))
     }
 
     @Test("预读后窗口失效或标题栏被遮住时重新确认，不向原落点发按下")
