@@ -5,6 +5,7 @@
   <p>
     <a href="README.md">简体中文</a> ·
     <strong>English</strong> ·
+    <a href="website/README.md">Preview the interactive product page</a> ·
     <a href="https://github.com/0xTotoroX/vorsmate/releases/latest">Download</a> ·
     <a href="https://github.com/0xTotoroX/vorsmate/issues">Issues</a>
   </p>
@@ -27,7 +28,7 @@ Switch between Information, Tools, and System by clicking a tab, scrolling a mou
 | System | Fan control | Switch across Automatic, Balanced, Enhanced, and Custom profiles with smoothed temperature curves, fixed speeds, and automatic restore on startup and wake. |
 | Information | Time comparison | See both time zones in one row. Expand to edit dates or compare times with a slider that accounts for daylight saving. |
 | System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable five-second countdown, search, exclusion list, and force quit toggle. |
-| System | Unattended Authorization | Verify and store your admin password in the local Keychain to approve matching Apple-signed system prompts during a timed or open session, with automatic approval or manual confirmation configurable by prompt type. |
+| System | Unattended Authorization | Choose how to handle each supported request type. Vorsmate remembers your open-ended session preference, duration or end time when you reopen the app. You can cancel while it verifies your password. |
 | System | Keep Awake | Keep the idle display awake for this session. You can still lock your Mac manually. The switch resets when Vorsmate quits. |
 
 ### Optional modules
