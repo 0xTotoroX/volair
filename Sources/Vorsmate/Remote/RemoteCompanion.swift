@@ -15,6 +15,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     @Published private(set) var editor: RemoteEditorState?
     @Published private(set) var editorError: String?
     @Published private(set) var pending: UUID?
+    private var discovery: Task<Void, Never>?
     private var observing = false
     private(set) var face: NSImage?
     var voiceReadiness: (Bool?) -> Void = { _ in }
@@ -27,14 +28,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
 
     init(preview: Bool) {
         self.preview = preview
-        discover()
+        applyAvailability(Self.trusted(at: url))
     }
 
     private var managesVoice: Bool {
         Bundle(url: url)?.object(forInfoDictionaryKey: "VorsmateRemoteVoiceProtocol") as? Int == 1
     }
 
-    private func trusted() -> Bool {
+    nonisolated private static func trusted(at url: URL) -> Bool {
         guard let bundle = Bundle(url: url), bundle.bundleIdentifier == "app.vorsmate.remote",
             bundle.object(forInfoDictionaryKey: "VorsmateRemoteProtocol") as? Int == 1,
             bundle.executableURL?.lastPathComponent == "VorsmateRemote"
@@ -66,8 +67,24 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         return pinned?.contains(hash.map { String(format: "%02x", $0) }.joined()) == true
     }
 
+    // 发现配套包也服务于已停用模块的管理页。启动子进程前仍会重新验签。
     func discover() {
-        let exists = trusted()
+        guard discovery == nil else { return }
+        let url = self.url
+        discovery = Task {
+            let exists = await Task.detached(priority: .utility) { Self.trusted(at: url) }.value
+            guard !Task.isCancelled else { return }
+            applyAvailability(exists)
+            discovery = nil
+        }
+    }
+
+    func stopDiscovery() {
+        discovery?.cancel()
+        discovery = nil
+    }
+
+    private func applyAvailability(_ exists: Bool) {
         if available == exists { return }
         face =
             exists
@@ -92,8 +109,6 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         activeProfileLabel = nil
         status = "已停用"
     }
-    func refresh() { discover() }
-    func panelDidChangeVisibility(_ visible: Bool) { if visible { discover() } }
 
     private var supportsEditor: Bool {
         Bundle(url: url)?.object(forInfoDictionaryKey: "VorsmateRemoteMappingProtocol") as? Int == 1
@@ -165,7 +180,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         control = nil
     }
     private func launch() {
-        guard child == nil, available, trusted() else { return }
+        guard child == nil, available, Self.trusted(at: url) else { return }
         if !preview { voiceReadiness(managesVoice ? false : nil) }
         let process = Process()
         let input = Pipe()

@@ -6,7 +6,7 @@
 - Devices/InputSourceDriver.swift：TIS 输入源枚举与切换；输入源和工作区通知。
 - Devices/AudioDeviceDriver.swift：CoreAudio 输入 / 输出枚举与写入、插拔期间有界复核；配对管理音频监听，并为输入通道附加 USB 接收器及 RC003 插件的就绪状态。
 - Devices/ReceiverMonitor.swift：后台串行读取厂商接口，按 USB 序列号匹配音频 UID；有界读取、断连重开、过期回退和停止清理，不写接收器设置。
-- Devices/ChannelController.swift：ObservableObject 运行时；选择与拖动松手单次保存、监听切换与有界回读、冷却重试与持续异常反馈；保存失败保持原策略，停用取消复查并拒绝迟到通知，保留只读刷新与配置重载。
+- Devices/ChannelController.swift：ObservableObject 运行时；选择与拖动松手单次保存、合并连续通知、无变化回读不重复刷新界面、冷却重试与持续异常反馈；保存失败保持原策略，停用取消复查并拒绝迟到通知，保留只读刷新与配置重载。
 
 - Power/KeepAwakeController.swift：按当前会话管理亮屏断言和空闲活动，模块停用与退出时释放。
 - Power/ShutdownController.swift：五秒倒计时、批量选择保存、开始时固定待退出进程、收起面板继续执行、取消反馈、强制退出有界回读与系统提交。

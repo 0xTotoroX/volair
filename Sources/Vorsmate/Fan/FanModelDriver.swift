@@ -9,8 +9,7 @@ import VorsmateFan
 
 @MainActor
 protocol FanModelDriver: AnyObject {
-    var helperEnabled: Bool { get }
-    var needsApproval: Bool { get }
+    var helperStatus: SMAppService.Status { get }
     var competingApp: String? { get }
     func read() throws -> FanSnapshot
     func request(_ command: FanCommand) async throws -> FanSnapshot
@@ -26,8 +25,7 @@ final class SystemFanModelDriver: FanModelDriver {
     private let service = SMAppService.daemon(plistName: FanServiceIdentity.plist)
     private let canUseHelper: Bool
     init(canUseHelper: Bool = true) { self.canUseHelper = canUseHelper }
-    var helperEnabled: Bool { canUseHelper && service.status == .enabled }
-    var needsApproval: Bool { canUseHelper && service.status == .requiresApproval }
+    var helperStatus: SMAppService.Status { canUseHelper ? service.status : .notRegistered }
     var competingApp: String? {
         let names = [
             "com.crystalidea.macsfancontrol": "Macs Fan Control", "com.tunabellysoftware.TG-Pro": "TG Pro",
@@ -45,11 +43,11 @@ final class SystemFanModelDriver: FanModelDriver {
         guard Bundle.main.bundleURL.path.hasPrefix("/Applications/") else {
             throw FanFailure.remote("请先把 Vorsmate 放入“应用程序”文件夹，再启用调速。")
         }
-        if needsApproval {
+        if helperStatus == .requiresApproval {
             SMAppService.openSystemSettingsLoginItems()
         } else {
-            do { try service.register() } catch { if !needsApproval { throw error } }
-            if needsApproval { SMAppService.openSystemSettingsLoginItems() }
+            do { try service.register() } catch { if helperStatus != .requiresApproval { throw error } }
+            if helperStatus == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         }
     }
     func uninstall() async throws { try await service.unregister() }
@@ -57,8 +55,7 @@ final class SystemFanModelDriver: FanModelDriver {
 
 @MainActor
 final class PreviewFanModelDriver: FanModelDriver {
-    let helperEnabled = true
-    let needsApproval = false
+    let helperStatus = SMAppService.Status.enabled
     let competingApp: String? = nil
     private let hardware = PreviewFanHardware()
     private lazy var runtime = FanRuntime(hardware: hardware)

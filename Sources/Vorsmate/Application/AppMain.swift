@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         installStandardMenus()
         let model = AppModel(previewOptions: previewOptions, development: DevelopmentBuild.enabled)
-        model.panelVisible = preview
+        model.panelVisible = preview && !previewOptions.popover
         model.translation.onPrepareScreenshot = { [weak self] in
             self?.popover.performClose(nil)
         }
@@ -154,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             // 打开面板时不自动聚焦第一个按钮；Tab 仍可进入正常键盘导航。
             window.makeFirstResponder(nil)
             previewWindow = window
+            model.panelDidShow()
             NSApp.activate(ignoringOtherApps: true)
             if previewOptions.translationWindow {
                 model.translation.openPreviewSampleSticker()
@@ -386,7 +387,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
     private func showPanel(makeKey: Bool = true) {
         guard let button = item?.button else { return }
-        model?.refresh()
         model?.panelVisible = true
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         if makeKey { popover.contentViewController?.view.window?.makeKey() }
@@ -403,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         model?.stop()
     }
     func windowWillClose(_ notification: Notification) { model?.panelVisible = false }
+    func popoverDidShow(_ notification: Notification) { model?.panelDidShow() }
     func popoverDidClose(_ notification: Notification) {
         dismissal.stop()
         panelAutomation.reset()

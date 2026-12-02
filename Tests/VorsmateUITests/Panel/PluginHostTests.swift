@@ -12,34 +12,57 @@ import VorsmateCore
 @Suite("插件宿主")
 @MainActor
 struct PluginHostTests {
-    // 逐一提交各组合，避免成千上万个主线程测试同时排队，阻塞其他插件的异步回调。
-    @Test("任意组合保留顺序且关闭立即释放资源", .serialized, arguments: 0..<(1 << PluginID.allCases.count))
-    func combinations(mask: Int) throws {
-        let probes = PluginID.allCases.map { PluginProbe(id: $0) }
+    // 一次验证一批组合，让主线程有机会处理其他测试的事件，避免每个掩码都注册一个用例。
+    @Test(
+        "任意组合保留顺序且关闭立即释放资源", .serialized,
+        arguments: stride(from: 0, to: 1 << PluginID.allCases.count, by: 256).map { $0 })
+    func combinations(firstMask: Int) throws {
+        let ids = PluginID.allCases
+        let probes = ids.map { PluginProbe(id: $0) }
         var saved: Set<PluginID> = []
-        let host = PluginHost(plugins: probes, disabled: []) { saved = $0 }
+        let host = PluginHost(plugins: probes, disabled: [], persist: { saved = $0 })
+        host.panelDidChangeVisibility(true)
         host.start()
+        defer { host.stop() }
+        for mask in firstMask..<min(firstMask + 256, 1 << ids.count) {
+            let disabled = Set(ids.enumerated().compactMap { (mask & (1 << $0.offset)) == 0 ? nil : $0.element })
+            for id in saved.symmetricDifference(disabled) {
+                try host.setEnabled(!disabled.contains(id), for: id)
+            }
+            guard saved == disabled, host.enabledIDs == ids.filter({ !disabled.contains($0) }),
+                probes.allSatisfy({ probe in
+                    let enabled = !disabled.contains(probe.id)
+                    return probe.starts - probe.stops == (enabled ? 1 : 0)
+                        && probe.shows == probe.starts && probe.visible == enabled
+                })
+            else {
+                Issue.record("组合 \(mask) 的启用顺序、保存或显隐分发不正确")
+                return
+            }
+        }
+        host.stop()
+        host.stop()
+        #expect(probes.allSatisfy { $0.stops == $0.starts })
+        host.start()
+        host.start()
+        #expect(probes.allSatisfy { $0.starts - $0.stops == (saved.contains($0.id) ? 0 : 1) })
+    }
+
+    @Test("面板内切换开关只通知目标模块，同一显隐状态不重复刷新", arguments: PluginID.allCases)
+    func toggleWhileVisible(id: PluginID) throws {
+        let probes = PluginID.allCases.map { PluginProbe(id: $0) }
+        let target = try #require(probes.first { $0.id == id })
+        let host = PluginHost(plugins: probes, disabled: [], persist: { _ in })
         host.start()
         host.panelDidChangeVisibility(true)
-        for (index, id) in PluginID.allCases.enumerated() where mask & (1 << index) != 0 {
-            try host.setEnabled(false, for: id)
-            try host.setEnabled(false, for: id)
-        }
-        host.refresh()
-        let expected = PluginID.allCases.enumerated().filter { mask & (1 << $0.offset) == 0 }.map(\.element)
-        #expect(host.enabledIDs == expected)
-        #expect(saved == Set(PluginID.allCases).subtracting(expected))
-        for probe in probes {
-            #expect(probe.starts == 1)
-            #expect(probe.stops == (expected.contains(probe.id) ? 0 : 1))
-            #expect(probe.refreshes == (expected.contains(probe.id) ? 1 : 0))
-            #expect(probe.visible == expected.contains(probe.id))
-        }
-        host.stop()
-        host.stop()
-        #expect(probes.allSatisfy { $0.stops == 1 })
-        host.start()
-        #expect(probes.allSatisfy { $0.starts == (expected.contains($0.id) ? 2 : 1) })
+        host.panelDidChangeVisibility(true)
+        try host.setEnabled(false, for: id)
+        try host.setEnabled(false, for: id)
+        #expect(!target.visible && target.stops == 1)
+        try host.setEnabled(true, for: id)
+        try host.setEnabled(true, for: id)
+        #expect(target.visible && target.starts == 2 && target.shows == 2)
+        #expect(probes.filter { $0.id != id }.allSatisfy { $0.shows == 1 && $0.stops == 0 })
         host.stop()
     }
     @Test("失败保存不停止插件；成功设置跨实例生效")
@@ -91,7 +114,8 @@ struct PluginHostTests {
         #expect(model.windowDrag.status == .ready)
         model.setWindowDragModifier(.commandOption)
         model.setPlugin(.windowDrag, enabled: false)
-        model.refresh()
+        model.panelVisible = true
+        model.panelDidShow()
         #expect(model.windowDrag.status == .inactive)
         model.setPlugin(.windowDrag, enabled: true)
         #expect(model.windowDrag.modifier == .commandOption)
@@ -161,6 +185,7 @@ struct PluginHostTests {
     @Test("子模型状态变更时 AppModel 转发 objectWillChange 以刷新跨分类指示点")
     func appModelForwardsChildObjectWillChangeForCategoryIndicators() async {
         let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview"]))
+        model.panelVisible = true
         var changes = 0
         let cancellable = model.objectWillChange.sink { _ in
             changes += 1
@@ -183,6 +208,16 @@ struct PluginHostTests {
         #expect(changes > afterError)
         #expect(model.categoryIndicator(for: .system) == .active)
         model.shutdown.cancel()
+        model.panelVisible = false
+        let closed = changes
+        model.shutdown.start(.shutdown)
+        #expect(changes == closed)
+        model.shutdown.cancel()
+        model.panelVisible = true
+        let reopened = changes
+        model.shutdown.start(.shutdown)
+        #expect(changes > reopened)
+        model.shutdown.cancel()
     }
 }
 
@@ -191,11 +226,13 @@ private final class PluginProbe: VorsmatePlugin {
     let id: PluginID
     var starts = 0
     var stops = 0
-    var refreshes = 0
+    var shows = 0
     var visible = false
     init(id: PluginID) { self.id = id }
     func activate() { starts += 1 }
     func deactivate() { stops += 1 }
-    func refresh() { refreshes += 1 }
-    func panelDidChangeVisibility(_ visible: Bool) { self.visible = visible }
+    func panelDidChangeVisibility(_ visible: Bool) {
+        self.visible = visible
+        if visible { shows += 1 }
+    }
 }

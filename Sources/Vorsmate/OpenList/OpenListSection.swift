@@ -94,9 +94,8 @@ final class OpenListModel: ObservableObject, VorsmatePlugin {
 
     func activate() { active = true }
     func deactivate() { active = false }
-    func refresh() { perform(.refresh) }
     func panelDidChangeVisibility(_ visible: Bool) {
-        if visible { refresh() }
+        if visible { perform(.refresh) }
     }
 
     func settings() { openConfiguration() }

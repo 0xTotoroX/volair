@@ -2,6 +2,7 @@
 // [OUTPUT]: 切换回读、冷却退避、自动恢复、持续异常及保存失败的运行时行为验证。
 // [POS]: 驱动边界测试，不打开真实音频或输入法控制。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Combine
 import Foundation
 import Testing
 import VorsmateCore
@@ -129,10 +130,51 @@ struct ControllerTests {
         #expect(driver.snapshot.selectedID == "b")
         #expect(controller.policy.lockedID == "b")
     }
-    @Test("写入后回读真实结果，不重复切换")
-    func readback() {
+    @Test("稳定读数继续核对系统，不重复通知界面", arguments: Channel.allCases)
+    func stableReads(channel: Channel) {
         let driver = FakeDriver()
-        let controller = ChannelController(channel: .audioInput, driver: driver, policy: driver.automatic)
+        driver.snapshot.selectedID = "a"
+        let controller = ChannelController(channel: channel, driver: driver, policy: driver.automatic)
+        controller.start()
+        defer { controller.stop() }
+        var changes = 0
+        let observation = controller.objectWillChange.sink { _ in changes += 1 }
+        defer { observation.cancel() }
+        let initialReads = driver.reads
+        for _ in 0..<3 { controller.refresh() }
+        #expect(driver.reads == initialReads + 3)
+        #expect(changes == 0)
+        #expect(driver.selections.isEmpty)
+    }
+
+    @Test("连续设备通知共用第一条通知的回读期限", arguments: Channel.allCases)
+    func coalescedNotifications(channel: Channel) async throws {
+        let driver = FakeDriver()
+        driver.snapshot.selectedID = "a"
+        let delay = DeviceDelay()
+        defer { delay.release() }
+        let controller = ChannelController(
+            channel: channel, driver: driver, policy: driver.automatic, sleep: delay.sleep)
+        controller.start()
+        defer { controller.stop() }
+        let notify = try #require(driver.callbacks.first)
+        let reads = driver.reads
+        notify()
+        try await waitFor { delay.durations.count == 1 }
+        for _ in 0..<12 { notify() }
+        driver.snapshot.sources[0].name = "已更新"
+        delay.release()
+        try await waitFor { controller.snapshot.selected?.name == "已更新" || delay.durations.count > 1 }
+        #expect(controller.snapshot.selected?.name == "已更新")
+        #expect(delay.durations == [.milliseconds(150)])
+        #expect(driver.reads == reads + 1)
+        #expect(driver.selections.isEmpty)
+    }
+
+    @Test("写入后回读真实结果，不重复切换", arguments: Channel.allCases)
+    func readback(channel: Channel) {
+        let driver = FakeDriver()
+        let controller = ChannelController(channel: channel, driver: driver, policy: driver.automatic)
         defer { controller.stop() }
         controller.refresh()
         #expect(driver.selections == ["a"])
@@ -142,10 +184,10 @@ struct ControllerTests {
         #expect(!controller.pending)
         #expect(driver.selections == ["a"])
     }
-    @Test("手动选择保持锁定，恢复自动后回到最高优先级")
-    func manualThenAutomatic() {
+    @Test("手动选择保持锁定，恢复自动后回到最高优先级", arguments: Channel.allCases)
+    func manualThenAutomatic(channel: Channel) {
         let driver = FakeDriver()
-        let controller = ChannelController(channel: .audioInput, driver: driver, policy: driver.automatic)
+        let controller = ChannelController(channel: channel, driver: driver, policy: driver.automatic)
         defer { controller.stop() }
         controller.refresh()
         controller.select("b")
@@ -173,13 +215,13 @@ struct ControllerTests {
         #expect(driver.snapshot.selectedID == "b")
         #expect(driver.stops > 0)
     }
-    @Test("设备失联回退，接回后恢复锁定")
-    func reconnect() {
+    @Test("设备失联回退，接回后恢复锁定", arguments: Channel.allCases)
+    func reconnect(channel: Channel) {
         let driver = FakeDriver()
         var time: TimeInterval = 0
         var policy = driver.automatic
         policy.lock("a")
-        let controller = ChannelController(channel: .audioInput, driver: driver, policy: policy, clock: { time })
+        let controller = ChannelController(channel: channel, driver: driver, policy: policy, clock: { time })
         defer { controller.stop() }
         controller.refresh()
         controller.refresh()
@@ -240,26 +282,28 @@ struct ControllerTests {
         let driver = FakeDriver()
         driver.ignoresSelection = true
         driver.failsSelection = failsSelection
-        let controller = ChannelController(channel: .audioInput, driver: driver, policy: driver.automatic)
+        var elapsed = Duration.zero
+        var waitedForRecovery = false
+        let controller = ChannelController(
+            channel: .audioInput, driver: driver, policy: driver.automatic,
+            clock: { elapsed / .seconds(1) },
+            sleep: { delay in
+                await Task.yield()
+                try Task.checkCancellation()
+                elapsed += delay
+                if delay == .seconds(5) {
+                    #expect(driver.selections.count == 4)
+                    #expect(driver.snapshot.selectedID == "b")
+                    waitedForRecovery = true
+                    driver.ignoresSelection = false
+                    driver.failsSelection = false
+                }
+            })
         defer { controller.stop() }
         controller.start()
-        for _ in 0..<60 {
-            if controller.recovering { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        #expect(controller.recovering)
-        #expect(!controller.suspended)
-        #expect(driver.selections.count == 4)
-        #expect(controller.snapshot.selectedID == "b")
-        #expect(!controller.pending)
-        #expect(controller.error == nil)
-        driver.ignoresSelection = false
-        driver.failsSelection = false
-        // 不调用 refresh、不发送通知，真实定时任务必须自行完成恢复。
-        for _ in 0..<65 {
-            if !controller.recovering { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        // 只推进等待使用的时钟；所有复查必须由控制器主动安排。
+        try await waitFor { controller.snapshot.selectedID == "a" }
+        #expect(waitedForRecovery)
         #expect(!controller.recovering)
         #expect(controller.snapshot.selectedID == "a")
         #expect(controller.error == nil)
@@ -323,19 +367,23 @@ struct ControllerTests {
         let driver = FakeDriver()
         driver.ignoresSelection = true
         var time: TimeInterval = 0
+        let delay = DeviceDelay()
+        defer { delay.release() }
         let controller = ChannelController(
-            channel: .inputSource, driver: driver, policy: driver.automatic, clock: { time })
+            channel: .inputSource, driver: driver, policy: driver.automatic, clock: { time }, sleep: delay.sleep)
         defer { controller.stop() }
         controller.start()
         for second in 0...4 {
             time = Double(second)
             controller.refresh()
         }
+        try await waitFor { delay.durations.contains(.seconds(5)) }
         if stopEntirely { controller.stop() } else { controller.setMode("off") }
         let reads = driver.reads
         time = 40
         driver.callbacks.first?()
-        try await Task.sleep(for: .milliseconds(5300))
+        delay.release()
+        try await waitFor { delay.returned == delay.durations.count }
         #expect(!controller.recovering)
         #expect(controller.error == nil)
         #expect(driver.reads == reads)
@@ -493,5 +541,33 @@ struct ControllerTests {
         controller.reload(driver.automatic)
         #expect(driver.starts == 1)
         #expect(driver.selections == ["a"])
+    }
+}
+
+@MainActor
+private func waitFor(_ condition: () -> Bool) async throws {
+    let until = ContinuousClock.now + .seconds(2)
+    while !condition(), ContinuousClock.now < until { await Task.yield() }
+    try #require(condition())
+}
+
+// 可在停用之后交付已经排队的等待，验证迟到回调也不会触碰驱动。
+@MainActor
+private final class DeviceDelay {
+    private(set) var durations: [Duration] = []
+    private(set) var returned = 0
+    private var suspended: [CheckedContinuation<Void, Never>] = []
+
+    func sleep(_ duration: Duration) async throws {
+        try Task.checkCancellation()
+        durations.append(duration)
+        await withCheckedContinuation { suspended.append($0) }
+        returned += 1
+    }
+
+    func release() {
+        let waiting = suspended
+        suspended.removeAll()
+        for continuation in waiting { continuation.resume() }
     }
 }

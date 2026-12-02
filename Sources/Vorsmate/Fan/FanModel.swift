@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Combine
+import ServiceManagement
 import VorsmateCore
 import VorsmateFan
 
@@ -13,8 +14,9 @@ final class FanModel: ObservableObject {
     @Published private var operationError: String?
     @Published private var statusReadError: String?
     @Published private(set) var busy = false
-    @Published private(set) var helperEnabled = false
-    @Published private(set) var needsApproval = false
+    @Published private var helperStatus = SMAppService.Status.notRegistered
+    var helperEnabled: Bool { helperStatus == .enabled }
+    var needsApproval: Bool { helperStatus == .requiresApproval }
     @Published private(set) var controlConfirmed = true
     private(set) var savedProfiles: [Int: FanProfile]
     let preview: Bool
@@ -84,8 +86,8 @@ final class FanModel: ObservableObject {
         }
     }
     private func authorization() {
-        helperEnabled = driver.helperEnabled
-        needsApproval = driver.needsApproval
+        let status = driver.helperStatus
+        if status != helperStatus { helperStatus = status }
     }
     // 所有请求串行：停止的 release 必须晚于在途 configure，新激活必须晚于 release。
     private func enqueue(_ action: @escaping @MainActor () async -> Void) {
@@ -317,12 +319,12 @@ final class FanModel: ObservableObject {
     func release() {
         revision &+= 1
         let token = revision
-        controlConfirmed = !driver.helperEnabled
+        controlConfirmed = driver.helperStatus != .enabled
         busy = false
         enqueue { [weak self] in
             guard let self else { return }
             do {
-                if self.driver.helperEnabled {
+                if self.driver.helperStatus == .enabled {
                     let state = try await self.driver.request(FanCommand(action: .release))
                     if self.revision == token {
                         self.snapshot = state
@@ -343,7 +345,7 @@ final class FanModel: ObservableObject {
         busy = false
         await operation?.value
         authorization()
-        guard driver.helperEnabled else { return }
+        guard helperEnabled else { return }
         let state = try await driver.request(FanCommand(action: .release))
         if revision == token {
             snapshot = state
@@ -382,7 +384,9 @@ final class FanModel: ObservableObject {
             guard let self else { return }
             defer { if self.revision == token { self.busy = false } }
             do {
-                if self.driver.helperEnabled { _ = try await self.driver.request(FanCommand(action: .release)) }
+                if self.driver.helperStatus == .enabled {
+                    _ = try await self.driver.request(FanCommand(action: .release))
+                }
                 try await self.driver.uninstall()
                 self.driver.invalidate()
                 self.authorization()

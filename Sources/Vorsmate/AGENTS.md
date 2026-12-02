@@ -7,7 +7,7 @@
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
 - Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单范围 / 拖动 / 键盘 / 自动化保护；仅面板可见时观察，不影响后台管理。
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
-- Application/AppModel.swift：应用组合、配置更新与冲突保护、面板显隐和退出停止。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
+- Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
 - Panel/PanelView.swift：总览页的三分类导航、动态分组、原地展开与详情切换；内容超过屏幕适配上限后滚动。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
@@ -19,7 +19,7 @@
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
 - Remote/RemotePanel.swift：同一菜单栏面板的全键列表、模型点选、原生方案 / 动作选单、键帽重录与 Typeless 诊断入口。
-- Remote/RemoteCompanion.swift：发现并验证同目录配套应用，按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
+- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
 - Screenshot/TranslationPanelView.swift：总览内「截图」摘要行、就地展开「开始截图」入口及统一内联卡片中的快捷键 / 双引擎预设 / 密钥 / 语种设置。
@@ -36,7 +36,7 @@
 - Screenshot/ScreenshotOverlayToolbar.swift：Liquid Glass A2 纯图标工具条、矢量图标绘制与玻璃修饰器（SceneOverlayToolbarView）。
 - Screenshot/ScreenshotPinnedSticker.swift：支持多图独立滚轮缩放、透明度调节与悬停操作条的桌面贴图窗口（PinnedStickerWindow / PinnedStickerContent）。
 - Remote/TypelessRecoveryPanel.swift：菜单栏内的诊断详情、保存后确认及有时限的正常退出流程；预览用内存替身。
-- Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、刷新 / 显隐分发与开关持久化失败保护；时间资源随视图启停。
+- Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
 - Power/QuickShutdownView.swift：菜单栏关机详情、应用勾选和搜索、退出选项、摘要 / 详情取消入口、清理与提交反馈（倒计时展示于菜单栏，保留彩色日落动画 SunsetMark）。
 - Authorization/UnattendedAuthView.swift：菜单栏无人值守授权详情页，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 已弹出的请求）、可选截止时间设置、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。

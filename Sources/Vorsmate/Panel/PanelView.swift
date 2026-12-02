@@ -36,13 +36,7 @@ struct PanelView: View {
         _previewCategoryOverride = State(initialValue: model.previewOptions.initialCategory)
     }
 
-    private var visibleCategories: [PluginCategory] {
-        PluginCategory.allCases.filter { category in
-            model.orderedEnabledPlugins.contains { $0.defaultCategory == category }
-        }
-    }
-
-    private var activeCategory: PluginCategory {
+    private func activeCategory(in visibleCategories: [PluginCategory]) -> PluginCategory {
         if let previewCategoryOverride, visibleCategories.contains(previewCategoryOverride) {
             return previewCategoryOverride
         }
@@ -53,8 +47,14 @@ struct PanelView: View {
     }
 
     var body: some View {
-        Group {
-            if expandedSection == .quickShutdown {
+        let order = model.orderedEnabledPlugins
+        let enabledCategories = Set(order.map(\.defaultCategory))
+        let categories = PluginCategory.allCases.filter(enabledCategories.contains)
+        let category = activeCategory(in: categories)
+        return Group {
+            if !model.panelVisible {
+                Color.clear.frame(height: min(contentHeight, maximumHeight))
+            } else if expandedSection == .quickShutdown {
                 QuickShutdownView(
                     controller: model.shutdown,
                     maximumHeight: maximumHeight,
@@ -91,14 +91,13 @@ struct PanelView: View {
                         Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
                     })
             } else {
-                overviewScroll
+                overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if model.panelVisible, !showingPluginManager, !showingTypelessRecovery,
-                            remotePage == .home, visibleCategories.count > 1
+                        if !showingPluginManager, !showingTypelessRecovery,
+                            remotePage == .home, categories.count > 1
                         {
                             CategoryScrollReceiver { step in
-                                let categories = visibleCategories
-                                guard let current = categories.firstIndex(of: activeCategory),
+                                guard let current = categories.firstIndex(of: category),
                                     categories.indices.contains(current + step)
                                 else { return }
                                 selectCategory(categories[current + step])
@@ -115,7 +114,7 @@ struct PanelView: View {
             if contentHeight != height { contentHeight = height }
             onHeightChange(min(height, maximumHeight))
         }
-        .onChange(of: model.enabledPlugins) { _, enabled in
+        .onChange(of: order) { _, enabled in
             if !enabled.contains(.remote) { remotePage = .home }
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
@@ -134,7 +133,8 @@ struct PanelView: View {
         }
     }
 
-    private var overviewScroll: some View {
+    private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
+    {
         ScrollViewReader { scrollProxy in
             ScrollView {
                 Group {
@@ -147,7 +147,7 @@ struct PanelView: View {
                             showingTypelessRecovery = false
                         }
                     } else if remotePage == .home {
-                        content
+                        content(order: order, categories: categories, category: category)
                     } else {
                         RemotePanel(
                             plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
@@ -189,9 +189,8 @@ struct PanelView: View {
         }
     }
 
-    private var content: some View {
-        let category = activeCategory
-        let categoryPlugins = category.orderedPlugins(in: model.orderedEnabledPlugins)
+    private func content(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View {
+        let categoryPlugins = category.orderedPlugins(in: order)
 
         return VStack(spacing: 0) {
             ZStack {
@@ -257,8 +256,8 @@ struct PanelView: View {
             .padding(.top, 7)
             .padding(.bottom, 3)
 
-            if visibleCategories.count > 1 {
-                categoryBar(selected: category)
+            if categories.count > 1 {
+                categoryBar(categories, selected: category)
             }
 
             if let message = model.configurationError ?? model.loginMessage {
@@ -319,7 +318,7 @@ struct PanelView: View {
         expandedSection = nil
     }
 
-    private func categoryBar(selected: PluginCategory) -> some View {
+    private func categoryBar(_ visibleCategories: [PluginCategory], selected: PluginCategory) -> some View {
         HStack(spacing: 3) {
             ForEach(visibleCategories) { category in
                 let isSelected = category == selected

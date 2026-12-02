@@ -19,6 +19,7 @@ public final class ChannelController: ObservableObject, Identifiable {
     @Published public private(set) var pending = false
     private let driver: any SourceDriver
     private let persist: (SelectionPolicy) throws -> Void
+    private let sleep: @MainActor (Duration) async throws -> Void
     private let clock: () -> TimeInterval
     private var budget = SwitchBudget()
     private var watching = false
@@ -51,12 +52,14 @@ public final class ChannelController: ObservableObject, Identifiable {
     public init(
         channel: Channel, driver: any SourceDriver, policy: SelectionPolicy = .init(),
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         persist: @escaping (SelectionPolicy) throws -> Void = { _ in }
     ) {
         self.channel = channel
         self.driver = driver
         self.policy = policy
         self.clock = clock
+        self.sleep = sleep
         self.persist = persist
     }
 
@@ -195,26 +198,29 @@ public final class ChannelController: ObservableObject, Identifiable {
     }
 
     private func scheduleRefresh() {
-        debounceTask?.cancel()
-        debounceTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-            self?.refresh()
+        // 从第一条通知起计时；后续通知共享这次系统回读，持续变化也不会把回读一直推迟。
+        guard debounceTask == nil else { return }
+        debounceTask = Task { [weak self, sleep] in
+            do { try await sleep(.milliseconds(150)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.debounceTask = nil
+            self.refresh()
         }
     }
 
     private func scheduleVerification(after delay: Duration) {
         verificationTask?.cancel()
         let generation = observationGeneration
-        verificationTask = Task { [weak self] in
-            do { try await Task.sleep(for: delay) } catch { return }
-            guard let self, self.observationGeneration == generation else { return }
+        verificationTask = Task { [weak self, sleep] in
+            do { try await sleep(delay) } catch { return }
+            guard !Task.isCancelled, let self, self.observationGeneration == generation else { return }
             self.refresh()
         }
     }
 
     private func clearRecovery() {
         recovery = nil
-        recovering = false
+        if recovering { recovering = false }
         verificationTask?.cancel()
         verificationTask = nil
     }
@@ -291,8 +297,8 @@ public final class ChannelController: ObservableObject, Identifiable {
         guard !suspended else { return }
         guard let target = policy.target(in: actual), target != actual.selectedID else {
             clearRecovery()
-            pending = false
-            error = persistenceError
+            if pending { pending = false }
+            if error != persistenceError { error = persistenceError }
             return
         }
         let time = clock()

@@ -125,9 +125,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     }
 
     func panelDidChangeVisibility(_ visible: Bool) {
-        guard active, visible else { return }
-        syncScreenCapturePermission()
-        refreshAPIKeyStatus()
+        if visible { refresh() }
     }
 
     func reloadPreferences(_ next: TranslationPreferences) {
