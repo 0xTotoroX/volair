@@ -4,16 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Vorsmate</title>
     <item>
-      <title>Vorsmate 0.6.0</title>
-      <link>https://github.com/0xTotoroX/vorsmate/releases/tag/v0.6.0</link>
-      <sparkle:version>10</sparkle:version>
-      <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+      <title>Vorsmate 0.7.0</title>
+      <link>https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0</link>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 28 Nov 2026 03:22:39 +0000</pubDate>
-      <enclosure sparkle:edSignature="rt3YxG1Sz5UM3+WGxcWxeDdxqVlCwyBTkRZ6jUIOLjjCS9cbywNIzILiMo7eIXvweeqkUK+/urUeWVxg9MktCQ==" length="8626223" url="https://github.com/0xTotoroX/vorsmate/releases/download/v0.6.0/Vorsmate-0.6.0.dmg" type="application/octet-stream"></enclosure>
+      <pubDate>Wed, 02 Dec 2026 16:31:00 +0000</pubDate>
+      <enclosure sparkle:edSignature="y80GdvQJgZuqPlczkV5LzIVqB7LdMHxWDL5XLURIz9f0CJ6e31zK4bkreK3eOdwA7Yv/eNTR/q5NbJ+s4t+VBg==" length="8952595" url="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QDwjBnd03c7QaZ3DpqQpZmOr8XVTU/cw/Pp7me6crp6ystWMhk/Chl/wOu1uoOygzrVfn8I7tBaHpd1FemMvAg==
+edSignature: mjfEE6NdVm3iYrI3vEqJxPz6NxseXZziWKsmkHm9bf0W9NSLjawjbqi7U1lWKXwogRVqT6+zookSJqGffTfXBw==
 length: 1094
 -->
