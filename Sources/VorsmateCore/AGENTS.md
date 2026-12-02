@@ -18,7 +18,7 @@
 - Authorization/UnattendedAuthPolicy.swift：无人值守授权的弹窗分类（常规管理员 / 隐私与安全 / 软件权限许可 / 密码与通行密钥）、自动批准选项（默认全开）、可选截止策略、状态文案格式化、脱敏摘要与本机有界活动记录存储；不持有或落盘密码。
 - Screenshot/TranslationPolicy.swift：截图快捷键与修饰键映射、双引擎、DeepSeek / OpenAI / Ollama 预设、目标语种解析、OpenAI 兼容接口地址校验、文本折行整理与 OCR 同行相邻区块合并。
 - Screenshot/ScreenshotAnnotation.swift：截图矢量标注工具（矩形 / 箭头 / 画笔）、Apple 调色板、线宽规格、归一化标注模型与选区命中 / 缩放 / 微调 / 窗口吸附几何计算。
-- Configuration/Preferences.swift：兼容 version 1 的插件禁用、风扇档位、关机偏好、翻译偏好与 PreferencesStore；配置版本检查、目录锁内核对预期值并原子写入 JSON；遥控器配置与导入工具沿用同一锁约定。
+- Configuration/Preferences.swift：兼容 version 1 的插件禁用、风扇档位、关机偏好、翻译偏好与 PreferencesStore；配置版本检查、0.7 新增模块单独存储顺序和停用状态以兼容 0.6，目录锁内核对预期值并原子写入 JSON；遥控器配置与导入工具沿用同一锁约定。
 - Devices/SwitchBudget.swift：切换间隔与竞争次数上限；由外部单调时钟驱动。
 - Fan/FanPolicy.swift：模式、读数、控制配置、温度与硬件范围校验；旧阈值仍作线性配置读取，保留字段和模式编码。
 - Fan/FanCurvePreset.swift：均衡 / 强冷的分段曲线与响应参数唯一来源；不访问硬件，不替代系统压力保护。

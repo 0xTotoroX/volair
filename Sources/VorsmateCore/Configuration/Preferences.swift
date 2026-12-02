@@ -30,10 +30,33 @@ func withConfigurationWriteLock(at url: URL, timeoutSeconds: TimeInterval = 1.5,
     try write()
 }
 
+extension Array where Element == PluginID {
+    fileprivate mutating func extractPosition(of id: PluginID) -> Int? {
+        guard let index = firstIndex(of: id) else { return nil }
+        removeAll { $0 == id }
+        return index
+    }
+
+    fileprivate mutating func restore(_ id: PluginID, at index: Int?) {
+        guard let index else { return }
+        insert(id, at: Swift.min(Swift.max(index, 0), count))
+    }
+}
+
 public struct Preferences: Codable, Equatable, Sendable {
+    // 0.6 直接按枚举解码这两个数组。新模块另存，旧正式版仍可读取整份配置。
+    private static let addedIn07: Set<PluginID> = [.keepAwake, .missionControlClose, .moleCleanup]
     public var version = 1
     public var policies: [String: SelectionPolicy] = [:]
-    public var disabledPlugins: Set<PluginID> = []
+    private var legacyDisabledPlugins: Set<PluginID> = []
+    private var additionalDisabledPlugins: Set<PluginID> = []
+    public var disabledPlugins: Set<PluginID> {
+        get { legacyDisabledPlugins.union(additionalDisabledPlugins) }
+        set {
+            legacyDisabledPlugins = newValue.subtracting(Self.addedIn07)
+            additionalDisabledPlugins = newValue.intersection(Self.addedIn07)
+        }
+    }
     public var missionControlCloseEnabled = false
     public var windowDragEnabled = false
     public var windowDragModifier: WindowDragModifier = .option
@@ -49,40 +72,29 @@ public struct Preferences: Codable, Equatable, Sendable {
     private var moleProjectRoots: [String] = []
     public var openListEnabled = false
     public var weatherCity: WeatherCity?
+    private static var optionalSwitches: [(PluginID, WritableKeyPath<Self, Bool>)] {
+        [
+            (.remote, \.remoteEnabled), (.translate, \.translateEnabled), (.tasks, \.tasksEnabled),
+            (.weather, \.weatherEnabled), (.markets, \.marketsEnabled), (.windowDrag, \.windowDragEnabled),
+            (.coverArchive, \.coverArchiveEnabled), (.openList, \.openListEnabled),
+            (.missionControlClose, \.missionControlCloseEnabled), (.moleCleanup, \.moleCleanupEnabled),
+        ]
+    }
     public var disabledAtRuntime: Set<PluginID> {
         get {
             var disabled = disabledPlugins
-            if !remoteEnabled { disabled.insert(.remote) } else { disabled.remove(.remote) }
-            if !translateEnabled { disabled.insert(.translate) } else { disabled.remove(.translate) }
-            if !tasksEnabled { disabled.insert(.tasks) } else { disabled.remove(.tasks) }
-            if !weatherEnabled { disabled.insert(.weather) } else { disabled.remove(.weather) }
-            if !marketsEnabled { disabled.insert(.markets) } else { disabled.remove(.markets) }
-            if !missionControlCloseEnabled {
-                disabled.insert(.missionControlClose)
-            } else {
-                disabled.remove(.missionControlClose)
+            for (id, enabled) in Self.optionalSwitches {
+                if self[keyPath: enabled] { disabled.remove(id) } else { disabled.insert(id) }
             }
-            if !windowDragEnabled { disabled.insert(.windowDrag) } else { disabled.remove(.windowDrag) }
-            if !coverArchiveEnabled { disabled.insert(.coverArchive) } else { disabled.remove(.coverArchive) }
-            if !openListEnabled { disabled.insert(.openList) } else { disabled.remove(.openList) }
-            if !moleCleanupEnabled { disabled.insert(.moleCleanup) } else { disabled.remove(.moleCleanup) }
             return disabled
         }
         set {
-            missionControlCloseEnabled = !newValue.contains(.missionControlClose)
-            windowDragEnabled = !newValue.contains(.windowDrag)
-            remoteEnabled = !newValue.contains(.remote)
-            translateEnabled = !newValue.contains(.translate)
-            tasksEnabled = !newValue.contains(.tasks)
-            weatherEnabled = !newValue.contains(.weather)
-            marketsEnabled = !newValue.contains(.markets)
-            coverArchiveEnabled = !newValue.contains(.coverArchive)
-            moleCleanupEnabled = !newValue.contains(.moleCleanup)
-            openListEnabled = !newValue.contains(.openList)
-            disabledPlugins = newValue.subtracting([
-                .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose, .moleCleanup,
-            ])
+            var builtins = newValue
+            for (id, enabled) in Self.optionalSwitches {
+                self[keyPath: enabled] = !newValue.contains(id)
+                builtins.remove(id)
+            }
+            disabledPlugins = builtins
         }
     }
     public var fanProfiles: [Int: FanProfile] = [:]
@@ -90,30 +102,32 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var translation = TranslationPreferences()
     public var unattendedAuth = UnattendedAuthPreferences()
     private var legacyPluginOrder: [PluginID] = []
+    private var keepAwakeOrderIndex: Int?
     private var missionControlCloseOrderIndex: Int?
     private var moleCleanupOrderIndex: Int?
     public var pluginOrder: [PluginID] {
         get {
             var order = legacyPluginOrder
-            if let index = missionControlCloseOrderIndex {
-                order.insert(.missionControlClose, at: min(max(index, 0), order.count))
-            }
-            if let index = moleCleanupOrderIndex {
-                order.insert(.moleCleanup, at: min(max(index, 0), order.count))
-            }
+            order.restore(.keepAwake, at: keepAwakeOrderIndex)
+            order.restore(.missionControlClose, at: missionControlCloseOrderIndex)
+            order.restore(.moleCleanup, at: moleCleanupOrderIndex)
             return order
         }
         set {
-            let olderOrder = newValue.filter { $0 != .moleCleanup }
-            moleCleanupOrderIndex = newValue.firstIndex(of: .moleCleanup)
-            legacyPluginOrder = olderOrder.filter { $0 != .missionControlClose }
-            missionControlCloseOrderIndex = olderOrder.firstIndex(of: .missionControlClose)
+            // 每个位置相对于加入该模块时的数组。提取与还原顺序相反，兼容已发行的字段。
+            var order = newValue
+            moleCleanupOrderIndex = order.extractPosition(of: .moleCleanup)
+            missionControlCloseOrderIndex = order.extractPosition(of: .missionControlClose)
+            keepAwakeOrderIndex = order.extractPosition(of: .keepAwake)
+            legacyPluginOrder = order
         }
     }
     public init() {}
     private enum CodingKeys: String, CodingKey {
         case windowDragEnabled, windowDragModifier, missionControlCloseEnabled
-        case version, policies, disabledPlugins, remoteEnabled, translateEnabled, tasksEnabled, fanProfiles,
+        case legacyDisabledPlugins = "disabledPlugins"
+        case additionalDisabledPlugins, keepAwakeOrderIndex
+        case version, policies, remoteEnabled, translateEnabled, tasksEnabled, fanProfiles,
             shutdownPolicy, translation, unattendedAuth
         case legacyPluginOrder = "pluginOrder"
         case missionControlCloseOrderIndex
@@ -125,7 +139,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
         policies = try values.decodeIfPresent([String: SelectionPolicy].self, forKey: .policies) ?? [:]
-        disabledPlugins = try values.decodeIfPresent(Set<PluginID>.self, forKey: .disabledPlugins) ?? []
+        let disabled = try values.decodeIfPresent(Set<PluginID>.self, forKey: .legacyDisabledPlugins) ?? []
+        let additional = try values.decodeIfPresent(Set<PluginID>.self, forKey: .additionalDisabledPlugins) ?? []
+        disabledPlugins = disabled.union(additional)
         missionControlCloseEnabled = try values.decodeIfPresent(Bool.self, forKey: .missionControlCloseEnabled) ?? false
         windowDragEnabled = try values.decodeIfPresent(Bool.self, forKey: .windowDragEnabled) ?? false
         windowDragModifier = try values.decodeIfPresent(WindowDragModifier.self, forKey: .windowDragModifier) ?? .option
@@ -148,12 +164,40 @@ public struct Preferences: Codable, Equatable, Sendable {
         unattendedAuth =
             try values.decodeIfPresent(UnattendedAuthPreferences.self, forKey: .unattendedAuth)
             ?? UnattendedAuthPreferences()
-        pluginOrder = try values.decodeIfPresent([PluginID].self, forKey: .legacyPluginOrder) ?? []
-        if let index = try values.decodeIfPresent(Int.self, forKey: .missionControlCloseOrderIndex) {
-            missionControlCloseOrderIndex = min(max(index, 0), legacyPluginOrder.count)
+        var order = try values.decodeIfPresent([PluginID].self, forKey: .legacyPluginOrder) ?? []
+        for (id, key): (PluginID, CodingKeys) in [
+            (.keepAwake, .keepAwakeOrderIndex), (.missionControlClose, .missionControlCloseOrderIndex),
+            (.moleCleanup, .moleCleanupOrderIndex),
+        ] {
+            if let index = try values.decodeIfPresent(Int.self, forKey: key) {
+                order.removeAll { $0 == id }
+                order.restore(id, at: index)
+            }
         }
-        moleCleanupOrderIndex = try values.decodeIfPresent(Int.self, forKey: .moleCleanupOrderIndex)
+        pluginOrder = order
     }
+
+    fileprivate func repairingLegacyPluginFields(in data: Data) throws -> [String: Any]? {
+        guard !Self.addedIn07.isDisjoint(with: pluginOrder) || !additionalDisabledPlugins.isEmpty,
+            var json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let addedIDs = Set(Self.addedIn07.map(\.rawValue))
+        let fixOrder = !addedIDs.isDisjoint(with: json["pluginOrder"] as? [String] ?? [])
+        let fixDisabled = !addedIDs.isDisjoint(with: json["disabledPlugins"] as? [String] ?? [])
+        guard fixOrder || fixDisabled else { return nil }
+        if fixOrder {
+            json["pluginOrder"] = legacyPluginOrder.map(\.rawValue)
+            json["keepAwakeOrderIndex"] = keepAwakeOrderIndex
+            json["missionControlCloseOrderIndex"] = missionControlCloseOrderIndex
+            json["moleCleanupOrderIndex"] = moleCleanupOrderIndex
+        }
+        if fixDisabled {
+            json["disabledPlugins"] = legacyDisabledPlugins.map(\.rawValue).sorted()
+            json["additionalDisabledPlugins"] = additionalDisabledPlugins.map(\.rawValue).sorted()
+        }
+        return json
+    }
+
     public func resolvedOrder(from candidates: [PluginID]) -> [PluginID] {
         let candidateSet = Set(candidates)
         var seen: Set<PluginID> = []
@@ -221,28 +265,17 @@ public struct PreferencesStore: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else { return Preferences() }
         let data = try Data(contentsOf: url)
         let current = try decode(data)
-        guard current.pluginOrder.contains(.missionControlClose), try needsOrderMigration(data) else { return current }
+        guard try current.repairingLegacyPluginFields(in: data) != nil else { return current }
         // 早期开发版已经写入的排序，在启动时原子修正；--inspect 等只读入口仍使用 load()。
         var result = current
         try withConfigurationWriteLock(at: url) {
             let latest = try Data(contentsOf: url)
             result = try decode(latest)
-            guard var json = try JSONSerialization.jsonObject(with: latest) as? [String: Any],
-                let order = json["pluginOrder"] as? [String],
-                order.contains(PluginID.missionControlClose.rawValue),
-                let index = result.pluginOrder.firstIndex(of: .missionControlClose)
-            else { return }
-            json["missionControlCloseOrderIndex"] = index
-            json["pluginOrder"] = order.filter { $0 != PluginID.missionControlClose.rawValue }
+            guard let json = try result.repairingLegacyPluginFields(in: latest) else { return }
             try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
                 .write(to: url, options: .atomic)
         }
         return result
-    }
-
-    private func needsOrderMigration(_ data: Data) throws -> Bool {
-        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        return (json?["pluginOrder"] as? [String])?.contains(PluginID.missionControlClose.rawValue) == true
     }
 
     public func save(_ value: Preferences, replacing expected: Preferences? = nil) throws {
