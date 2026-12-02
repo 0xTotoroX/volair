@@ -19,6 +19,7 @@ struct UnattendedAuthSummary: View {
             }
             return "手动关闭"
         }
+        if controller.offersSessionRestore { return "待恢复" }
         if controller.passwordInvalidated { return "密码已失效" }
         if !controller.hasSavedPassword { return "未设密码" }
         return "关闭"
@@ -367,6 +368,10 @@ struct UnattendedAuthView: View {
                         Text("正在验证本机凭据…")
                             .font(.callout)
                             .foregroundStyle(.secondary)
+                    } else if controller.offersSessionRestore {
+                        Text("上次已开启，等待恢复")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     } else if controller.isEnabled {
                         HStack(spacing: 6) {
                             Circle()
@@ -398,6 +403,14 @@ struct UnattendedAuthView: View {
                 if controller.isStarting {
                     Button("取消开启") { controller.cancelStart() }
                         .controlSize(.small)
+                } else if controller.offersSessionRestore {
+                    HStack(spacing: 6) {
+                        Button("保持关闭") { controller.keepSessionClosed() }
+                        Button("恢复") { controller.requestEnable(deadlineChoice: selectedDeadlineChoice) }
+                            .disabled(!canEnable)
+                            .accessibilityLabel("恢复无人值守授权")
+                    }
+                    .controlSize(.small)
                 } else {
                     Toggle("", isOn: enabledBinding)
                         .labelsHidden()

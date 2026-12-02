@@ -17,6 +17,7 @@ public enum UnattendedAuthDialogCategory: String, Codable, Equatable, Sendable {
 
 public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
     public var deadlineChoice: UnattendedAuthDeadlineChoice?
+    public var offerRestoreOnLaunch: Bool?
     public var approvePrivacySettings = true
     public var approveAppPermissions = true
     public var approveCredentialAndAppAuth = true
@@ -36,6 +37,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case deadlineChoice
+        case offerRestoreOnLaunch
         case approvePrivacySettings
         case approveAppPermissions
         case approveCredentialAndAppAuth
@@ -44,6 +46,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        offerRestoreOnLaunch = try values.decodeIfPresent(Bool.self, forKey: .offerRestoreOnLaunch)
         deadlineChoice = try values.decodeIfPresent(UnattendedAuthDeadlineChoice.self, forKey: .deadlineChoice)
         approvePrivacySettings = try values.decodeIfPresent(Bool.self, forKey: .approvePrivacySettings) ?? true
         approveAppPermissions = try values.decodeIfPresent(Bool.self, forKey: .approveAppPermissions) ?? true

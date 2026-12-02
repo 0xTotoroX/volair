@@ -500,7 +500,7 @@ struct UnattendedAuthTests {
         #expect(controller.preferences.optionsSummaryText == "已选 1/4")
         controller.updatePreferences { $0.approveExistingDialogs = false }
         #expect(controller.preferences.optionsSummaryText == "仅常规管理员")
-        #expect(persisted.count == 4)
+        #expect(persisted.map(\.optionsSummaryText) == ["全部", "已选 3/4", "已选 2/4", "已选 1/4", "仅常规管理员"])
 
         driver.emitDialog(
             DetectedAuthDialog(
@@ -1100,7 +1100,23 @@ struct UnattendedAuthTests {
         ])
         let migrated = try launch()
         #expect(migrated.preferredDeadlineChoice == .none && !migrated.isEnabled)
-        #expect(migrated.statusBannerMessage?.contains("上次会话") == true)
+        #expect(migrated.offersSessionRestore)
+        migrated.keepSessionClosed()
+        #expect(!(try launch()).offersSessionRestore)
+
+        #expect(migrated.enable(deadlineChoice: .none))
+        // 新进程可从设置找回用户的意愿，即使上个进程没有来得及写活动记录。
+        let interrupted = try launch()
+        #expect(interrupted.offersSessionRestore && !interrupted.isEnabled)
+        migrated.terminate()
+        let afterQuit = try launch()
+        #expect(afterQuit.offersSessionRestore && afterQuit.preferredDeadlineChoice == .none)
+        #expect(!afterQuit.isEnabled && afterQuit.menuBarTitle == nil)
+
+        #expect(afterQuit.enable(deadlineChoice: .none))
+        afterQuit.disable()
+        let afterManualOff = try launch()
+        #expect(!afterManualOff.offersSessionRestore && afterManualOff.preferredDeadlineChoice == .none)
     }
 
     @Test("本机凭据慢读期间可取消或退出；迟到结果不能开启会话")

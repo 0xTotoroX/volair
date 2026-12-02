@@ -19,6 +19,7 @@ struct PreviewOptions {
     var offlineTasks: Bool { flags.contains("--preview-tasks-offline") }
     var translationWindow: Bool { flags.contains("--preview-translate-window") }
     var unattendedDeadline: Bool { flags.contains("--preview-unattended-deadline") }
+    var unattendedRestore: Bool { flags.contains("--preview-unattended-restore") }
     var unattendedActive: Bool { unattendedDeadline || flags.contains("--preview-unattended-active") }
     var typelessRemote: Bool { flags.contains("--preview-typeless-remote") }
     var typelessTimeout: Bool { flags.contains("--preview-typeless-timeout") }
