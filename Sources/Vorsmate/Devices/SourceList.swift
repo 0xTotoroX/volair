@@ -119,6 +119,12 @@ final class SourceListView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func apply(policy next: SelectionPolicy, snapshot: Snapshot) {
+        // 松手后即使保存失败也要撤销预览顺序；拖动中保留指针决定的顺序。
+        let height = CGFloat(next.priority.count) * Self.rowHeight
+        guard
+            next != policy || snapshot != self.snapshot || frame.height != height
+                || (draggingID == nil && !displayedIDs.elementsEqual(next.priority.lazy.map(\.id)))
+        else { return }
         if next != policy, press != nil { finishDrag(commit: false) }
         policy = next
         self.snapshot = snapshot
@@ -143,7 +149,7 @@ final class SourceListView: NSView {
             row.onMove = { [weak self] step in self?.move(source.id, by: step) }
         }
         if let focusedID, !wanted.contains(focusedID) { self.focusedID = nil }
-        setFrameSize(NSSize(width: frame.width, height: CGFloat(displayedIDs.count) * Self.rowHeight))
+        setFrameSize(NSSize(width: frame.width, height: height))
         positionRows(animated: window != nil)
     }
 

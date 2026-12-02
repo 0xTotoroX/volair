@@ -74,12 +74,12 @@ struct WindowDragTests {
             #expect(resolutions == [17])
         }
 
-        func waitForAttempts(_ count: Int) async throws {
+        func waitForAttempts(_ count: Int, upTo maximum: Int? = nil) async throws {
             let deadline = ContinuousClock.now + .seconds(2)
             while attempts < count && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(5))
             }
-            #expect(attempts == count)
+            try #require((count...(maximum ?? count)).contains(attempts))
         }
     }
 
@@ -331,19 +331,22 @@ struct WindowDragTests {
         #expect(f.forwarded.isEmpty)
     }
 
-    @Test("首笔或途中暂忙后追上最新位置，仍可拖至终点", arguments: [false, true])
-    func recoversFromBusyTarget(firstWrite: Bool) async throws {
+    @Test("首笔或途中暂忙后追上最新位置，仍可拖至终点", arguments: [false, true], [false, true])
+    func recoversFromBusyTarget(firstWrite: Bool, afterIdleRetry: Bool) async throws {
         let f = Fixture()
         f.send(.leftMouseDown)
         if !firstWrite { f.send(.leftMouseDragged, dx: 5) }
         f.moveResult = .busy
         #expect(f.send(.leftMouseDragged, dx: 14))
         let failedAttempt = firstWrite ? 1 : 2
-        try await f.waitForAttempts(failedAttempt)
+        // 主线程恢复运行时，指针静止期间允许的那一次重试可能已经结束。
+        let lastBusyAttempt = failedAttempt + 1
+        try await f.waitForAttempts(afterIdleRetry ? lastBusyAttempt : failedAttempt, upTo: lastBusyAttempt)
+        let recoveryAttempt = f.attempts + 1
         f.send(.leftMouseDragged, dx: 25)
         f.send(.leftMouseDragged, dx: 5)
         f.moveResult = .moved
-        try await f.waitForAttempts(failedAttempt + 1)
+        try await f.waitForAttempts(recoveryAttempt)
         let recovered = CGPoint(x: -75, y: -60)
         #expect(f.moves == (firstWrite ? [recovered] : [recovered, recovered]))
         #expect(f.send(.leftMouseUp, dx: 34))

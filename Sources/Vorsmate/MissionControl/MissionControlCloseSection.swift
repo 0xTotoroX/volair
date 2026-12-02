@@ -9,7 +9,7 @@ extension MissionControlCloseMonitor {
         PanelPluginRegistration(
             plugin: BuiltinPlugin(
                 id: .missionControlClose, activate: { self.start() }, deactivate: { self.stop() },
-                refresh: { self.refresh() }),
+                visibility: { if $0 { self.refresh() } }),
             changes: objectWillChange,
             indicator: { self.status == .permissionRequired || self.status == .unavailable ? .error : .none },
             row: { _ in MissionControlCloseSection(monitor: self) })

@@ -42,7 +42,7 @@ struct TasksModelTests {
         #expect(!model.isPollingActive)
 
         await mock.setDelay(.milliseconds(120))
-        host.refresh()
+        model.refresh()
         try host.setEnabled(false, for: .tasks)
         #expect(!model.active)
         #expect(model.connectionState == .disabled)

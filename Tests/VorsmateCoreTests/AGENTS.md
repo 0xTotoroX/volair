@@ -5,7 +5,7 @@
 - Remote/RemoteApplicationTests.swift：应用覆盖与继承、旧配置升级与并发写入、禁用动作与原生键、连发节奏和切换时中止。
 - Remote/RemoteConfirmTests.swift：13 个实体键报告、单击 / 双击 / 长按互斥与临界时间、独立配置冲突保护、面板单手势修改和过期编辑拒绝。
 - Devices/PolicyTests.swift：优先级、拖动上下 / 批量 / 边界、锁定重连、输入源、重试预算及配置保护；ControllerTests 验证三通道拖动单次保存、生效、无效移动不保存及失败重试不改锁定。
-- Devices/ControllerTests.swift：FakeDriver 驱动的切换回读、冷却退避、无通知自动恢复、持续异常提示、成功后争抢限频、手动覆盖与取消复查；保留保存恢复、只读刷新、当前设备锁定与监听失败验证。
+- Devices/ControllerTests.swift：三通道通知合并和稳定回读；以可控等待验证切换、冷却退避、无通知自动恢复、持续异常提示、成功后争抢限频、手动覆盖与取消复查；保留保存恢复、只读刷新、当前设备锁定与监听失败验证。
 - Devices/AudioSnapshotTests.swift：模拟读取期间的设备回连，验证有界复核与不一致快照拒绝。
 - Devices/ReceiverTests.swift：状态帧校验 / 分包 / 版本 / 同长度非状态包、静音无关、连接确认与过期、优先级 / 锁定回退及序列号匹配；ControllerTests 补充实际规则到驱动选择的回归。
 - Fan/FanTests.swift：旧数据兼容、固定在高热点 / 正常压力下可选可持续、压力和读数异常保护、自动不受热点干预、参考温度独立、待命无拥有权、拒绝请求保留原模式、重新确认、外部争抢、责任失败与租约恢复。

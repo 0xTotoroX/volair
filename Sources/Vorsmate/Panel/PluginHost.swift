@@ -10,8 +10,11 @@ protocol VorsmatePlugin: AnyObject {
     var id: PluginID { get }
     func activate()
     func deactivate()
-    func refresh()
     func panelDidChangeVisibility(_ visible: Bool)
+}
+
+extension VorsmatePlugin {
+    func panelDidChangeVisibility(_ visible: Bool) {}
 }
 
 @MainActor
@@ -55,8 +58,8 @@ final class PluginHost: ObservableObject {
             plugins[id]?.deactivate()
         }
     }
-    func refresh() { for id in enabledIDs where running { plugins[id]?.refresh() } }
     func panelDidChangeVisibility(_ visible: Bool) {
+        guard self.visible != visible else { return }
         self.visible = visible
         for id in enabledIDs where running { plugins[id]?.panelDidChangeVisibility(visible) }
     }
@@ -72,20 +75,17 @@ final class BuiltinPlugin: VorsmatePlugin {
     let id: PluginID
     private let start: () -> Void
     private let stop: () -> Void
-    private let update: () -> Void
     private let visibility: (Bool) -> Void
     init(
         id: PluginID, activate: @escaping () -> Void = {}, deactivate: @escaping () -> Void = {},
-        refresh: @escaping () -> Void = {}, visibility: @escaping (Bool) -> Void = { _ in }
+        visibility: @escaping (Bool) -> Void = { _ in }
     ) {
         self.id = id
         start = activate
         stop = deactivate
-        update = refresh
         self.visibility = visibility
     }
     func activate() { start() }
     func deactivate() { stop() }
-    func refresh() { update() }
     func panelDidChangeVisibility(_ visible: Bool) { visibility(visible) }
 }

@@ -52,7 +52,7 @@ extension AppModel {
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: controller.channel.pluginID, activate: { controller.start() },
-                    deactivate: { controller.stop() }, refresh: { controller.refresh() }),
+                    deactivate: { controller.stop() }, visibility: { if $0 { controller.refresh() } }),
                 changes: controller.objectWillChange,
                 indicator: { controller.error == nil ? .none : .error },
                 row: { context in
@@ -79,7 +79,7 @@ extension AppModel {
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: .fan, activate: { fan.activate() }, deactivate: { fan.stop() },
-                    refresh: { fan.refresh() }, visibility: { fan.setPanelVisible($0) }),
+                    visibility: { fan.setPanelVisible($0) }),
                 changes: fan.objectWillChange,
                 indicator: { fan.error != nil || fan.snapshot.safetyPause != nil ? .error : .none },
                 row: { context in
@@ -89,7 +89,7 @@ extension AppModel {
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: .quickShutdown, activate: { shutdown.activate() }, deactivate: { shutdown.deactivate() },
-                    refresh: { shutdown.refresh() }, visibility: { shutdown.panelDidChangeVisibility($0) }),
+                    visibility: { shutdown.panelDidChangeVisibility($0) }),
                 changes: shutdown.objectWillChange,
                 indicator: {
                     if shutdown.error != nil { return .error }
@@ -102,7 +102,7 @@ extension AppModel {
                 plugin: BuiltinPlugin(
                     id: .unattendedAuth, activate: { unattendedAuth.activate() },
                     deactivate: { unattendedAuth.deactivate() },
-                    refresh: { unattendedAuth.refresh() }, visibility: { unattendedAuth.panelDidChangeVisibility($0) }),
+                    visibility: { unattendedAuth.panelDidChangeVisibility($0) }),
                 changes: unattendedAuth.objectWillChange,
                 indicator: {
                     if unattendedAuth.errorMessage != nil
@@ -127,7 +127,7 @@ extension AppModel {
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: .windowDrag, activate: { windowDrag.start() }, deactivate: { windowDrag.stop() },
-                    refresh: { windowDrag.refresh() }),
+                    visibility: { if $0 { windowDrag.refresh() } }),
                 changes: windowDrag.objectWillChange,
                 indicator: { windowDrag.status.needsAttention ? .error : .none },
                 row: { [weak self] context in

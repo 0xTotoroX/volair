@@ -4,6 +4,7 @@ import Combine
 // [POS]: FanModel 的真实生命周期测试；硬件规则另由 FanTests 覆盖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
+import ServiceManagement
 import Testing
 import VorsmateCore
 import VorsmateFan
@@ -117,7 +118,7 @@ struct FanModelTests {
     @Test("未授权或有其他工具时不恢复调速", arguments: [true, false])
     func unavailable(competitor: Bool) async {
         let driver = FanMock()
-        driver.helperEnabled = competitor
+        driver.helperStatus = competitor ? .enabled : .notRegistered
         driver.competingApp = competitor ? "Other Fan App" : nil
         let model = FanModel(preview: false, savedProfiles: [0: FanProfile(mode: .fixed)], driver: driver)
         model.activate()
@@ -386,8 +387,7 @@ struct FanModelTests {
 
 @MainActor
 private final class FanMock: FanModelDriver {
-    var helperEnabled = true
-    var needsApproval = false
+    var helperStatus = SMAppService.Status.enabled
     var competingApp: String?
     var actions: [FanCommand.Action] = []
     var snapshot = FanSnapshot()

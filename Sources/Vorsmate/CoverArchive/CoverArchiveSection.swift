@@ -60,8 +60,6 @@ final class CoverArchiveModel: ObservableObject, VorsmatePlugin {
 
     func activate() { active = true }
     func deactivate() { active = false }
-    func refresh() {}
-    func panelDidChangeVisibility(_ visible: Bool) {}
 
     func save() {
         guard active, phase != .saving else { return }

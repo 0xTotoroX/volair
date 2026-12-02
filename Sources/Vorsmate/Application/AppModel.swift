@@ -124,7 +124,15 @@ final class AppModel: ObservableObject {
     @Published var loginEnabled = false
     @Published var loginMessage: String?
     @Published var panelVisible = false {
-        didSet { plugins.panelDidChangeVisibility(panelVisible) }
+        didSet {
+            guard panelVisible != oldValue else { return }
+            if panelVisible {
+                observeChildModels()
+            } else {
+                childCancellables.removeAll()
+                plugins.panelDidChangeVisibility(false)
+            }
+        }
     }
     @Published private var preferences = Preferences()
     private(set) var controllers: [ChannelController] = []
@@ -173,15 +181,12 @@ final class AppModel: ObservableObject {
             unattendedAuth.loadPreviewSampleHistory(now: unattendedAuth.now)
             _ = unattendedAuth.enable(deadlineChoice: previewOptions.unattendedDeadline ? .durationMinutes(25) : .none)
         }
-        observeChildModels()
     }
 
     private func observeChildModels() {
         childCancellables.removeAll()
         let publishers =
-            panelPlugins.values.compactMap(\.changes) + [
-                typelessRecovery.objectWillChange, plugins.objectWillChange,
-            ]
+            panelPlugins.values.compactMap(\.changes) + [plugins.objectWillChange]
         for publisher in publishers {
             publisher.sink { [weak self] _ in
                 if Thread.isMainThread {
@@ -207,7 +212,7 @@ final class AppModel: ObservableObject {
     func panelPlugin(_ id: PluginID) -> PanelPluginRegistration? { panelPlugins[id] }
 
     var availablePlugins: [PluginID] { PluginID.allCases.filter { panelPlugins[$0]?.available() == true } }
-    var enabledPlugins: [PluginID] { availablePlugins.filter { plugins.enabledIDs.contains($0) } }
+    var enabledPlugins: [PluginID] { availablePlugins.filter { !plugins.disabledPlugins.contains($0) } }
     var orderedAvailablePlugins: [PluginID] { preferences.resolvedOrder(from: availablePlugins) }
     var orderedEnabledPlugins: [PluginID] { preferences.resolvedOrder(from: enabledPlugins) }
     var hasCustomPluginOrder: Bool { !preferences.pluginOrder.isEmpty }
@@ -247,12 +252,12 @@ final class AppModel: ObservableObject {
     }
 
     func categoryIndicator(for category: PluginCategory) -> PanelPluginIndicator {
-        let enabled = Set(enabledPlugins)
-        return
-            panelPlugins.values
-            .filter { $0.plugin.id.defaultCategory == category && enabled.contains($0.plugin.id) }
-            .map { $0.indicator() }
-            .max() ?? .none
+        var result = PanelPluginIndicator.none
+        for id in PluginID.allCases where id.defaultCategory == category && !plugins.disabledPlugins.contains(id) {
+            guard let registration = panelPlugins[id], registration.available() else { continue }
+            result = max(result, registration.indicator())
+        }
+        return result
     }
 
     static func driver(for channel: Channel) -> any SourceDriver {
@@ -262,9 +267,9 @@ final class AppModel: ObservableObject {
         case .audioOutput: AudioDeviceDriver(input: false)
         }
     }
-    func refresh() {
+    func panelDidShow() {
+        guard panelVisible else { return }
         remote.discover()
-        objectWillChange.send()
         if canManageLogin { refreshLoginStatus() }
         if !canSave {
             do {
@@ -283,11 +288,11 @@ final class AppModel: ObservableObject {
             } catch {
                 configurationError = "无法读取配置：\(error.localizedDescription)"
             }
-        } else {
-            plugins.refresh()
         }
+        plugins.panelDidChangeVisibility(true)
     }
     func stop() {
+        remote.stopDiscovery()
         updates.stop()
         unattendedAuth.terminate()
         plugins.stop()
