@@ -14,7 +14,7 @@
 
 - Updates/UpdateTests.swift：语义版本、对应官方新旧安装包命名匹配与外部域名 / 仓库、协议、路径和异常版本拒绝。
 
-- Configuration/MissionControlOrderTests.swift：调度中心工具的排序往返、旧宿主兼容与启动时无损修正早期配置。
+- Configuration/MissionControlOrderTests.swift：0.7 三个新增模块的排序和开关往返、0.6 可解码字段与启动时无损修正早期开发版配置。
 - Configuration/PluginPreferencesTests.swift：旧版配置默认回退、新字段原子保存往返 / 冲突、可选插件的独立开关及模块顺序（含无人值守授权、截图、待办）。
 - WindowDrag/WindowDragTests.swift：用合成事件和内存窗口验证普通输入透传、点击与轻微抖动、标题栏预读与遮挡复核、初始抓取点和提前松手、跨坐标拖动、暂忙恢复，以及松键和停用取消重试。
 - Tasks/TasksPolicyTests.swift：runtime.json 解析 / 离线回退、Reminders tree 投影、codex:// 校验与 Mock Hub HTTP 客户端测试。
