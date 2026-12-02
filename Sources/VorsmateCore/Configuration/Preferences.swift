@@ -34,6 +34,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var version = 1
     public var policies: [String: SelectionPolicy] = [:]
     public var disabledPlugins: Set<PluginID> = []
+    public var missionControlCloseEnabled = false
     public var windowDragEnabled = false
     public var windowDragModifier: WindowDragModifier = .option
     public var remoteEnabled = false
@@ -52,12 +53,18 @@ public struct Preferences: Codable, Equatable, Sendable {
             if !tasksEnabled { disabled.insert(.tasks) } else { disabled.remove(.tasks) }
             if !weatherEnabled { disabled.insert(.weather) } else { disabled.remove(.weather) }
             if !marketsEnabled { disabled.insert(.markets) } else { disabled.remove(.markets) }
+            if !missionControlCloseEnabled {
+                disabled.insert(.missionControlClose)
+            } else {
+                disabled.remove(.missionControlClose)
+            }
             if !windowDragEnabled { disabled.insert(.windowDrag) } else { disabled.remove(.windowDrag) }
             if !coverArchiveEnabled { disabled.insert(.coverArchive) } else { disabled.remove(.coverArchive) }
             if !openListEnabled { disabled.insert(.openList) } else { disabled.remove(.openList) }
             return disabled
         }
         set {
+            missionControlCloseEnabled = !newValue.contains(.missionControlClose)
             windowDragEnabled = !newValue.contains(.windowDrag)
             remoteEnabled = !newValue.contains(.remote)
             translateEnabled = !newValue.contains(.translate)
@@ -68,6 +75,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             openListEnabled = !newValue.contains(.openList)
             disabledPlugins = newValue.subtracting([
                 .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
+                .missionControlClose,
             ])
         }
     }
@@ -78,7 +86,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var pluginOrder: [PluginID] = []
     public init() {}
     private enum CodingKeys: String, CodingKey {
-        case windowDragEnabled, windowDragModifier
+        case windowDragEnabled, windowDragModifier, missionControlCloseEnabled
         case version, policies, disabledPlugins, remoteEnabled, translateEnabled, tasksEnabled, fanProfiles,
             shutdownPolicy, translation, unattendedAuth, pluginOrder
         case weatherEnabled, marketsEnabled, weatherCity
@@ -89,6 +97,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
         policies = try values.decodeIfPresent([String: SelectionPolicy].self, forKey: .policies) ?? [:]
         disabledPlugins = try values.decodeIfPresent(Set<PluginID>.self, forKey: .disabledPlugins) ?? []
+        missionControlCloseEnabled = try values.decodeIfPresent(Bool.self, forKey: .missionControlCloseEnabled) ?? false
         windowDragEnabled = try values.decodeIfPresent(Bool.self, forKey: .windowDragEnabled) ?? false
         windowDragModifier = try values.decodeIfPresent(WindowDragModifier.self, forKey: .windowDragModifier) ?? .option
         remoteEnabled = try values.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? false

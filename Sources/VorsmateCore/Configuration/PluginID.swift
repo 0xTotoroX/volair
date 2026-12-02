@@ -45,7 +45,7 @@ public enum PluginCategory: String, CaseIterable, Codable, Sendable, Identifiabl
 public enum PluginID: String, Codable, CaseIterable, Sendable, Identifiable {
     case time, inputSource, audioInput, audioOutput, fan, quickShutdown, unattendedAuth, keepAwake, remote, translate,
         tasks
-    case weather, markets, windowDrag, coverArchive, openList
+    case weather, markets, windowDrag, coverArchive, openList, missionControlClose
 
     public var id: Self { self }
 
@@ -66,6 +66,7 @@ public enum PluginID: String, Codable, CaseIterable, Sendable, Identifiable {
         case .keepAwake: ("防锁屏", "sun.max", .system)
         case .remote: ("遥控器", "appletvremote.gen4", .tools)
         case .translate: ("截图", "viewfinder", .tools)
+        case .missionControlClose: ("调度中心关闭窗口", "rectangle.badge.xmark", .tools)
         case .windowDrag: ("窗口拖动", "arrow.up.and.down.and.arrow.left.and.right", .tools)
         case .tasks: ("待办", "checklist", .information)
         case .weather: ("天气", "cloud.sun", .information)

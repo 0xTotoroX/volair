@@ -179,6 +179,7 @@ extension AppModel {
                         feeds: marketFeeds, client: informationClient,
                         visible: context.panelVisible, expanded: context.expanded)
                 }),
+            missionControlClose.registration,
             coverArchive.registration,
             openList.registration,
         ]
