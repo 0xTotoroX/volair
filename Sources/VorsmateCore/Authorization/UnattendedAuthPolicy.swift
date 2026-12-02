@@ -16,6 +16,7 @@ public enum UnattendedAuthDialogCategory: String, Codable, Equatable, Sendable {
 }
 
 public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
+    public var deadlineChoice: UnattendedAuthDeadlineChoice?
     public var approvePrivacySettings = true
     public var approveAppPermissions = true
     public var approveCredentialAndAppAuth = true
@@ -34,6 +35,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case deadlineChoice
         case approvePrivacySettings
         case approveAppPermissions
         case approveCredentialAndAppAuth
@@ -42,6 +44,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        deadlineChoice = try values.decodeIfPresent(UnattendedAuthDeadlineChoice.self, forKey: .deadlineChoice)
         approvePrivacySettings = try values.decodeIfPresent(Bool.self, forKey: .approvePrivacySettings) ?? true
         approveAppPermissions = try values.decodeIfPresent(Bool.self, forKey: .approveAppPermissions) ?? true
         approveCredentialAndAppAuth =
@@ -80,7 +83,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
     }
 }
 
-public enum UnattendedAuthDeadlineChoice: Equatable, Sendable {
+public enum UnattendedAuthDeadlineChoice: Codable, Equatable, Sendable {
     public static let maxCustomMinutes = UnattendedAuthPolicy.maxCustomMinutes
     case none
     case durationMinutes(Int)

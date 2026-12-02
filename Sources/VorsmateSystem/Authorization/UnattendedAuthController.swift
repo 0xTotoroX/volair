@@ -9,6 +9,7 @@ import VorsmateCore
 
 @MainActor
 public final class UnattendedAuthController: ObservableObject {
+    @Published public private(set) var isStarting = false
     @Published public private(set) var isEnabled = false
     @Published public private(set) var hasSavedPassword = false
     @Published public private(set) var deadline: Date?
@@ -34,10 +35,18 @@ public final class UnattendedAuthController: ObservableObject {
 
     private var active = false
     private var generation = 0
+    private var startTask: Task<Void, Never>?
     private var tickerTask: Task<Void, Never>?
     private var approvalTasks: [UUID: Task<Void, Never>] = [:]
 
     public var isPreview: Bool { driver.isPreview }
+
+    public var preferredDeadlineChoice: UnattendedAuthDeadlineChoice {
+        if let saved = preferences.deadlineChoice { return saved }
+        // 升级前只记录实际结束时刻，没有记录“时长／指定时刻”的区别。
+        if let lastSession = history.first, lastSession.deadline == nil { return .none }
+        return .durationMinutes(30)
+    }
 
     public var fullStatusText: String {
         UnattendedAuthStatusFormatter.fullStatus(isEnabled: isEnabled, deadline: deadline, now: now)
@@ -98,11 +107,15 @@ public final class UnattendedAuthController: ObservableObject {
         deadline = nil
         currentSession = nil
         history = historyStore.load()
+        if history.first?.stopReason == .appTerminated {
+            statusBannerMessage = "上次会话随应用退出而结束，点开关可按已保存的设置开启。"
+        }
         refresh()
     }
 
     public func deactivate() {
         guard active else { return }
+        cancelStart()
         if isEnabled {
             disable(reason: .pluginDisabled)
         }
@@ -110,6 +123,7 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func terminate() {
+        cancelStart()
         if isEnabled {
             disable(reason: .appTerminated)
         }
@@ -140,6 +154,7 @@ public final class UnattendedAuthController: ObservableObject {
 
     @discardableResult
     public func savePassword(_ password: String) -> Bool {
+        cancelStart()
         errorMessage = nil
         guard !password.isEmpty else {
             errorMessage = "请输入管理员密码。"
@@ -170,6 +185,7 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func deletePassword() {
+        cancelStart()
         errorMessage = nil
         do {
             try passwordStore.deletePassword()
@@ -186,51 +202,89 @@ public final class UnattendedAuthController: ObservableObject {
         }
     }
 
-    @discardableResult
-    public func enable(deadlineChoice: UnattendedAuthDeadlineChoice) -> Bool {
-        guard active else { return false }
+    private enum StartVerification: Sendable {
+        case missing
+        case verified(UnattendedAuthPasswordVerification)
+        case failed(String)
+    }
+
+    private nonisolated static func verifyStart(
+        store: any UnattendedAuthPasswordStore, verifier: any UnattendedAuthPasswordVerifier
+    ) -> StartVerification {
+        do {
+            guard let password = try store.loadPassword(), !password.isEmpty else { return .missing }
+            return .verified(verifier.verifyPassword(password))
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    private func canStart() -> Bool {
+        guard active, !isEnabled, !isStarting else { return false }
         errorMessage = nil
         statusBannerMessage = nil
-        now = clock()
-        hasSavedPassword = passwordStore.hasPassword()
         accessibilityTrusted = driver.isAccessibilityTrusted()
-
-        guard hasSavedPassword else {
-            errorMessage = "请先录入管理员密码。"
-            return false
-        }
         guard accessibilityTrusted else {
             errorMessage = "开启前需授予 Vorsmate 辅助功能权限。"
             return false
         }
+        return true
+    }
 
-        let password: String
-        do {
-            guard let loaded = try passwordStore.loadPassword(), !loaded.isEmpty else {
-                hasSavedPassword = false
-                errorMessage = "请先录入管理员密码。"
-                return false
-            }
-            password = loaded
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
+    public func requestEnable(deadlineChoice: UnattendedAuthDeadlineChoice) {
+        guard canStart() else { return }
+        let requestedAt = clock()
+        isStarting = true
+        startTask = Task { [weak self, passwordStore, passwordVerifier] in
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .userInitiated) {
+                Self.verifyStart(store: passwordStore, verifier: passwordVerifier)
+            }.value
+            guard !Task.isCancelled, let self, self.active else { return }
+            self.startTask = nil
+            self.isStarting = false
+            guard self.canStart() else { return }
+            _ = self.finishStart(result, choice: deadlineChoice, requestedAt: requestedAt)
         }
+    }
 
-        switch passwordVerifier.verifyPassword(password) {
-        case .valid:
+    public func cancelStart() {
+        startTask?.cancel()
+        startTask = nil
+        if isStarting { isStarting = false }
+    }
+
+    @discardableResult
+    public func enable(deadlineChoice: UnattendedAuthDeadlineChoice) -> Bool {
+        guard canStart() else { return false }
+        let requestedAt = clock()
+        let result = Self.verifyStart(store: passwordStore, verifier: passwordVerifier)
+        return finishStart(result, choice: deadlineChoice, requestedAt: requestedAt)
+    }
+
+    private func finishStart(
+        _ result: StartVerification, choice deadlineChoice: UnattendedAuthDeadlineChoice, requestedAt: Date
+    ) -> Bool {
+        now = clock()
+        switch result {
+        case .missing:
+            hasSavedPassword = false
+            errorMessage = "请先录入管理员密码。"
+            return false
+        case .verified(.valid):
+            hasSavedPassword = true
             passwordInvalidated = false
-        case .invalid:
+        case .verified(.invalid):
             passwordInvalidated = true
             statusBannerMessage = "已保存的管理员密码已失效，请更新密码后重新开启。"
             return false
-        case .unavailable(let reason):
+        case .verified(.unavailable(let reason)), .failed(let reason):
             errorMessage = reason
             return false
         }
 
-        let resolvedDeadline = deadlineChoice.resolveDeadline(from: now)
-        if deadlineChoice.requiresFutureDeadline && resolvedDeadline == nil {
+        let resolvedDeadline = deadlineChoice.resolveDeadline(from: requestedAt)
+        if deadlineChoice.requiresFutureDeadline && (resolvedDeadline.map { $0 <= now } ?? true) {
             if case .durationMinutes(let minutes) = deadlineChoice,
                 minutes > UnattendedAuthDeadlineChoice.maxCustomMinutes
             {
@@ -264,6 +318,7 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func disable(reason: UnattendedAuthStopReason = .manual, at endTime: Date? = nil) {
+        cancelStart()
         guard isEnabled else { return }
         generation += 1
         tickerTask?.cancel()
