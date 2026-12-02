@@ -43,6 +43,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var weatherEnabled = false
     public var marketsEnabled = false
     public var coverArchiveEnabled = false
+    public var moleCleanupEnabled = false
+    public var moleKeepTrash: Bool?
+    public var moleProjectRoots: [String] = []
     public var openListEnabled = false
     public var weatherCity: WeatherCity?
     public var disabledAtRuntime: Set<PluginID> {
@@ -61,6 +64,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             if !windowDragEnabled { disabled.insert(.windowDrag) } else { disabled.remove(.windowDrag) }
             if !coverArchiveEnabled { disabled.insert(.coverArchive) } else { disabled.remove(.coverArchive) }
             if !openListEnabled { disabled.insert(.openList) } else { disabled.remove(.openList) }
+            if !moleCleanupEnabled { disabled.insert(.moleCleanup) } else { disabled.remove(.moleCleanup) }
             return disabled
         }
         set {
@@ -72,10 +76,11 @@ public struct Preferences: Codable, Equatable, Sendable {
             weatherEnabled = !newValue.contains(.weather)
             marketsEnabled = !newValue.contains(.markets)
             coverArchiveEnabled = !newValue.contains(.coverArchive)
+            moleCleanupEnabled = !newValue.contains(.moleCleanup)
             openListEnabled = !newValue.contains(.openList)
             disabledPlugins = newValue.subtracting([
                 .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose,
+                .missionControlClose, .moleCleanup,
             ])
         }
     }
@@ -85,16 +90,23 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var unattendedAuth = UnattendedAuthPreferences()
     private var legacyPluginOrder: [PluginID] = []
     private var missionControlCloseOrderIndex: Int?
+    private var moleCleanupOrderIndex: Int?
     public var pluginOrder: [PluginID] {
         get {
-            guard let index = missionControlCloseOrderIndex else { return legacyPluginOrder }
             var order = legacyPluginOrder
-            order.insert(.missionControlClose, at: min(max(index, 0), order.count))
+            if let index = missionControlCloseOrderIndex {
+                order.insert(.missionControlClose, at: min(max(index, 0), order.count))
+            }
+            if let index = moleCleanupOrderIndex {
+                order.insert(.moleCleanup, at: min(max(index, 0), order.count))
+            }
             return order
         }
         set {
-            legacyPluginOrder = newValue.filter { $0 != .missionControlClose }
-            missionControlCloseOrderIndex = newValue.firstIndex(of: .missionControlClose)
+            let olderOrder = newValue.filter { $0 != .moleCleanup }
+            moleCleanupOrderIndex = newValue.firstIndex(of: .moleCleanup)
+            legacyPluginOrder = olderOrder.filter { $0 != .missionControlClose }
+            missionControlCloseOrderIndex = olderOrder.firstIndex(of: .missionControlClose)
         }
     }
     public init() {}
@@ -105,6 +117,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         case legacyPluginOrder = "pluginOrder"
         case missionControlCloseOrderIndex
         case weatherEnabled, marketsEnabled, weatherCity
+        case moleCleanupEnabled, moleCleanupOrderIndex, moleKeepTrash, moleProjectRoots
         case coverArchiveEnabled, openListEnabled
     }
     public init(from decoder: Decoder) throws {
@@ -122,6 +135,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         marketsEnabled = try values.decodeIfPresent(Bool.self, forKey: .marketsEnabled) ?? false
         coverArchiveEnabled = try values.decodeIfPresent(Bool.self, forKey: .coverArchiveEnabled) ?? false
         openListEnabled = try values.decodeIfPresent(Bool.self, forKey: .openListEnabled) ?? false
+        moleCleanupEnabled = try values.decodeIfPresent(Bool.self, forKey: .moleCleanupEnabled) ?? false
+        moleKeepTrash = try values.decodeIfPresent(Bool.self, forKey: .moleKeepTrash)
+        moleProjectRoots = try values.decodeIfPresent([String].self, forKey: .moleProjectRoots) ?? []
         weatherCity = try values.decodeIfPresent(WeatherCity.self, forKey: .weatherCity)
         fanProfiles = try values.decodeIfPresent([Int: FanProfile].self, forKey: .fanProfiles) ?? [:]
         shutdownPolicy = try values.decodeIfPresent(ShutdownPolicy.self, forKey: .shutdownPolicy) ?? ShutdownPolicy()
@@ -135,6 +151,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         if let index = try values.decodeIfPresent(Int.self, forKey: .missionControlCloseOrderIndex) {
             missionControlCloseOrderIndex = min(max(index, 0), legacyPluginOrder.count)
         }
+        moleCleanupOrderIndex = try values.decodeIfPresent(Int.self, forKey: .moleCleanupOrderIndex)
     }
     public func resolvedOrder(from candidates: [PluginID]) -> [PluginID] {
         let candidateSet = Set(candidates)

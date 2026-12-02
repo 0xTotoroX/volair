@@ -31,6 +31,7 @@ struct PreviewOptions {
 
     var initialSection: PluginID? {
         if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
+        if flags.contains("--preview-mole") { return .moleCleanup }
         if windowDrag { return .windowDrag }
         if tasksDetail { return .tasks }
         return nil
@@ -61,6 +62,7 @@ struct PreviewOptions {
         }
         if translation || translationWindow { preferences.translateEnabled = true }
         if tasks { preferences.tasksEnabled = true }
+        if flags.contains("--preview-mole") { preferences.moleCleanupEnabled = true }
         if toolIntegrations {
             preferences.coverArchiveEnabled = true
             preferences.openListEnabled = true

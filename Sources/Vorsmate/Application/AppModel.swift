@@ -104,6 +104,14 @@ final class AppModel: ObservableObject {
             save: TypelessSystem.save, target: TypelessSystem.restartTarget)
     }()
     lazy var coverArchive = CoverArchiveModel(preview: preview)
+    lazy var moleCleanup = MoleCleanupModel(
+        preview: preview, keepTrash: preferences.moleKeepTrash, roots: preferences.moleProjectRoots,
+        persist: { [weak self] trash, roots in
+            try self?.save {
+                $0.moleKeepTrash = trash
+                $0.moleProjectRoots = roots
+            }
+        })
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
     private lazy var panelPlugins = Dictionary(
         uniqueKeysWithValues: registerPanelPlugins().map { ($0.plugin.id, $0) })
@@ -269,6 +277,7 @@ final class AppModel: ObservableObject {
                 unattendedAuth.reloadPreferences(preferences.unattendedAuth)
                 translation.reloadPreferences(preferences.translation)
                 windowDrag.setModifier(preferences.windowDragModifier)
+                moleCleanup.reload(keepTrash: preferences.moleKeepTrash, roots: preferences.moleProjectRoots)
                 plugins.reloadDisabled(preferences.disabledAtRuntime)
                 plugins.start()
             } catch {

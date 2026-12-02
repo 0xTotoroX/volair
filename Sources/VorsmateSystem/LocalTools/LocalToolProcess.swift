@@ -13,6 +13,12 @@ enum LocalToolProcess {
     typealias Run = @Sendable (URL, [String]) async throws -> LocalToolResult
 
     static func run(_ executable: URL, _ arguments: [String]) async throws -> LocalToolResult {
+        try await run(executable, arguments, environment: nil)
+    }
+
+    static func run(_ executable: URL, _ arguments: [String], environment: [String: String]?) async throws
+        -> LocalToolResult
+    {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(
@@ -21,6 +27,7 @@ enum LocalToolProcess {
                         let output = Pipe()
                         process.executableURL = executable
                         process.arguments = arguments
+                        if let environment { process.environment = environment }
                         process.standardInput = FileHandle.nullDevice
                         process.standardOutput = output
                         process.standardError = output
