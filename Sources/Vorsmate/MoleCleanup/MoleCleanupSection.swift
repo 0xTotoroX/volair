@@ -1,4 +1,4 @@
-// [INPUT]: 用户点按、首次选择的废纸篓策略与项目目录、可替换的 Mole 执行器。
+// [INPUT]: 用户点按、废纸篓策略、可选的自定义项目目录和 Mole 执行器。
 // [OUTPUT]: 工具分类中的两个清理动作、执行中状态与最终空间回执。
 // [POS]: 仅手动提交清理，收起面板不打断已提交的动作；测试模式使用内存。
 import AppKit
@@ -88,7 +88,6 @@ final class MoleCleanupModel: ObservableObject, VorsmatePlugin {
     }
 
     func cleanProjects() {
-        guard !roots.isEmpty else { return }
         submit(.projects(roots), status: "正在清理构建产物")
     }
 
@@ -139,16 +138,17 @@ struct MoleCleanupSection: View {
                                 if model.keepTrash == nil { choosingTrash = true } else { model.cleanSystem() }
                             }
                             .accessibilityIdentifier("mole.system")
-                            Button("清理旧构建产物") {
-                                if model.roots.isEmpty { selectRoots(andClean: true) } else { model.cleanProjects() }
-                            }
-                            .accessibilityIdentifier("mole.projects")
+                            Button("清理旧构建产物", action: model.cleanProjects)
+                                .accessibilityIdentifier("mole.projects")
                             Spacer(minLength: 0)
                             Menu {
                                 Button("保留废纸篓") { model.configure(keepTrash: true, roots: model.roots) }
                                 Button("允许清空废纸篓") { model.configure(keepTrash: false, roots: model.roots) }
                                 Divider()
-                                Button("更改项目目录…") { selectRoots(andClean: false) }
+                                Button("更改项目目录…", action: selectRoots)
+                                if !model.roots.isEmpty {
+                                    Button("恢复自动识别项目目录") { model.configure(keepTrash: model.keepTrash, roots: []) }
+                                }
                             } label: {
                                 Image(systemName: "ellipsis.circle")
                             }
@@ -181,7 +181,7 @@ struct MoleCleanupSection: View {
         }
     }
 
-    private func selectRoots(andClean: Bool) {
+    private func selectRoots() {
         let paths: [String]
         if model.preview {
             paths = ["/示例/项目"]
@@ -193,11 +193,15 @@ struct MoleCleanupSection: View {
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = true
             panel.message = "只清理所选目录中的旧构建产物，之后沿用此范围。"
-            panel.prompt = andClean ? "选定并清理" : "保存目录"
-            if let first = model.roots.first { panel.directoryURL = URL(fileURLWithPath: first) }
+            panel.prompt = "保存目录"
+            let first =
+                model.roots.first { FileManager.default.fileExists(atPath: $0) }
+                ?? MoleCleanupClient.standardProjectRoots().first
+            panel.directoryURL =
+                first.map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
             guard panel.runModal() == .OK else { return }
             paths = panel.urls.map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
         }
-        if model.configure(keepTrash: model.keepTrash, roots: paths), andClean { model.cleanProjects() }
+        model.configure(keepTrash: model.keepTrash, roots: paths)
     }
 }

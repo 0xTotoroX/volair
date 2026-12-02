@@ -35,7 +35,23 @@ struct MoleCleanupTests {
             return LocalToolResult(status: 0, output: "Estimated space freed: 1.25 GB | Items: 2")
         }
         #expect(try await client.clean(.projects(paths)) == "约释放 1.25 GB")
-        await #expect(throws: MoleCleanupError.incompatible) { try await client.clean(.projects([])) }
+    }
+
+    @Test func automaticScopeUsesOnlyExistingProjectDirectories() async throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let applications = home.appendingPathComponent("Applications")
+        try files.createDirectory(at: applications, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: home) }
+        try files.createSymbolicLink(at: home.appendingPathComponent("Code"), withDestinationURL: applications)
+        let roots = ["Documents/Projects", "Projects"].map { home.appendingPathComponent($0) }
+        let client = MoleCleanupClient(executable: executable, bridge: bridge, home: home) { _, args in
+            #expect(Array(args.dropFirst(2)) == roots.map(\.path))
+            return LocalToolResult(status: 0, output: "No old project artifacts to clean")
+        }
+        await #expect(throws: MoleCleanupError.noProjectRoots) { try await client.clean(.projects([])) }
+        for root in roots { try files.createDirectory(at: root, withIntermediateDirectories: true) }
+        #expect(try await client.clean(.projects([])) == "本次清理 0 KB")
     }
 
     @Test func partialCleanupIsReported() async {
