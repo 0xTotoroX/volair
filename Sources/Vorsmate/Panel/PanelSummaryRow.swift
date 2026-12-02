@@ -24,7 +24,7 @@ struct PanelSummaryRow: View {
     var statusColor: Color = .secondary
     let value: String
     var valueColor: Color = .primary
-    let navigation: Navigation
+    let navigation: Navigation?
     var pending = false
     var horizontalPadding: CGFloat? = nil
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
@@ -69,7 +69,7 @@ struct PanelSummaryRow: View {
                 .help(value)
             if pending {
                 ProgressView().controlSize(.mini).frame(width: 10)
-            } else {
+            } else if let navigation {
                 Image(systemName: navigation.symbol)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(hovering ? .primary : .secondary)

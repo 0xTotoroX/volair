@@ -72,7 +72,7 @@ public enum PluginID: String, Codable, CaseIterable, Sendable, Identifiable {
         case .weather: ("天气", "cloud.sun", .information)
         case .markets: ("行情", "chart.line.uptrend.xyaxis", .information)
         case .coverArchive: ("收藏封面", "music.note.list", .tools)
-        case .moleCleanup: ("磁盘清理", "internaldrive", .tools)
+        case .moleCleanup: ("清理系统垃圾", "internaldrive", .tools)
         case .openList: ("网盘", "externaldrive.connected.to.line.below", .tools)
         }
     }

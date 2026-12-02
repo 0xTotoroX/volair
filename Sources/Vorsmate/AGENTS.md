@@ -26,7 +26,7 @@
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
-- MoleCleanup/MoleCleanupSection.swift：系统与构建产物清理、废纸篓策略、可选的自定义目录及原位回执。
+- MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
 - OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停、OpenList 首页及 rclone 管理入口，保留在途操作结果。
 - Tasks/TasksModel.swift 管理待办读取、按项目新增、带原标题核对的改名和勾选，按需打开随附或已安装的提醒事项连接器。停用时取消轮询与在途请求。
 - Tasks/TasksView.swift 在同宽菜单栏内显示项目清单、行内新增与改名、独立的勾选按钮，按系统外观呈现。
