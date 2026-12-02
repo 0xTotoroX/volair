@@ -44,8 +44,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var marketsEnabled = false
     public var coverArchiveEnabled = false
     public var moleCleanupEnabled = false
-    public var moleKeepTrash: Bool?
-    public var moleProjectRoots: [String] = []
+    // 为仍使用旧清理界面的开发版保留已保存的选择。
+    private var moleKeepTrash: Bool?
+    private var moleProjectRoots: [String] = []
     public var openListEnabled = false
     public var weatherCity: WeatherCity?
     public var disabledAtRuntime: Set<PluginID> {

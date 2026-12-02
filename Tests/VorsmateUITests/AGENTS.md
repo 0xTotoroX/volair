@@ -14,7 +14,7 @@
 - Screenshot/TranslationModelTests.swift：Mock 驱动验证截图插件启停、单入口框选、矢量标注增删与 Esc / 调整选区重置、纯 OCR 与错误保留、按需翻译对照与 DeepSeek 预设、贴图钉住与先关叠层再保存流程及录屏权限流。
 - Tasks/TasksModelTests.swift 使用内存客户端验证插件启停、离线恢复、新增保存回执、并发改名冲突和勾选。
 - OpenList/OpenListModelTests.swift：后台操作、重复提交、停止保护及状态回读。
-- MoleCleanup/MoleCleanupModelTests.swift：首次点按直接提交自动范围，已有自定义目录优先。
+- MoleCleanup/MoleCleanupModelTests.swift：首次点按直接提交默认清理，连续点按只执行一次。
 
 - `Panel/CategoryScrollTests.swift` 验证滚轮、触控板、惯性与纵向意图区分。`InformationFeeds/PanelFeedTests.swift` 验证取消、迟到结果与失败后保留读数。
 
