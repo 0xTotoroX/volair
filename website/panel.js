@@ -282,25 +282,37 @@ import { createTimeComparison } from "./clock.js";
     mic.update(true);
   });
 
+  function setPostcardText(card, inChinese) {
+    card.lang = inChinese ? "zh-CN" : "en";
+    card.querySelector(".print-title").textContent = inChinese ? "海岸漫步" : "Coastal Walk";
+    card.querySelector(".print-note").textContent = inChinese
+      ? "日落前在灯塔集合。" : "Meet at the lighthouse\nbefore sunset.";
+  }
+  const printControls = document.querySelector(".proof-controls");
+  const printOptions = printControls.querySelectorAll("button");
+  printControls.hidden = false;
+  for (const control of printOptions) {
+    control.addEventListener("click", () => {
+      setPostcardText(get("feature-postcard"), control.dataset.print === "translation");
+      for (const option of printOptions) option.setAttribute("aria-pressed", String(control === option));
+    });
+  }
   function showTranslation(value) {
     translated = value;
-    const card = document.querySelector(".postcard");
-    card.lang = value ? "zh-CN" : "en";
-    card.querySelector("h3").textContent = value ? "海岸漫步" : "Coastal Walk";
-    card.querySelector("p").innerHTML = value ? "日落前在灯塔集合。" : "Meet at the lighthouse<br>before sunset.";
+    setPostcardText(document.querySelector(".postcard"), value);
     get("original").setAttribute("aria-pressed", String(!value));
     get("translated").setAttribute("aria-pressed", String(value));
   }
-  function showSample() {
+  function showSample(focusControls = true) {
     page = "sample";
     closeMenu();
     showTranslation(false);
     get("ocr").setAttribute("aria-expanded", "false");
     get("ocr-result").hidden = true;
     renderNavigation();
-    get("ocr").focus({ preventScroll: true });
+    if (focusControls) get("ocr").focus({ preventScroll: true });
   }
-  get("start-capture").addEventListener("click", showSample);
+  get("start-capture").addEventListener("click", () => showSample());
   get("sample-back").addEventListener("click", () => {
     page = "overview";
     renderNavigation();
@@ -325,14 +337,17 @@ import { createTimeComparison } from "./clock.js";
     }
   });
 
-  function launchScene(id) {
+  function launchScene(id, focusControls = true) {
     nativePanel.hidden = false;
     get(id).hidden = false;
     moduleSwitches.get(id).checked = true;
     selectCategory(sceneGroup[id]);
-    if (id === "capture") showSample();
-    else if (id === "time") get("clock-range").focus({ preventScroll: true });
-    else get("mic").querySelectorAll(".device-choice")[usbOnline ? 1 : 0].focus({ preventScroll: true });
+    if (id === "capture") {
+      showSample(focusControls);
+    } else if (focusControls) {
+      const target = id === "time" ? get("clock-range") : get("mic").querySelectorAll(".device-choice")[usbOnline ? 1 : 0];
+      target.focus({ preventScroll: true });
+    }
     const box = nativePanel.getBoundingClientRect();
     if (box.top < 0 || box.bottom > window.innerHeight) get("demo").scrollIntoView({ block: "start" });
   }
@@ -357,7 +372,7 @@ import { createTimeComparison } from "./clock.js";
   });
   function followSceneLink(event) {
     const id = location.hash.slice(1);
-    if (Object.hasOwn(sceneGroup, id)) launchScene(id);
+    if (Object.hasOwn(sceneGroup, id)) launchScene(id, false);
     else if (!id && event?.oldURL && Object.hasOwn(sceneGroup, new URL(event.oldURL).hash.slice(1))) {
       selectCategory("system");
     }
@@ -370,6 +385,7 @@ import { createTimeComparison } from "./clock.js";
     showTranslation(translated);
     get("announcement").textContent = t(...lastAnnouncement);
   });
+  if (matchMedia("(max-width: 740px), (max-height: 640px)").matches) openOnly(null);
   renderCable();
   renderNavigation();
   window.addEventListener("hashchange", followSceneLink);

@@ -75,6 +75,7 @@
   box-shadow: 0 3px 8px rgb(0 0 0 / 14%);
 }
 .cable .icon { width: 16px; height: 16px; }
+.demo-slot:has(#mic:not([open])) .cable { display: none; }
 .clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .clocks button { border: 1px solid transparent; text-align: left; border-radius: 8px; padding: 6px 9px; }
 .clocks button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent-line); }
@@ -105,8 +106,15 @@
 #module-switches label { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 30px; cursor: pointer; }
 .empty { padding-block: 20px; text-align: center; }
 .empty button { display: block; margin: 6px auto 0; color: var(--accent-ink); min-height: 35px; }
-.desktop-preview:has(.capture-overlay:not([hidden])) { overflow: clip; border-radius: 5px; }
-.desktop-preview:has(.capture-overlay:not([hidden])) .demo-slot { justify-self: center; align-self: center; width: min(calc(100% - 40px), 470px); margin: 0; }
+.desktop-preview:has(.capture-overlay:not([hidden])) { grid-template-rows: 30px minmax(max-content,1fr) auto; }
+.desktop-preview:has(.capture-overlay:not([hidden])) .demo-slot { justify-self: center; align-self: center; width: min(calc(100% - 40px), 76svh, 740px); margin: 0; }
+.desktop-preview:has(.capture-overlay:not([hidden])) .pitch {
+  grid-area: 3 / 1; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  justify-self: center; width: var(--page-width); max-width: none; margin: 0 auto 18px;
+}
+.desktop-preview:has(.capture-overlay:not([hidden])) .pitch h1 { font-size: clamp(48px, 5vw, 76px); }
+.desktop-preview:has(.capture-overlay:not([hidden])) .purpose { margin: 0; max-width: 32ch; font-size: 15px; }
+.desktop-preview:has(.capture-overlay:not([hidden])) .get-app { margin: 0 0 0 auto; }
 .capture-overlay .back { z-index: 1; position: relative; border-radius: 99px; padding-inline: 10px; background: var(--raised); color: var(--accent-ink); }
 .selection { margin: 16px 0 14px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
 .crop-frame { position: relative; outline: 1px solid var(--control-accent); }
@@ -126,12 +134,12 @@
 .crop-handle:nth-last-of-type(3) { left: -3px; }
 .crop-handle:nth-last-of-type(4) { right: -3px; }
 .postcard {
-  display: flex; flex-direction: column; justify-content: end; min-height: 156px;
-  color: #fff; padding: 15px;
-  background: linear-gradient(0deg, rgb(0 0 0 / 64%), transparent 90%);
+  display: flex; flex-direction: column; justify-content: end; aspect-ratio: 2.05;
+  min-height: 185px; color: #fff; padding: clamp(18px, 3vw, 38px);
+  background: linear-gradient(65deg, rgb(5 20 35 / 68%), transparent 75%), #31536b url("./assets/lighthouse.webp") 65% center / cover;
 }
-.postcard h3 { font: 400 40px/42px var(--display); margin-bottom: 4px; }
-.postcard[lang="zh-CN"] h3 { font: 600 27px/42px var(--sans); }
+.postcard h3 { font: 400 clamp(39px, 5.6vw, 82px)/1 var(--display); letter-spacing: -.03em; margin-bottom: 5px; }
+.postcard[lang="zh-CN"] h3 { font: 600 clamp(30px, 4.2vw, 65px)/1.1 var(--sans); }
 .postcard p { min-height: 2.8em; font-size: 14px; line-height: 1.4; }
 .sample-toolbar { display: flex; align-items: center; gap: 3px; margin-inline: auto; }
 .glass-toolbar button { display: grid; place-items: center; position: relative; min-width: 36px; min-height: 34px; border-radius: 99px; color: var(--ink); }
@@ -147,6 +155,9 @@
   .back:hover, .clock-actions button:hover, #ocr:hover { text-decoration: underline; }
 }
 @media (max-width: 530px) {
+  .desktop-preview:has(.capture-overlay:not([hidden])) .pitch { display: block; }
+  .desktop-preview:has(.capture-overlay:not([hidden])) .purpose { margin-top: 5px; }
+  .desktop-preview:has(.capture-overlay:not([hidden])) .get-app { margin-top: 9px; }
   .module summary { column-gap: 6px; }
   .row-value { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; text-align: end; }
 }
@@ -154,6 +165,9 @@
   .categories button, .segments button, .device-choice, .icon-button, .cable, .clock-actions button, .back, #ocr, .capture-start, #module-switches label, .time-editor input { min-height: 44px; }
   .native-head { height: 44px; }
   .time-editor input[type="range"] { touch-action: pan-y; }
+}
+@media (max-width: 740px) and (max-height: 700px) {
+  .module summary { min-height: 48px; padding-block: 5px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .glass-popover, .glass-popover::before, .glass-toolbar, .system-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }

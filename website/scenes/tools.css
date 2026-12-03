@@ -47,24 +47,23 @@
   display: grid; place-items: center; isolation: isolate; overflow: hidden;
   padding: 6px; min-height: 140px;
 }
-.vt-photo-frame { position: relative; width: 100%; max-width: 480px; }
+.vt-photo-frame { position: relative; width: 100%; max-width: 620px; }
 .vt-capture[data-mode="edit"] {
   gap: 12px; padding: 16px 12px 9px;
   background: #668898 url("../assets/coast.webp") center / cover;
 }
-.vt-capture[data-mode="edit"] .vt-postcard { background: transparent; }
 .vt-capture .crop-frame { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
 .vt-toolbar { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; max-width: 100%; }
 .vt-postcard {
-  position: relative; height: clamp(130px, 44cqi, 210px); overflow: hidden; border-radius: 2px;
-  background: #668898 url("../assets/coast.webp") center 47% / cover no-repeat;
+  position: relative; height: clamp(160px, 44cqi, 310px); overflow: hidden;
+  background: linear-gradient(65deg, rgb(5 20 35 / 68%), transparent 75%), #31536b url("../assets/lighthouse.webp") 65% center / cover;
 }
 .vt-sign {
   position: absolute; left: 7%; bottom: 14%; display: grid; gap: 1px; max-width: 86%;
-  padding: 5px 12px 7px; background: #183c39; color: #fff9de; border: 1px solid #e2dbb3; border-radius: 3px;
+  color: #fff;
 }
-.vt-sign b { font: 550 clamp(19px, 5cqi, 26px)/1.2 var(--sans); }
-.vt-sign:lang(en) b { font: 400 clamp(24px, 6cqi, 34px)/1.1 var(--display); }
+.vt-sign b { font: 550 clamp(24px, 6cqi, 42px)/1.15 var(--sans); }
+.vt-sign:lang(en) b { font: 400 clamp(34px, 8cqi, 62px)/1 var(--display); }
 .vt-sign span { font-size: 12px; line-height: 1.4; }
 .vt-capture[data-mode="pin"] {
   min-height: clamp(160px, 46cqi, 232px);
