@@ -91,7 +91,7 @@ const zones = {
 const zonePickerTitles = { [PACIFIC]: '美西 · 洛杉矶', 'America/New_York': '美东 · 纽约' };
 const clockFormats = new Map();
 
-function clockParts(ms, zone) {
+export function clockParts(ms, zone) {
   if (!clockFormats.has(zone)) {
     clockFormats.set(zone, new Intl.DateTimeFormat(zone === 'Europe/London' ? 'en-GB' : 'en-US', {
       timeZone: zone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
@@ -132,7 +132,7 @@ function civilTime(ms, zone) {
   return p.day + p.minutes * MINUTE;
 }
 
-function instantAtWallTime(day, minutes, zone, previous) {
+export function instantAtWallTime(day, minutes, zone, previous) {
   const { start, end } = dayBounds(day, zone);
   if (start === end) return start; // A date-line change skipped this entire civil date.
   const wanted = day + minutes * MINUTE;

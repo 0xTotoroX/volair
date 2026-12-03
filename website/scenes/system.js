@@ -342,13 +342,17 @@ const fanProfiles = [
   ['auto', ['自动', 'Automatic']], ['balanced', ['均衡', 'Balanced']],
   ['enhanced', ['增强', 'Enhanced']], ['custom', ['自定义', 'Custom']]
 ];
+export function fanReading(load, profile, fixed) {
+  const sample = fanLoads[load];
+  const target = profile === 'custom' ? fixed : sample[profile];
+  return { sample, target, actual: target ? Math.max(1000, target - 8) : sample.system };
+}
+
 function fanDemo(ctx) {
   const { t, state: s } = ctx;
   const rpm = n => n.toLocaleString(ctx.lang === 'en' ? 'en-US' : 'zh-CN') + ' RPM';
   scene(ctx, 'fan', { helper: false, profile: 'auto', load: 'idle', fixed: 1000 }, (body, paint) => {
-    const sample = fanLoads[s.load];
-    const target = s.profile === 'custom' ? s.fixed : sample[s.profile];
-    const actual = target ? Math.max(1000, target - 8) : sample.system;
+    const { sample, target, actual } = fanReading(s.load, s.profile, s.fixed);
     const instrument = el('div', 'demo-visual sys-instrument');
     const dialLabel = t('实测转速', 'Measured speed');
     instrument.append(reading(dialLabel, rpm(actual)));

@@ -147,8 +147,8 @@ export function createTimeComparison() {
     render();
   });
   function finish() {
-    get("time").open = false;
-    get("time").querySelector("summary").focus();
+    get("panel-time").open = false;
+    get("panel-time").querySelector("summary").focus();
   }
   get("clock-done").addEventListener("click", finish);
   get("clock-now").addEventListener("click", () => { reset(); finish(); });
