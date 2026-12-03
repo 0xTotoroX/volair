@@ -9,25 +9,24 @@
 .story-capture {background:#e5ece8;color:#2e493d;}
 .story-art {height:64px;}
 .waveform {display:flex;align-items:center;gap:3px;max-width:210px;}
-.waveform i {height:var(--amplitude);width:3px;border-radius:3px;background:#527f9a;}
+.waveform i {height:var(--amplitude);width:3px;border-radius:3px;background:linear-gradient(#5785a0,#315c78);}
 .dials {display:flex;align-items:center;gap:14px;}
-.dials i {position:relative;width:57px;height:57px;border-radius:50%;border:1px solid #c4b9a8;background:repeating-conic-gradient(from -1deg,#b5a68b 0deg 2deg,transparent 2deg 30deg),#fffcf3;box-shadow:0 3px 6px #65553d19;}
+.dials i {--dial:#fffaf0;--ticks:#a99c85;position:relative;width:57px;height:57px;border-radius:50%;border:2px solid #d0c3ad;background:radial-gradient(circle closest-side,var(--dial) 0 80%,transparent 82%),repeating-conic-gradient(from -1deg,var(--ticks) 0deg 3deg,transparent 3deg 30deg),var(--dial);box-shadow:0 2px 4px #65553d19;}
 .dials i::before,.dials i::after {content:"";position:absolute;left:50%;bottom:50%;width:2px;border-radius:2px;background:#705c46;transform-origin:50% 100%;transform:rotate(62deg);height:16px;}
 .dials i::after {transform:rotate(308deg);height:11px;}
-.dials i:nth-child(2) {background-color:#454844;border-color:#454844;}
+.dials i:nth-child(2) {--dial:#374542;--ticks:#aebab0;border-color:#536059;}
 .dials i:nth-child(2)::before,.dials i:nth-child(2)::after {background:#ffecc7;}
 .dials i:nth-child(2)::after {transform:rotate(188deg);}
 .crop {display:flex;align-items:center;gap:10px;}
 .crop span,.crop i {display:grid;place-items:center;padding:6px 12px;border-radius:6px;background:#fff9;font-style:normal;}
 .crop span {font:italic 25px/1.2 Georgia,serif; color:#4a6859;}
-.crop i {font-size:18px;border:1px dashed #6b947e;color:#315641;}
+.crop i {font-size:18px;border:1px solid #7fa490;border-radius:3px;background:#edf6ef;color:#315641;}
 .story-copy {display:grid;gap:3px;padding-right:25px;}
 .story-copy strong {font-size:20px;line-height:1.28;letter-spacing:-.03em;font-weight:620;}
 .story-copy > span {font-size:14px;line-height:1.5;opacity:.82;}
 .story-arrow {display:grid;place-items:center;position:absolute;right:19px;bottom:22px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-size:15px;}
 .story:hover {text-decoration:none!important;}
 @media(max-width:800px) {
- .product-signature {display:flex;align-items:center;gap:6px;font:600 12px/1.4 var(--sans);letter-spacing:0;}
  .stories {padding:36px 0 12px;}
  .story-grid {gap:10px;}
  .story {padding:15px;min-height:151px;}

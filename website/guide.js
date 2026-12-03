@@ -86,7 +86,7 @@ function renderNavigation() {
   const hasItems = items.length>0;
   const none=get('no-results');none.hidden=hasItems;
   if(!hasItems) none.textContent=t('没有找到匹配的功能。请换个词，或清空搜索。','No features match. Try another word or clear the search.');
-  get('search-count').textContent=t('找到 '+items.length+' 项',items.length+' features found');
+  get('search-count').textContent=t('找到 '+items.length+' 项',items.length===1?'1 feature found':items.length+' features found');
   get('feature-detail').hidden=!hasItems;select.disabled=!hasItems;
   return items;
 }
@@ -141,18 +141,25 @@ function choose(id) {
   lastChoice.set(entries.get(id).group.id,id);
   renderNavigation();renderDetail();
 }
-function navigate(id) {
+function navigate(id, replace=false) {
   if(!entries.has(id))return;
   const url=new URL(location.href);url.hash=id;
-  if(url.href!==location.href)history.pushState(null,'',url);
+  if(url.href!==location.href) {
+    if(replace)history.replaceState(null,'',url);
+    else history.pushState(null,'',url);
+  }
   choose(id);
   window.dispatchEvent(new Event('vorsmate-route'));
+}
+function scrollToGuide() {
+  const target=matchMedia('(max-width: 720px)').matches?'feature-detail':'features';
+  get(target).scrollIntoView({block:'start',behavior:'instant'});
 }
 function showFromLink() {
   const id=routeFeature();
   if(!id)return;
   search.value='';choose(id);
-  get('features').scrollIntoView({block:'start',behavior:'instant'});
+  scrollToGuide();
 }
 document.addEventListener('click',event=>{
   const a=event.target.closest('a[href^="#"]');
@@ -163,13 +170,13 @@ document.addEventListener('click',event=>{
   if(!list.contains(a))search.value='';
   const alreadyInside=list.contains(a);
   navigate(id);
-  if(!alreadyInside)get('features').scrollIntoView({block:'start',behavior:'instant'});
+  if(!alreadyInside)scrollToGuide();
   get('feature-title').focus({preventScroll:true});
 });
 select.addEventListener('change',()=>navigate(select.value));
 search.addEventListener('input',()=>{
   const items=renderNavigation();
-  if(items.length && !items.some(f=>f.id===selected)){choose(items[0].id);}
+  if(items.length && !items.some(f=>f.id===selected))navigate(items[0].id,true);
 });
 search.addEventListener('keydown',event=>{
   if(event.key==='Escape' && search.value){search.value='';renderNavigation();}

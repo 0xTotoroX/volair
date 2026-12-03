@@ -37,8 +37,10 @@ function render() {
   cable.textContent = connected ? t('模拟断开外麦','Disconnect sample mic') : t('模拟重连外麦','Reconnect sample mic');
   tabs.forEach(tab => {
     const selected = tab.dataset.heroGroup === group;
+    tab.id = 'peek-tab-' + tab.dataset.heroGroup;
     tab.setAttribute('aria-selected',String(selected));
     tab.tabIndex = selected ? 0 : -1;
+    if (selected) rows.setAttribute('aria-labelledby',tab.id);
   });
   const data = {
     information: [
