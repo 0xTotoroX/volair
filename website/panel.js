@@ -165,7 +165,8 @@ import { createTimeComparison } from "./clock.js";
     const activeScene = groups[category].scene;
     for (const choice of choices) {
       const active = choice.dataset.scene === activeScene;
-      choice.setAttribute("aria-pressed", String(active));
+      if (active) choice.setAttribute("aria-current", "true");
+      else choice.removeAttribute("aria-current");
       get("tip-" + choice.dataset.scene).hidden = !active;
     }
     get("demo").setAttribute("aria-describedby", "tip-" + activeScene);
@@ -328,17 +329,15 @@ import { createTimeComparison } from "./clock.js";
     const box = nativePanel.getBoundingClientRect();
     if (box.top < 0 || box.bottom > window.innerHeight) get("demo").scrollIntoView({ block: "start" });
   }
-  for (const choice of choices) choice.addEventListener("click", () => launchScene(choice.dataset.scene));
-  for (const link of document.querySelectorAll("a[data-try]")) {
-    if (!Object.hasOwn(sceneGroup, link.dataset.try)) continue;
-    link.addEventListener("click", event => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  for (const choice of choices) {
+    choice.addEventListener("click", event => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
-      if (location.hash !== link.hash) {
-        history.pushState(null, "", link.hash);
+      if (location.hash !== choice.hash) {
+        history.pushState(null, "", choice.hash);
         window.dispatchEvent(new Event("vorsmate-route"));
       }
-      launchScene(link.dataset.try);
+      launchScene(choice.dataset.scene);
     });
   }
   nativePanel.addEventListener("keydown", event => {
@@ -349,9 +348,12 @@ import { createTimeComparison } from "./clock.js";
     else if (page === "sample") get("sample-back").click();
     else togglePanel();
   });
-  function followSceneLink() {
+  function followSceneLink(event) {
     const id = location.hash.slice(1);
     if (Object.hasOwn(sceneGroup, id)) launchScene(id);
+    else if (!id && event?.oldURL && Object.hasOwn(sceneGroup, new URL(event.oldURL).hash.slice(1))) {
+      selectCategory("system");
+    }
   }
   window.addEventListener("vorsmate-language", () => {
     for (const [text, words] of panelLabels) text.data = t(...words);
