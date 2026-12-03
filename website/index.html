@@ -10,6 +10,7 @@
   <link rel="preload" as="image" href="./assets/coast.webp" type="image/webp">
   <link rel="stylesheet" href="./site.css">
   <link rel="stylesheet" href="./panel.css">
+  <link rel="stylesheet" href="./stories.css">
   <script src="./clock.js" defer></script>
   <script src="./panel.js" defer></script>
 </head>
@@ -54,7 +55,7 @@
       <div class="hero">
         <div class="scenery" aria-hidden="true"></div>
         <div class="pitch">
-          <p class="product-signature" lang="en">Vorsmate</p>
+          <p class="product-signature"><img src="./assets/wing.svg" width="31" height="12" alt=""> 原生 macOS 工具</p>
           <h1 id="product">你的 Mac 工具，<br>就在菜单栏。</h1>
           <p class="purpose">选定麦克风、换算两地时间，或记下一件待办。点开菜单栏里的展翼图标就能开始。</p>
           <div class="get-app">
@@ -153,7 +154,7 @@
         </div>
       </div>
 
-      <div class="scene-rail">
+      <div class="scene-rail" hidden>
         <div class="rail-label"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg>网页演示</div>
         <div class="scene-choices" role="group" aria-label="选择网页演示场景">
           <button data-scene="mic" aria-pressed="true">外麦锁定</button>
@@ -168,6 +169,23 @@
       <noscript><p>开启 JavaScript 即可试用面板。下方可查看正式版功能与安装说明。</p></noscript>
     </section>
 
+    <section class="stories content-width" id="stories" aria-labelledby="stories-title">
+      <div class="stories-heading"><h2 id="stories-title">先试这三件事</h2><a href="#features">全部功能 <span aria-hidden="true">↓</span></a></div>
+      <div class="story-grid">
+        <a class="story story-audio" href="#mic" data-try="mic">
+          <div class="story-art waveform" aria-hidden="true"><i style="--amplitude:12%"></i><i style="--amplitude:21%"></i><i style="--amplitude:15%"></i><i style="--amplitude:32%"></i><i style="--amplitude:51%"></i><i style="--amplitude:32%"></i><i style="--amplitude:47%"></i><i style="--amplitude:70%"></i><i style="--amplitude:41%"></i><i style="--amplitude:63%"></i><i style="--amplitude:90%"></i><i style="--amplitude:69%"></i><i style="--amplitude:44%"></i><i style="--amplitude:62%"></i><i style="--amplitude:86%"></i><i style="--amplitude:56%"></i><i style="--amplitude:69%"></i><i style="--amplitude:42%"></i><i style="--amplitude:27%"></i><i style="--amplitude:45%"></i><i style="--amplitude:61%"></i><i style="--amplitude:40%"></i><i style="--amplitude:69%"></i><i style="--amplitude:91%"></i><i style="--amplitude:60%"></i><i style="--amplitude:42%"></i><i style="--amplitude:62%"></i><i style="--amplitude:31%"></i><i style="--amplitude:53%"></i><i style="--amplitude:71%"></i><i style="--amplitude:46%"></i><i style="--amplitude:28%"></i><i style="--amplitude:34%"></i><i style="--amplitude:16%"></i><i style="--amplitude:22%"></i><i style="--amplitude:12%"></i></div>
+          <div class="story-copy"><strong>锁定一支麦克风</strong><span>断开，再接回来。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="story story-time" href="#time" data-try="time">
+          <div class="story-art dials" aria-hidden="true"><i></i><i></i></div>
+          <div class="story-copy"><strong>对照两地时间</strong><span>把同一刻放在两个时区。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="story story-capture" href="#capture" data-try="capture">
+          <div class="story-art crop" aria-hidden="true"><span lang="en">Sea breeze</span><i>海风</i></div>
+          <div class="story-copy"><strong>在截图里读译文</strong><span>在原图与译文间切换。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
     <section class="guide content-width" id="features" aria-labelledby="features-title">
       <div class="section-intro"><h2 id="features-title">功能导览</h2><p>从菜单栏的展翼图标打开面板。下面三个场景都可以在本页试用，操作只作用于样例。</p></div>
       <div class="guide-list">
