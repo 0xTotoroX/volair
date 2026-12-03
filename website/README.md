@@ -1,33 +1,28 @@
-# Vorsmate 产品介绍页
+# Vorsmate 交互指南 · Interactive guide
 
-简体中文静态页。页面、字体、海岸配图和交互脚本随站点一起分发。三个场景使用内存数据，刷新后复位。
+面向 Vorsmate v0.7.0 的双语静态介绍页。三个推荐场景可直接打开演示。完整指南按信息、工具、系统和入门分类，每项都有独立链接、网页样例和 Mac 使用步骤。
 
-## 本地预览
+A bilingual site for Vorsmate v0.7.0. Each entry has a shareable link, a browser-local demo and steps for the Mac app. English guides include the Chinese menu labels used in the shipping app.
 
-在网站工作树根目录运行下列命令，用浏览器打开 [本地预览](http://127.0.0.1:8070/)。
+## 构建和预览 · Build and preview
 
-```sh
-python3 -m http.server 8070 --bind 127.0.0.1 --directory website
-```
-
-## 构建
+在仓库根目录运行以下命令。构建使用本地文件，无需安装依赖。Run these commands at the repository root. The build uses local assets and requires no package installation.
 
 ```sh
 sh website/build.sh
+python3 -m http.server 8070 --bind 127.0.0.1 --directory website/dist
 ```
 
-生成的 `website/dist/` 可以直接放入静态服务器的根目录或子目录。构建只复制页面和本地资源，无需安装依赖。要预览产物，将上述预览命令的目录换成 `website/dist`。
+打开 [中文预览](http://127.0.0.1:8070/?lang=zh) 或 [English preview](http://127.0.0.1:8070/?lang=en)。将 `website/dist/` 的内容部署到静态服务器的根目录或子目录即可。Serve the contents of `website/dist/` from a static host, including a subdirectory.
 
-下载入口指向 [v0.7.0 官方发布页](https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0)。源码入口指向 [Vorsmate 仓库](https://github.com/0xTotoroX/vorsmate)。
+## 语言与导航 · Language and navigation
 
-## 三个网页样例
+首次访问跟随浏览器首选语言，中文浏览器显示中文，其余显示英文。可在页首切换，浏览器会保存选择。带 `?lang=zh` 或 `?lang=en` 的链接优先使用指定语言。切换语言保留正在试用的功能和样例数据。刷新会重置样例，真实 Mac 设备、文件和系统设置不受影响。
 
-- **麦克风**。管理初始为关闭。点选「USB 麦克风」锁定，用面板外的模拟按钮断开与重连，观察当前设备、锁定目标与等待提示。
-- **时间对照**。选当地或美西时钟、改日期、拖动滑杆。用浏览器的时区数据库换算同一时刻，滑杆按所选时区当天的实际分钟数计算。键盘方向键可逐分钟移动。
-- **截图**。选「截图翻译」进入预置选区，或从面板「工具 → 截图 → 开始截图」进入。点「识别文字」展开样例文本，点「译文」「原文」原处切换。正式版截图默认关闭，网站样例预先启用。
+The language switch keeps the selected feature and its demo state. Explicit language links take precedence over a saved preference. Browser language is used on a first visit. Demos use sample data and reset on reload.
 
-面板分类可用左右方向键切换。Esc 返回上一级或收起面板，菜单栏的展翼按钮可重新打开面板。
+例如 [中文麦克风指南](http://127.0.0.1:8070/?lang=zh#audioInput) 和 [English microphone guide](http://127.0.0.1:8070/?lang=en#audioInput)。原有的 `#mic`、`#time`、`#capture` 链接仍可打开相应场景。The original microphone, time and capture links still work.
 
-## 素材
+## 素材 · Assets
 
-海岸配图为本页生成，随站点以 WebP 格式分发。展翼轮廓来自仓库的菜单栏图标，应用图标由同仓库资源缩小生成。Instrument Serif 在本地加载，随站点分发的字体使用 [SIL 开放字体许可证](./assets/Instrument-Serif-OFL.txt)。
+展翼图标和应用图标来自 Vorsmate 项目。海岸配图为介绍页生成。Instrument Serif 字体及其 [SIL 许可证](./assets/Instrument-Serif-OFL.txt) 随网页一起分发。The wing mark and app icon come from Vorsmate. The coastal image was generated for this site. Instrument Serif is served locally with its license.

@@ -26,11 +26,6 @@
 .story-copy > span {font-size:14px;line-height:1.5;opacity:.82;}
 .story-arrow {display:grid;place-items:center;position:absolute;right:19px;bottom:22px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-size:15px;}
 .story:hover {text-decoration:none!important;}
-@media (min-width:801px) {
- .hero {grid-template-columns:minmax(340px,.76fr) minmax(125px,.4fr) var(--panel-size) var(--panel-gutter);}
- .pitch {padding-left:6%;padding-right:10%;}
- .product-signature {display:flex;gap:9px;align-items:center;font:650 13px/1.4 var(--sans);letter-spacing:.005em;margin:0 0 23px;color:#426176;}
-}
 @media(max-width:800px) {
  .product-signature {display:flex;align-items:center;gap:6px;font:600 12px/1.4 var(--sans);letter-spacing:0;}
  .stories {padding:36px 0 12px;}
