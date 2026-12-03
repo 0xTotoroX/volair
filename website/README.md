@@ -17,9 +17,9 @@ python3 -m http.server 8070 --bind 127.0.0.1 --directory website/dist
 
 ## 外观、语言与链接 · Appearance, language and links
 
-页面随浏览器的浅色或深色偏好即时切换。两种外观都使用原色海岸照片。
+页面随浏览器明暗切换，品牌和主要操作沿用 Vorsmate 钴蓝。菜单栏示意沿用本机面板的展翼、分类图标和分组层次，使用网页玻璃材质；启用「减少透明度」时使用实色。两种外观都保留海岸照片和 RC003 遥控器的原色。
 
-The page follows the browser’s light or dark preference as it changes. The coastline photograph keeps its original colors in both modes.
+The page follows the browser’s light or dark preference and uses Vorsmate’s cobalt accent. The sample popover follows the Mac panel’s layout, with translucent glass in the browser and an opaque surface when Reduce Transparency is enabled. The coastline photo and the app’s RC003 remote artwork keep their colors in both themes.
 
 首次访问跟随浏览器首选语言。点页首的语言链接可切换并记住选择，带 `?lang=zh` 或 `?lang=en` 的地址优先。切换语言会保留当前面板、选项和演示进度。
 

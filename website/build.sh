@@ -4,5 +4,5 @@ cd "$(dirname "$0")"
 mkdir -p dist/assets dist/scenes
 cp index.html site.css dark.css panel.css guide.css clock.js panel.js locale.js guide.js dist/
 cp scenes/*.js scenes/*.css dist/scenes/
-cp assets/app-icon.png assets/wing.svg assets/coast.webp assets/instrument-serif.woff2 assets/Instrument-Serif-OFL.txt dist/assets/
+cp assets/rc003.png assets/app-icon.png assets/wing.svg assets/coast.webp assets/instrument-serif.woff2 assets/Instrument-Serif-OFL.txt dist/assets/
 rm -f dist/stories.css dist/hero.js dist/appearance.js

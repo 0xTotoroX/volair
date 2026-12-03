@@ -1,5 +1,5 @@
 import { lang, t, localized } from './locale.js';
-import { el, button } from './scenes/ui.js';
+import { el, button, featureIcon } from './scenes/ui.js';
 import information from './scenes/information.js';
 import tools from './scenes/tools.js';
 import system from './scenes/system.js';
@@ -12,12 +12,6 @@ const groups = [
   {id:'essentials',name:['入门','Essentials'],items:essentials}
 ];
 const entries = new Map(groups.flatMap(group => group.items.map(feature => [feature.id,{feature,group}])));
-const icons = {
-  time:'clock',weather:'weather',markets:'market',tasks:'check',inputSource:'keys',audioInput:'mic',audioOutput:'sound',
-  fan:'fan',quickShutdown:'power',unattendedAuth:'shield',keepAwake:'sun',remote:'remote',translate:'crop',
-  windowDrag:'pointer',missionControlClose:'closewindow',coverArchive:'music',openList:'drive',moleCleanup:'clean',
-  panel:'window',modules:'list',login:'login',updates:'update',install:'download',about:'info'
-};
 const terms = {
   translate:'OCR screenshot markup pin translation 识别 标注 贴图 翻译 截屏',unattendedAuth:'deadline restore 截止 恢复',
   openList:'OpenList rclone mount 挂载',time:'timezone daylight saving Los Angeles 美西 洛杉矶 时区',
@@ -41,15 +35,6 @@ let selected = 'time';
 let cleanups = [];
 let returnPosition = 0;
 
-function icon(id) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(ns,'svg');
-  svg.classList.add('icon');
-  svg.setAttribute('aria-hidden','true');
-  const use=document.createElementNS(ns,'use');
-  use.setAttribute('href','#i-'+(icons[id] || 'info'));svg.append(use);
-  return svg;
-}
 function guideFeature(hash) {
   if (hash === '#guide') return selected;
   const id = hash.slice(1);
@@ -86,7 +71,7 @@ function renderNavigation() {
   list.replaceChildren(); select.replaceChildren();
   for(const item of items) {
     const link=el('a');link.href='#guide-'+item.id;link.dataset.feature=item.id;
-    link.append(icon(item.id),el('span','',localized(item.title)));
+    link.append(featureIcon(item.id),el('span','',localized(item.title)));
     if(item.id===selected) link.setAttribute('aria-current','page');
     list.append(link);
     const option=el('option','',localized(item.title));option.value=item.id;select.append(option);
@@ -124,7 +109,7 @@ function renderScene(keepFocus=false) {
 }
 function renderDetail() {
   const {feature,group}=entries.get(selected);
-  get('feature-mark').replaceChildren(icon(feature.id));
+  get('feature-mark').replaceChildren(featureIcon(feature.id));
   const at=group.items.findIndex(item=>item.id===selected);
   const related=[];
   for(const [offset,label] of [[-1,t('上一个','Previous')],[1,t('下一个','Next')]]) {

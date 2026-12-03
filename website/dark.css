@@ -4,13 +4,20 @@
   --surface: #202020;
   --raised: #2a2a2a;
   --soft: #373737;
-  --segment-track: #1c1c1c;
   --segment-selected: #484848;
   --ink: #f1f1f1;
   --muted: #b6b6b6;
   --rule: #414141;
   --line-strong: #878787;
   --plate-bar: #303030;
-  --panel-glass: rgb(35 35 35 / 94%);
+  --accent: #9bb3ff;
+  --accent-ink: var(--accent);
+  --accent-fill: #3d60cf;
+  --control-accent: #79b1ff;
+  --warning: #f0be79;
+  --error: #ff9798;
+  --panel-glass: rgb(31 31 35 / 70%);
+  --glass-edge: rgb(0 0 0 / 42%);
+  --glass-light: rgb(255 255 255 / 24%);
   --wing-filter: brightness(0) invert(1);
 }

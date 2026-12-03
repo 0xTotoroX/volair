@@ -1,4 +1,4 @@
-import { el, button } from './ui.js';
+import { el, button, symbol } from './ui.js';
 
 // Keep the live region and keyboard focus in place while a scene changes.
 function scene(ctx, id, defaults, draw) {
@@ -201,6 +201,14 @@ function screenshot(ctx) {
     sign.lang = language;
     const photo = group('vt-postcard', sign);
     const frame = group('vt-photo-frame', photo);
+    if (s.mode === 'edit') {
+      frame.classList.add('crop-frame');
+      for (let i = 0; i < 4; i++) {
+        const handle = el('i', 'crop-handle');
+        handle.setAttribute('aria-hidden', 'true');
+        frame.append(handle);
+      }
+    }
     const stage = group('demo-visual vt-capture', frame);
     stage.dataset.mode = s.mode;
     const stamp = (mark, focus) => {
@@ -224,27 +232,38 @@ function screenshot(ctx) {
       body.append(controls(control('capture', t('开始截图', 'Start capture'), () => restart('edit'), 'demo-button primary')));
       return s.notice === 'closed' ? t('已关闭样例截图。', 'Sample capture closed.') : '';
     }
-    const ocr = control('ocr', t('识别文字', 'Read text (OCR)'), () => {
+    function tool(id, icon, label, run) {
+      const item = control(id, '', run, 'vt-tool');
+      item.title = label;
+      item.setAttribute('aria-label', label);
+      item.append(symbol(icon));
+      return item;
+    }
+    const ocr = tool('ocr', 'ocr', t('识别文字', 'Read text (OCR)'), () => {
       s.ocr = true; s.tool = ''; s.notice = 'ocr'; update();
     });
+    ocr.setAttribute('aria-pressed', String(s.ocr && !s.tool && !s.translated));
     const translateLabel = !s.hasTranslation ? t('翻译选区', 'Translate selection')
       : s.translated ? t('查看原图', 'Show original') : t('查看译文', 'Show translation');
-    const translate = control('translate', translateLabel, () => {
+    const translate = tool('translate', 'translate', translateLabel, () => {
       s.translated = !s.translated; s.hasTranslation = true; s.tool = '';
       s.notice = s.translated ? 'translated' : 'original'; update();
-    }, 'demo-button primary');
-    const actions = controls(ocr, translate);
+    });
+    translate.setAttribute('aria-pressed', String(s.translated && !s.tool));
+    const actions = group('glass-toolbar vt-toolbar', ocr, translate);
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', t('选区工具', 'Selection tools'));
     if (!pinned) {
-      const markup = control('markup', t('标注', 'Markup'), () => {
+      const markup = tool('markup', 'markup', t('标注', 'Markup'), () => {
         s.tool = s.tool ? '' : 'rect'; s.notice = ''; update();
       });
       markup.setAttribute('aria-expanded', String(Boolean(s.tool)));
-      actions.append(markup, control('pin', t('钉住贴图', 'Pin image'), () => {
+      actions.append(markup, tool('pin', 'pin', t('钉住贴图', 'Pin image'), () => {
         s.mode = 'pin'; s.tool = ''; s.notice = 'pinned'; update('zoom');
       }));
     }
-    actions.append(control('close', pinned ? t('关闭贴图', 'Close pin') : t('关闭截图', 'Close capture'), () => restart('ready')));
-    body.append(actions);
+    actions.append(tool('close', 'dismiss', pinned ? t('关闭贴图', 'Close pin') : t('关闭截图', 'Close capture'), () => restart('ready')));
+    stage.append(actions);
     body.append(select('target', t('目标语种', 'Translate into'), localizedOptions(t, targets), s.target, value => {
       s.target = value; s.notice = s.translated ? 'translated' : ''; update();
     }));
@@ -289,16 +308,23 @@ function screenshot(ctx) {
   });
 }
 
+// Same 460 × 1440 projection and hit regions as RemoteFaceLayout in the Mac app.
+function ringSector(rotation) {
+  const d = 'M-104.51 -104.51 A147.8 147.8 0 0 1 104.51 -104.51 L56.29 -56.29 A79.6 79.6 0 0 0 -56.29 -56.29 Z';
+  return vector('path', { d, transform: 'translate(230 338.92) rotate(' + rotation + ')' });
+}
 const remoteKeys = [
-  ['power', '电源键', 'Power', 'M12 2v9m-4-6a8 8 0 1 0 8 0'],
-  ['voice', '语音键', 'Voice', 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0Zm-3 6a6 6 0 0 0 12 0m-6 6v3'],
-  ['up', '上键', 'Up', 'm7 14 5-5 5 5'], ['left', '左键', 'Left', 'm14 7-5 5 5 5'],
-  ['ok', '确定键', 'OK'], ['right', '右键', 'Right', 'm10 7 5 5-5 5'],
-  ['down', '下键', 'Down', 'm7 10 5 5 5-5'], ['back', '返回键', 'Back', 'm8 6-5 5 5 5m-4-5h10a5 5 0 0 1 0 10'],
-  ['volume_up', '音量 +', 'Volume up', 'M5 12h14m-7-7v14'],
-  ['home', '主页键', 'Home', 'm2 11 10-8 10 8m-3-1v10H5V10'],
-  ['volume_down', '音量 −', 'Volume down', 'M5 12h14'],
-  ['menu', '菜单键', 'Menu', 'M4 6h16M4 12h16M4 18h16'], ['tv', 'TV 键', 'TV'],
+  ['power', '电源键', 'Power', () => vector('circle', {cx:138.3, cy:118.8, r:41})],
+  ['voice', '语音键', 'Voice', () => vector('circle', {cx:321.7, cy:118.8, r:41})],
+  ['up', '上键', 'Up', () => ringSector(0)], ['left', '左键', 'Left', () => ringSector(-90)],
+  ['ok', '确定键', 'OK', () => vector('circle', {cx:230, cy:338.92, r:76.4})],
+  ['right', '右键', 'Right', () => ringSector(90)], ['down', '下键', 'Down', () => ringSector(180)],
+  ['back', '返回键', 'Back', () => vector('circle', {cx:154.3, cy:556.8, r:57.7})],
+  ['volume_up', '音量 +', 'Volume up', () => vector('path', {d:'M249.8 623.6v-66.8a55.85 55.85 0 0 1 111.7 0v66.8z'})],
+  ['home', '主页键', 'Home', () => vector('circle', {cx:154.3, cy:690.4, r:57.7})],
+  ['volume_down', '音量 −', 'Volume down', () => vector('path', {d:'M249.8 623.6h111.7v66.8a55.85 55.85 0 0 1 -111.7 0z'})],
+  ['menu', '菜单键', 'Menu', () => vector('circle', {cx:154.3, cy:824, r:57.7})],
+  ['tv', 'TV 键', 'TV', () => vector('circle', {cx:305.7, cy:824, r:57.7})],
 ];
 const gestures = [['single', '单击', 'Single press'], ['double', '双击', 'Double press'], ['long', '长按', 'Long press']];
 const actions = [
@@ -322,21 +348,32 @@ function nameOf(table, id, t) {
   return t(zh, en);
 }
 
-function faceButton(id, t, s, update) {
-  const [, zh, en, path] = remoteKeys.find(([key]) => key === id);
-  const node = control('key-' + id, path ? '' : id.toUpperCase(), () => {
-    s.key = id; s.result = null; s.voiceTested = false; update();
-  }, 'vt-hardware-key');
-  node.dataset.key = id;
-  node.title = t(zh, en);
-  node.setAttribute('aria-label', node.title);
-  node.setAttribute('aria-pressed', String(s.key === id));
-  if (path) {
-    const icon = vector('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
-    icon.append(vector('path', { d: path }));
-    node.append(icon);
+function remoteFace(t, selected, choose) {
+  const face = vector('svg', {viewBox: '0 0 460 1440', class: 'vt-remote', role: 'group',
+    'aria-label': t('RC003 实体键', 'RC003 buttons')});
+  face.append(vector('image', {href: new URL('../assets/rc003.png', import.meta.url).href, width: 460, height: 1440}));
+  for (const [id, zh, en, region] of remoteKeys) {
+    const key = region();
+    key.classList.add('vt-hardware-key');
+    key.dataset.key = id;
+    key.dataset.action = 'key-' + id;
+    key.setAttribute('tabindex', '0');
+    key.setAttribute('role', 'button');
+    key.setAttribute('aria-label', t(zh, en));
+    key.setAttribute('aria-pressed', String(selected === id));
+    const title = vector('title', {});
+    title.textContent = t(zh, en);
+    key.append(title);
+    key.addEventListener('click', () => choose(id));
+    key.addEventListener('keydown', event => {
+      if (event.key === ' ' || event.key === 'Enter') {
+        event.preventDefault();
+        if (!event.repeat) choose(id);
+      }
+    });
+    face.append(key);
   }
-  return node;
+  return face;
 }
 
 function resolveBinding(s, gesture) {
@@ -453,18 +490,12 @@ function remote(ctx) {
     key: 'ok', gesture: 'single', profile: 'default', bindings: {}, volume: 50, muted: false,
     track: 0, playing: false, result: null, voiceTested: false,
   }, ({ body, state: s, t, update, say, cleanup }) => {
-    const top = group('vt-remote-pair');
-    const pad = group('vt-dpad');
-    const bottom = group('vt-remote-bottom');
-    for (const [id] of remoteKeys) {
-      const zone = ['power', 'voice'].includes(id) ? top : ['up', 'left', 'ok', 'right', 'down'].includes(id) ? pad : bottom;
-      zone.append(faceButton(id, t, s, () => { recordingFor = ''; update(); }));
-    }
-    const face = group('vt-remote', top, pad, bottom);
-    face.setAttribute('role', 'group');
-    face.setAttribute('aria-label', t('RC003 实体键', 'RC003 buttons'));
-    const layout = group('demo-visual vt-remote-layout', face);
-    body.append(layout);
+    const chooseKey = id => { s.key = id; s.result = null; s.voiceTested = false; recordingFor = ''; update(); };
+    const picker = select('physical-key', t('遥控器按键', 'Remote button'),
+      remoteKeys.map(([id, zh, en]) => [id, t(zh, en)]), s.key, chooseKey);
+    picker.classList.add('vt-key-picker');
+    const layout = group('demo-visual vt-remote-layout', remoteFace(t, s.key, chooseKey));
+    body.append(picker, layout);
     if (s.key === 'voice') {
       layout.append(voiceEditor(s, t, say, cleanup));
       return s.voiceTested ? t('示例收音已结束。', 'Sample voice input ended.') : t('按住语音键收音，松开结束。', 'Hold the voice button to capture audio. Release to stop.');
