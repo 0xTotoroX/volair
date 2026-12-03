@@ -38,7 +38,7 @@ function choices(key, label, options, value, change, disabled = false) {
   group.append(el('legend', 'sys-sr', label));
   for (const [id, title] of options) {
     const item = el('label', 'demo-choice sys-choice');
-    const input = el('input', 'sys-sr');
+    const input = el('input', 'sys-radio');
     input.type = 'radio';
     input.name = name;
     input.value = id;
@@ -153,10 +153,10 @@ function device(t, s, id, paint) {
 function routeStatus(t, s, offHint) {
   const actual = nameOf(t, s.current);
   if (s.mode === 'off') return offHint;
-  if (s.mode === 'auto') return t('自动 · 按优先级使用' + actual + '。', 'Automatic selection is using ' + actual + '.');
+  if (s.mode === 'auto') return t('自动 · 按优先级使用「' + actual + '」。', 'Automatically selected “' + actual + '” from your priority list.');
   const target = nameOf(t, s.lock);
-  if (s.lock !== s.current) return t('等待' + target + '接入，暂用' + actual + '。', 'Waiting for ' + target + '. Using ' + actual + ' for now.');
-  return t('已锁定' + target + '。', 'Locked to ' + target + '.');
+  if (s.lock !== s.current) return t('等待「' + target + '」接入，暂用「' + actual + '」。', 'Waiting for “' + target + '” to reconnect. Using “' + actual + '” for now.');
+  return t('已锁定「' + target + '」。', 'Locked to “' + target + '”.');
 }
 
 function swapSource(s, from, to) {
@@ -170,6 +170,7 @@ function swapSource(s, from, to) {
 // Only a drop inside the list commits. Arrow buttons offer the same move without dragging.
 function reorder(list, s, paint, dispose) {
   let drag = null;
+  let suppressClick = false;
   function destination(e) {
     const box = list.getBoundingClientRect();
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY >= box.bottom) return -1;
@@ -185,6 +186,7 @@ function reorder(list, s, paint, dispose) {
   }
   function escape(e) {
     if (drag && e.key === 'Escape') {
+      suppressClick = true;
       e.preventDefault();
       e.stopPropagation();
       finish();
@@ -192,8 +194,16 @@ function reorder(list, s, paint, dispose) {
   }
   document.addEventListener('keydown', escape, true);
   dispose(() => { document.removeEventListener('keydown', escape, true); finish(); });
+  list.addEventListener('click', e => {
+    if (suppressClick && e.detail !== 0) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
   list.addEventListener('pointerdown', e => {
-    if (drag || !e.isPrimary || e.button !== 0 || e.target.closest('.sys-nudge')) return;
+    if (!e.isPrimary || e.button !== 0) return;
+    suppressClick = false;
+    if (drag || e.target.closest('.sys-nudge')) return;
     if (e.pointerType !== 'mouse' && !e.target.closest('.sys-grip')) return;
     const row = e.target.closest('[data-source]');
     if (!row) return;
@@ -206,6 +216,7 @@ function reorder(list, s, paint, dispose) {
     if (!e.buttons) { finish(); return; }
     if (!drag.moved && Math.abs(e.clientY - drag.y) < 4) return;
     drag.moved = true;
+    suppressClick = true;
     drag.row.setPointerCapture(e.pointerId);
     drag.row.dataset.dragging = 'true';
     const to = destination(e);
@@ -378,7 +389,10 @@ function fanDemo(ctx) {
         input.setAttribute('aria-valuetext', value.textContent);
       });
       input.addEventListener('change', () => { s.fixed = input.valueAsNumber; paint(); });
-      label.append(head, input);
+      const scale = el('span', 'sys-scale');
+      scale.setAttribute('aria-hidden', 'true');
+      scale.append(el('span', '', rpm(1000)), el('span', '', rpm(4900)));
+      label.append(head, input, scale);
       body.append(label);
     }
     body.append(el('div', 'demo-label sys-caption', t('模拟持续负载', 'Simulated sustained load')),
@@ -411,26 +425,21 @@ function shutdownDemo(ctx) {
     const now = Date.now();
     if (s.until !== null && now >= s.until) settle();
     const counting = s.until !== null;
-    const seconds = counting ? Math.ceil((s.until - now) / 1000) : 0;
     const selected = s.included.length;
     const name = title(s.operation);
     const operationName = s.operation === 'restart' ? t('重启', 'restart') : t('关机', 'shutdown');
     const visual = el('div', 'demo-visual sys-countdown');
-    const readout = counting ? t(seconds + ' 秒后' + name, name + ' in ' + seconds + ' s') : t('准备就绪', 'Ready');
-    visual.append(reading(t('模拟菜单栏', 'Simulated menu bar'), readout));
+    const clock = reading(t('模拟菜单栏', 'Simulated menu bar'), t('准备就绪', 'Ready'));
+    visual.append(clock);
     const ticks = el('div', 'sys-ticks');
     ticks.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 5; i++) {
-      const tick = el('i');
-      if (counting && i < seconds) tick.className = 'sys-lit';
-      ticks.append(tick);
-    }
+    for (let i = 0; i < 5; i++) ticks.append(el('i'));
     visual.append(ticks);
     body.append(visual);
     function cancel() {
-      s.until = null;
-      s.result = 'cancelled';
-      paint(s.operation === 'restart' ? 'restart' : 'shutdown');
+      if (Date.now() >= s.until) settle();
+      else { s.until = null; s.result = 'cancelled'; }
+      paint(s.operation);
     }
     if (counting) {
       function escape(e) {
@@ -440,11 +449,23 @@ function shutdownDemo(ctx) {
           cancel();
         }
       }
-      // The menu-bar clock keeps its original deadline across feature or language changes.
-      const timer = setTimeout(() => {
-        const expiredWithFocus = Date.now() >= s.until && body.contains(document.activeElement);
-        paint(expiredWithFocus ? s.operation : undefined);
-      }, Math.max(1, s.until - now - (seconds - 1) * 1000));
+      // Keep a pressed Cancel button in the DOM as the clock ticks. Reconcile the
+      // absolute deadline on remount, even if this scene was closed for all five seconds.
+      let timer;
+      function tick(stamp) {
+        const ms = s.until - stamp;
+        const left = Math.ceil(ms / 1000);
+        if (left <= 0) {
+          const restoreFocus = body.contains(document.activeElement);
+          settle();
+          paint(restoreFocus ? s.operation : undefined);
+          return;
+        }
+        clock.lastElementChild.textContent = t(left + ' 秒后' + name, name + ' in ' + left + ' s');
+        Array.from(ticks.children).forEach((item, i) => item.classList.toggle('sys-lit', i < left));
+        timer = setTimeout(() => tick(Date.now()), ms - (left - 1) * 1000);
+      }
+      tick(now);
       dispose(() => clearTimeout(timer));
       body.addEventListener('keydown', escape);
       const cancelLabel = t('取消' + name, 'Cancel ' + operationName);
@@ -461,7 +482,7 @@ function shutdownDemo(ctx) {
       paint('cancel');
     };
     const section = el('fieldset', 'sys-apps');
-    section.append(el('legend', 'demo-label', t('提前退出', 'Quit before shutdown') + ' · ' + selected + '/3'));
+    section.append(el('legend', 'demo-label', t('提前退出', 'Quit before shutdown') + ' · ' + selected + '/' + shutdownApps.length));
     for (const [id, label] of shutdownApps) {
       const appLabel = id === 'canvas' ? t(label[0] + '（有未存文稿）', label[1] + ' (unsaved work)') : t(...label);
       section.append(toggle('include-' + id, appLabel, s.included.includes(id), include => {

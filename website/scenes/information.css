@@ -89,6 +89,7 @@ textarea.vi-input { resize: vertical; }
 .vi-scene .vi-choice[aria-pressed=true] { background: var(--vi-surface); border-color: #bbcad0; color: var(--vi-accent); font-weight: 650; }
 .vi-scene .vi-module { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; min-height: 44px; }
 .vi-moves { display: flex; gap: 4px; }
+.vi-switch-target { display: grid; place-items: center; min-height: 36px; cursor: pointer; }
 .vi-switch {
   appearance: none; -webkit-appearance: none; display: inline-grid; align-content: center;
   width: 36px; height: 22px; min-width: 36px; margin: 0; padding: 2px; border: 1px solid #667d89;
@@ -102,6 +103,7 @@ textarea.vi-input { resize: vertical; }
 .vi-scene .vi-menubar-button { gap: 8px; }
 .vi-brand { flex: none; object-fit: contain; }
 .vi-panel-head { padding-inline-start: 4px; }
+.vi-panel-head .vi-brand, .vi-menubar-button .vi-brand { filter: grayscale(1) brightness(.65); }
 .vi-panel-head img { margin-left: calc(50% - 14px); }
 .vi-pages { display: grid; gap: 9px; touch-action: pan-y pinch-zoom; }
 .vi-list .vi-nested { padding-block: 3px; }
@@ -110,9 +112,8 @@ textarea.vi-input { resize: vertical; }
   width: 100%; justify-content: space-between; min-height: 39px; padding: 7px 10px;
   border: 0; border-radius: 6px; background: transparent; color: var(--vi-ink); text-align: start;
 }
-.vi-menu-item kbd { font: inherit; }
 .vi-notice { color: #704f16; }
-.vi-disk { display: grid; gap: 12px; }
+.vi-disk { display: grid; gap: 12px; overflow: clip; }
 .vi-disk-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .vi-scene .vi-disk-target {
   display: grid; justify-items: center; align-content: center; gap: 9px; min-width: 0; min-height: 92px;
@@ -133,6 +134,7 @@ textarea.vi-input { resize: vertical; }
   .vi-weather .vi-fact { align-items: start; flex-direction: column; }
   .vi-weather .vi-fact .demo-value { margin: 0; text-align: start; }
   .vi-instrument .vi-muted { font-size: .8rem; }
+  .vi-scene .vi-day-actions:has([data-action="time.now"]:not([hidden])) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vi-scene .vi-module { gap: 5px; }
 }
 @media (hover: hover) {
@@ -146,6 +148,7 @@ textarea.vi-input { resize: vertical; }
   .vi-scene .vi-complete { width: 38px; }
   .vi-range { height: 40px; }
   .vi-module .vi-switch { height: 27px; width: 42px; }
+  .vi-switch-target { min-height: 44px; min-width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vi-scene *, .vi-scene *::before { animation: none !important; transition: none !important; scroll-behavior: auto; }

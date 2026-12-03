@@ -82,12 +82,13 @@ const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
 const PACIFIC = 'America/Los_Angeles';
 const zones = {
-  [PACIFIC]: ['美西 · 洛杉矶', 'Los Angeles'],
-  'America/New_York': ['美东 · 纽约', 'New York'],
+  [PACIFIC]: ['美西', 'Los Angeles'],
+  'America/New_York': ['美东', 'New York'],
   'Europe/London': ['伦敦', 'London'],
   'Asia/Tokyo': ['东京', 'Tokyo'],
   UTC: ['UTC', 'UTC'],
 };
+const zonePickerTitles = { [PACIFIC]: '美西 · 洛杉矶', 'America/New_York': '美东 · 纽约' };
 const clockFormats = new Map();
 
 function clockParts(ms, zone) {
@@ -196,15 +197,18 @@ function renderTime(ctx) {
     const editor = el('div', 'demo-visual vi-time-editor');
     const regionName = s.region === 'local' ? t('当地', 'Local') : t(...zones[s.zone]);
     if (s.region === 'pacific') {
-      editor.append(field(t('切换对比时区', 'Comparison time zone'), select('time.zone',
-        t('切换对比时区', 'Comparison time zone'), Object.entries(zones).map(([key, name]) => [key, t(...name)]),
-        s.zone, key => { s.zone = key; paint('time.zone'); })));
+      const label = t('切换对比时区', 'Comparison time zone');
+      const options = Object.entries(zones).map(([key, [zh, en]]) => [key, t(zonePickerTitles[key] ?? zh, en)]);
+      editor.append(field(label, select('time.zone', label, options, s.zone, key => {
+        s.zone = key;
+        paint('time.zone');
+      })));
     }
     const fields = el('div', 'vi-fields');
     fields.append(field(t(regionName + '日期', regionName + ' date'), date),
       field(t(regionName + '时间', regionName + ' time'), time));
     editor.append(fields, range, scale);
-    const controls = el('div', 'demo-controls vi-controls');
+    const controls = el('div', 'demo-controls vi-controls vi-day-actions');
     function shift(n) {
       const p = clockParts(s.instant ?? Date.now(), editZone());
       const newDay = p.day + n * DAY;
@@ -305,6 +309,18 @@ const cities = {
   tokyo: { name: ['东京', 'Tokyo'], region: ['日本', 'Japan'], sky: ['阴', 'Overcast'], temp: 20, low: 16, high: 22, at: '2026-05-21T07:00:00Z' },
 };
 
+export function overviewReading(id, state, t) {
+  if (id === 'time') {
+    const ms = state.instant ?? Date.now();
+    return clockParts(ms, localZone()).time + ' / ' + clockParts(ms, state.zone ?? PACIFIC).time;
+  }
+  if (id === 'weather') {
+    const city = cities[state.city ?? 'shanghai'];
+    return t(...city.name) + ' · ' + city.temp + ' °C';
+  }
+  return t('纳指 100 · SOL · 美元汇率', 'NDX · SOL · USD/CNY');
+}
+
 function renderWeather(ctx) {
   const { state: s, t, lang } = ctx;
   s.city ??= 'shanghai';
@@ -330,7 +346,7 @@ function renderWeather(ctx) {
     const ends = el('div', 'vi-scale');
     ends.append(el('span', '', t('最低 ', 'Low ') + city.low + '°'), el('span', '', t('最高 ', 'High ') + city.high + '°'));
     visual.append(current, scale, ends, fact(t('观测时间（你的时区）', 'Observed in your time zone'), shortDate(Date.parse(city.at), localZone(), lang, true)));
-    body.append(visual, fact(t('样例数据源', 'Sample data source'), 'Open-Meteo'));
+    body.append(visual, fact(t('虚构读数 · 实机数据源', 'Fictional reading · app source'), 'Open-Meteo'));
     if (!s.searching) {
       body.append(action('weather.changeCity', t('更换城市', 'Change city'), () => {
         s.searching = true;
@@ -535,7 +551,7 @@ function renderTasks(ctx) {
 export default [
   {
     id: 'time', title: ['时间对照', 'Time comparison'],
-    summary: ['用同一时刻对照当地与洛杉矶的日期和时间，跨日或换夏令时也能对齐。', 'Find the local and Los Angeles times for the same moment, even across midnight or a daylight saving change.'],
+    summary: ['查看同一时刻在当地和洛杉矶的日期与时间，换算时自动计入夏令时。', 'Find the local and Los Angeles times for the same moment, even across midnight or a daylight saving change.'],
     guide: [
       ['点击菜单栏图标，在「信息」点开「时间对照」。', 'Click the menu bar icon, then open Time comparison (时间对照) under Information (信息).'],
       ['点「当地」或「美西」时钟，修改日期和时间，或拖动滑杆。点「美西」还能选其他对比时区。', 'Select the Local (当地) or Pacific (美西) clock, then edit the date and time or move the slider. The Pacific clock also lets you change the comparison zone.'],

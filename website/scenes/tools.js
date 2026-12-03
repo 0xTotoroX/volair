@@ -67,7 +67,9 @@ function select(id, label, options, selected, change) {
   }
   input.value = selected;
   input.addEventListener('change', () => change(input.value));
-  return field(label, input);
+  const row = field(label, input);
+  row.dataset.field = id;
+  return row;
 }
 
 function slider(id, label, min, max, value, change) {
@@ -106,6 +108,12 @@ const targets = [
 const markTools = [
   ['rect', '矩形', 'Rectangle'], ['arrow', '箭头', 'Arrow'], ['pen', '画笔', 'Pen'],
 ];
+const inkColors = [
+  ['coralRed', '珊瑚红', 'Coral red', '#ff3b30'], ['vibrantOrange', '活力橙', 'Orange', '#ff6b2c'],
+  ['emeraldGreen', '翡翠绿', 'Emerald green', '#30d158'], ['electricBlue', '电光蓝', 'Electric blue', '#007aff'],
+  ['indigoPurple', '靛蓝紫', 'Indigo', '#5e5ce6'], ['obsidianBlack', '深曜黑', 'Obsidian', '#1c1c1e'],
+];
+const strokeSizes = [['thin', '细', 'Thin', 2], ['medium', '中', 'Medium', 4], ['thick', '粗', 'Thick', 7]];
 const samplePoints = {
   rect: [[23, 88], [171, 150]], arrow: [[210, 52], [154, 101]],
   pen: [[30, 147], [52, 143], [77, 147], [103, 142], [128, 145], [150, 139]],
@@ -130,7 +138,10 @@ function markPath({ type, points }) {
 }
 
 function markShape(mark) {
-  return vector('path', { d: markPath(mark), 'vector-effect': 'non-scaling-stroke' });
+  const color = inkColors.find(([id]) => id === mark.color);
+  const size = strokeSizes.find(([id]) => id === mark.size);
+  return vector('path', { d: markPath(mark), stroke: (color ?? inkColors[0])[3], 'stroke-width': (size ?? strokeSizes[1])[3],
+    'vector-effect': 'non-scaling-stroke' });
 }
 
 function drawingLayer(photo, state, finish) {
@@ -156,7 +167,7 @@ function drawingLayer(photo, state, finish) {
   layer.addEventListener('pointerdown', event => {
     if (stroke || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
-    const mark = { type: state.tool, points: [point(event)] };
+    const mark = { type: state.tool, points: [point(event)], color: state.color, size: state.size };
     stroke = { id: event.pointerId, mark, path: markShape(mark) };
     layer.append(stroke.path);
     layer.setPointerCapture(event.pointerId);
@@ -179,7 +190,7 @@ function drawingLayer(photo, state, finish) {
 function screenshot(ctx) {
   scene(ctx, 'translate', {
     mode: 'ready', target: 'auto', translated: false, hasTranslation: false, ocr: false,
-    tool: '', marks: [], zoom: 100, opacity: 100, notice: '',
+    tool: '', marks: [], color: 'coralRed', size: 'medium', penOptions: false, zoom: 100, opacity: 100, notice: '',
   }, ({ body, state: s, t, update }) => {
     const pinned = s.mode === 'pin';
     const active = s.mode !== 'ready';
@@ -206,7 +217,7 @@ function screenshot(ctx) {
     body.append(stage);
     function restart(mode) {
       Object.assign(s, { mode, marks: [], tool: '', ocr: false, translated: false, hasTranslation: false,
-        zoom: 100, opacity: 100, notice: mode === 'edit' ? 'capture' : 'closed' });
+        penOptions: false, color: 'coralRed', size: 'medium', zoom: 100, opacity: 100, notice: mode === 'edit' ? 'capture' : 'closed' });
       update(mode === 'edit' ? 'ocr' : 'capture');
     }
     if (!active) {
@@ -214,7 +225,7 @@ function screenshot(ctx) {
       return s.notice === 'closed' ? t('已关闭样例截图。', 'Sample capture closed.') : '';
     }
     const ocr = control('ocr', t('识别文字', 'Read text (OCR)'), () => {
-      s.ocr = true; s.notice = 'ocr'; update();
+      s.ocr = true; s.tool = ''; s.notice = 'ocr'; update();
     });
     const translateLabel = !s.hasTranslation ? t('翻译选区', 'Translate selection')
       : s.translated ? t('查看原图', 'Show original') : t('查看译文', 'Show translation');
@@ -246,9 +257,15 @@ function screenshot(ctx) {
       }
       const undo = control('undo', t('撤销标注', 'Undo mark'), () => { s.marks.pop(); s.notice = 'undone'; update(); });
       undo.disabled = !s.marks.length;
+      const options = el('details', 'vt-setup vt-pen-options');
+      options.open = s.penOptions;
+      options.addEventListener('toggle', () => { if (options.isConnected) s.penOptions = options.open; });
+      options.append(el('summary', '', t('颜色和线宽', 'Color and stroke width')),
+        select('ink-color', t('颜色', 'Color'), localizedOptions(t, inkColors), s.color, value => { s.color = value; s.penOptions = true; update(); }),
+        select('ink-size', t('线宽', 'Stroke width'), localizedOptions(t, strokeSizes), s.size, value => { s.size = value; s.penOptions = true; update(); }));
       body.append(group('vt-mark-palette', tools, controls(control('sample-mark', t('插入示例标注', 'Add sample mark'),
-        () => stamp({ type: s.tool, points: samplePoints[s.tool] })), undo),
-      el('p', 'vt-hint', t('在图上拖动绘制，也可插入示例。', 'Drag on the image to draw, or add a sample mark.'))));
+        () => stamp({ type: s.tool, points: samplePoints[s.tool], color: s.color, size: s.size })), undo),
+      el('p', 'vt-hint', t('在图上拖动绘制，也可插入示例。', 'Drag on the image to draw, or add a sample mark.')), options));
     }
     if (pinned) {
       body.append(slider('zoom', t('缩放', 'Zoom'), 25, 400, s.zoom, value => { s.zoom = value; positionSticker(); }),
@@ -278,14 +295,14 @@ const remoteKeys = [
   ['up', '上键', 'Up', 'm7 14 5-5 5 5'], ['left', '左键', 'Left', 'm14 7-5 5 5 5'],
   ['ok', '确定键', 'OK'], ['right', '右键', 'Right', 'm10 7 5 5-5 5'],
   ['down', '下键', 'Down', 'm7 10 5 5 5-5'], ['back', '返回键', 'Back', 'm8 6-5 5 5 5m-4-5h10a5 5 0 0 1 0 10'],
-  ['volumeUp', '音量 +', 'Volume up', 'M5 12h14m-7-7v14'],
+  ['volume_up', '音量 +', 'Volume up', 'M5 12h14m-7-7v14'],
   ['home', '主页键', 'Home', 'm2 11 10-8 10 8m-3-1v10H5V10'],
-  ['volumeDown', '音量 −', 'Volume down', 'M5 12h14'],
+  ['volume_down', '音量 −', 'Volume down', 'M5 12h14'],
   ['menu', '菜单键', 'Menu', 'M4 6h16M4 12h16M4 18h16'], ['tv', 'TV 键', 'TV'],
 ];
 const gestures = [['single', '单击', 'Single press'], ['double', '双击', 'Double press'], ['long', '长按', 'Long press']];
 const actions = [
-  ['none', '无动作', 'No action'], ['shortcut', '自定义快捷键', 'Keyboard shortcut'],
+  ['none', '无动作', 'No action'], ['shortcut', '自定义快捷键', 'Shortcut'],
   ['app', '打开应用…', 'Open an app…'], ['volumeUp', '增大音量', 'Volume up'],
   ['volumeDown', '减小音量', 'Volume down'], ['mute', '静音', 'Mute'],
   ['playPause', '播放 / 暂停', 'Play / pause'], ['previousTrack', '上一首', 'Previous track'], ['nextTrack', '下一首', 'Next track'],
@@ -330,9 +347,53 @@ function resolveBinding(s, gesture) {
 
 function actionName(value, t) {
   const [kind, target] = value.split('.');
+  if (kind === 'shortcut' && target.startsWith('keys:')) return chordName(target, t);
   if (kind === 'shortcut') return nameOf(shortcuts, target, t);
   if (kind === 'app') return t('打开', 'Open ') + nameOf(appChoices, target, t);
   return nameOf(actions, kind, t);
+}
+
+const chordModifiers = [['Control', 'Control'], ['Alt', 'Option'], ['Shift', 'Shift'], ['Meta', 'Command']];
+function chordName(chord, t) {
+  const names = { Space: t('空格', 'Space'), Enter: t('回车', 'Return'), Backspace: t('退格', 'Backspace'),
+    ArrowLeft: '←', ArrowUp: '↑', ArrowRight: '→', ArrowDown: '↓', Comma: ',', Period: '.', Slash: '/',
+    Backslash: t('反斜杠', 'Backslash'), Minus: '−', Equal: '=', BracketLeft: '[', BracketRight: ']',
+    Backquote: t('反引号', 'Backtick'), Quote: t('引号', 'Quote'), Semicolon: t('分号', 'Semicolon') };
+  return chord.slice(5).split('+').map(code => {
+    const mod = chordModifiers.find(([prefix]) => code === prefix + 'Left' || code === prefix + 'Right');
+    if (mod) return (code.endsWith('Left') ? t('左 ', 'Left ') : t('右 ', 'Right ')) + mod[1];
+    return names[code] ?? code.replace(/^(Key|Digit)/, '');
+  }).join(' + ');
+}
+
+// Listen only inside the explicitly focused one-shot recorder. Tab remains usable for navigation.
+function shortcutRecorder(t, finish, cancel) {
+  const input = el('input', 'vt-recorder');
+  input.type = 'text'; input.readOnly = true; input.dataset.action = 'recorder';
+  input.placeholder = t('请按下快捷键', 'Press a shortcut');
+  input.setAttribute('aria-label', t('录入一次快捷键，按 Esc 取消', 'Record one shortcut. Press Escape to cancel.'));
+  const held = new Set();
+  let chord = [];
+  input.addEventListener('blur', () => { held.clear(); chord = []; });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Tab') return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') { cancel(); return; }
+    if (event.repeat || !/^[A-Za-z0-9]+$/.test(event.code)) return;
+    if (chordModifiers.some(([key]) => event.code === key + 'Left' || event.code === key + 'Right')) {
+      held.add(event.code); chord = [...held]; return;
+    }
+    const modifiers = chordModifiers.flatMap(([key]) => {
+      if (!event.getModifierState(key)) return [];
+      const sides = [...held].filter(code => code.startsWith(key));
+      return sides.length ? sides : [key + 'Left'];
+    });
+    finish('keys:' + [...modifiers, event.code].join('+'));
+  });
+  input.addEventListener('keyup', event => {
+    if (held.delete(event.code) && !held.size && chord.length) finish('keys:' + chord.join('+'));
+  });
+  return group('vt-recorder-row', input, control('cancel-recording', t('取消录入', 'Cancel recording'), cancel));
 }
 
 function testRemote(s) {
@@ -371,8 +432,9 @@ function voiceEditor(s, t, say, cleanup) {
   });
   talk.addEventListener('lostpointercapture', stop);
   talk.addEventListener('keydown', event => {
-    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
-      event.preventDefault(); start();
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) start();
     }
   });
   talk.addEventListener('keyup', event => {
@@ -386,6 +448,7 @@ function voiceEditor(s, t, say, cleanup) {
 }
 
 function remote(ctx) {
+  let recordingFor = '';
   scene(ctx, 'remote', {
     key: 'ok', gesture: 'single', profile: 'default', bindings: {}, volume: 50, muted: false,
     track: 0, playing: false, result: null, voiceTested: false,
@@ -395,7 +458,7 @@ function remote(ctx) {
     const bottom = group('vt-remote-bottom');
     for (const [id] of remoteKeys) {
       const zone = ['power', 'voice'].includes(id) ? top : ['up', 'left', 'ok', 'right', 'down'].includes(id) ? pad : bottom;
-      zone.append(faceButton(id, t, s, update));
+      zone.append(faceButton(id, t, s, () => { recordingFor = ''; update(); }));
     }
     const face = group('vt-remote', top, pad, bottom);
     face.setAttribute('role', 'group');
@@ -408,15 +471,16 @@ function remote(ctx) {
     }
     const editor = group('vt-editor', el('strong', '', nameOf(remoteKeys, s.key, t)));
     layout.append(editor);
-    function selectState(key, value) { s[key] = value; s.result = null; update(); }
+    function selectState(key, value) { s[key] = value; s.result = null; recordingFor = ''; update(); }
     editor.append(select('gesture', t('手势', 'Gesture'), localizedOptions(t, gestures), s.gesture, v => selectState('gesture', v)),
       select('profile', t('键位方案', 'Profile'), [['default', t('默认', 'Default')], ['music', t('音乐（示例）', 'Music (sample)')]],
         s.profile, v => selectState('profile', v)));
     const mappingKey = gesture => [s.profile, s.key, gesture].join('/');
-    function write(gesture, value) {
+    function write(gesture, value, focus) {
+      recordingFor = '';
       if (value === 'inherit') delete s.bindings[mappingKey(gesture)];
       else s.bindings[mappingKey(gesture)] = value;
-      s.result = null; update();
+      s.result = null; update(focus);
     }
     const resolved = resolveBinding(s, s.gesture);
     const [kind, target] = resolved.split('.');
@@ -429,8 +493,20 @@ function remote(ctx) {
     }));
     if (inherited) editor.append(el('span', 'vt-mapping', actionName(resolved, t)));
     else if (kind === 'shortcut' || kind === 'app') {
-      editor.append(select('target', kind === 'shortcut' ? t('示例快捷键', 'Sample shortcut') : t('示例应用', 'Sample app'),
-        localizedOptions(t, kind === 'shortcut' ? shortcuts : appChoices), target, value => write(s.gesture, kind + '.' + value)));
+      const targets = localizedOptions(t, kind === 'shortcut' ? shortcuts : appChoices);
+      if (kind === 'shortcut') {
+        if (target.startsWith('keys:')) targets.push([target, chordName(target, t)]);
+        targets.push(['record', t('重新录入…', 'Record a shortcut…')]);
+      }
+      editor.append(select('target', kind === 'shortcut' ? t('快捷键', 'Shortcut keys') : t('示例应用', 'Sample app'),
+        targets, target, value => {
+          if (value === 'record') { recordingFor = mappingKey(s.gesture); update('recorder'); }
+          else write(s.gesture, kind + '.' + value);
+        }));
+      if (recordingFor === mappingKey(s.gesture)) {
+        editor.append(shortcutRecorder(t, chord => write(s.gesture, 'shortcut.' + chord, 'target'),
+          () => { recordingFor = ''; update('target'); }));
+      }
     }
     const modes = localizedOptions(t, holdModes).map(([key, name]) => [key, name,
       (key === 'repeatSingle' && resolveBinding(s, 'single') === 'none') || (key === 'repeatLong' && resolveBinding(s, 'long') === 'none')]);
@@ -510,15 +586,18 @@ function missionControl(ctx) {
     const restore = control('restore', t('恢复示例窗口', 'Restore sample windows'), () => {
       s.closed = []; s.prompt = false; s.notice = 'restored'; update('close-map');
     });
-    restore.disabled = !s.closed.length || s.prompt;
-    body.append(controls(restore));
+    restore.disabled = s.prompt;
+    if (s.closed.length) body.append(controls(restore));
+    const hint = matchMedia('(hover: hover) and (pointer: fine)').matches
+      ? t('移到窗口上或按 Tab 聚焦，点左上角 × 关闭。', 'Hover over a window or tab to its × to close it.')
+      : t('点窗口左上角的 × 关闭它。', 'Tap the × at the top left of a window to close it.');
     return ({
       closedMap: t('已关闭路线图窗口。', 'Trail map closed.'),
       saved: t('观潮笔记已存储并关闭。', 'Tide notes saved and closed.'),
       discarded: t('已关闭观潮笔记并放弃示例更改。', 'Tide notes closed. Sample changes discarded.'),
       cancel: t('观潮笔记仍然打开。', 'Tide notes is still open.'),
       restored: t('两个示例窗口已恢复。', 'Both sample windows restored.'),
-    })[s.notice] || (s.prompt ? '' : t('点窗口左上角的 × 关闭它。', 'Use the × at the top left of a window to close it.'));
+    })[s.notice] || (s.prompt ? '' : hint);
   });
 }
 
@@ -550,7 +629,7 @@ function windowDrag(ctx) {
       location.textContent = Math.round(s.x * 100) + '% / ' + Math.round(s.y * 100) + '%';
     }
     function positionMessage() {
-      return t('窗口位置：水平 ', 'Window position: horizontal ') + Math.round(s.x * 100) + t('%，垂直 ', '%, vertical ') + Math.round(s.y * 100) + '%.';
+      return t('水平位置 ', 'Horizontal position ') + Math.round(s.x * 100) + t('%，垂直位置 ', '%, vertical position ') + Math.round(s.y * 100) + t('%。', '%.');
     }
     function matches(event) {
       return ['Alt', 'Meta', 'Shift', 'Control', 'Fn'].every(key => Boolean(event.getModifierState(key)) === selected[2].includes(key));
@@ -617,7 +696,7 @@ function windowDrag(ctx) {
     body.append(desktop, el('p', 'vt-hint', hint),
       select('modifier', t('修饰键', 'Modifier'), modifiers.map(([key, title]) => [key, title]), s.modifier, value => {
         s.modifier = value; s.notice = ''; update();
-      }), field(t('演示中代按 ', 'Hold for me in this demo: ') + selected[1], latch),
+      }), field(t('演示中代按 ', 'Hold ') + selected[1] + t('', ' for me'), latch),
       controls(control('reset-position', t('位置复位', 'Reset position'), () => { Object.assign(s, dragOrigin); s.notice = 'position'; update('drag-window'); })));
     return s.notice === 'position' ? positionMessage() : s.notice === 'key' ? needsKey : '';
   });
@@ -692,8 +771,8 @@ function sampleSetup(s, t, id, name, checked, changed) {
 
 const volumes = [['field', '田野资料', 'Field notes'], ['sound', '声音收藏', 'Sound library']];
 
-function fileRow(title, detail, folder = false) {
-  const icon = el('i', folder ? 'vt-folder' : 'vt-drive');
+function fileRow(title, detail, kind = 'drive') {
+  const icon = el('i', 'vt-' + kind);
   icon.setAttribute('aria-hidden', 'true');
   return group('vt-file', icon, el('strong', '', title), el('span', '', detail));
 }
@@ -715,22 +794,22 @@ function openList(ctx) {
       s.notice = action; update();
     }
     const view = el('div', 'demo-visual vt-files');
-    let title = t('Finder · 网盘', 'Finder · Cloud drives');
+    let title = s.mounted ? t('Finder · 网盘', 'Finder · Cloud drives') : t('网盘挂载状态', 'Drive status');
     const list = el('div', 'vt-filelist');
     if (!s.connector) {
       title = s.view === 'config' ? t('Finder · Connector 文件夹', 'Finder · Connector folder') : t('本机连接器', 'Local connector');
-      list.append(el('p', 'vt-hint', s.view === 'config' ? t('所需文件：runner.py 和 mounts.py。', 'Required files: runner.py and mounts.py.')
+      list.append(el('p', 'vt-hint', s.view === 'config' ? t('此目录需要 runner.py 和 mounts.py。', 'This folder needs runner.py and mounts.py.')
         : t('尚未配置按需挂载连接器。', 'The on-demand connector has not been configured.')));
     } else if (s.view === 'site') {
       title = 'OpenList';
       if (s.folder) {
         const folderName = nameOf(volumes, s.folder, t);
         list.append(control('back', t('‹ 首页', '‹ Home'), () => { s.folder = ''; s.notice = ''; update('folder-' + volumes[0][0]); }),
-          fileRow(s.folder === 'field' ? t('样地笔记.pdf', 'Field journal.pdf') : t('北湾.wav', 'North Cove.wav'), folderName));
+          fileRow(s.folder === 'field' ? t('样地笔记.pdf', 'Field journal.pdf') : t('北湾.wav', 'North Cove.wav'), folderName, 'document'));
       } else {
         for (const [id, zh, en] of volumes) {
           const item = control('folder-' + id, '', () => { s.folder = id; s.notice = ''; update('back'); }, 'vt-folder-link');
-          item.append(fileRow(t(zh, en), '›', true)); list.append(item);
+          item.append(fileRow(t(zh, en), '›', 'folder')); list.append(item);
         }
       }
     } else if (s.view === 'login' || s.view === 'jobs') {
@@ -739,7 +818,7 @@ function openList(ctx) {
         list.append(el('b', '', t('本机网页登录入口', 'Local web sign-in')),
           control('jobs', t('预览传输列表', 'Preview transfers'), () => { s.view = 'jobs'; s.notice = ''; update('queue'); }));
       } else {
-        list.append(fileRow(t('上传队列', 'Upload queue'), s.queued ? t('北湾.wav', 'North Cove.wav') : t('空', 'Empty')),
+        list.append(fileRow(t('上传队列', 'Upload queue'), s.queued ? t('北湾.wav', 'North Cove.wav') : t('空', 'Empty'), 'folder'),
           control('queue', s.queued ? t('完成示例上传', 'Finish sample upload') : t('加入示例上传', 'Queue a sample upload'),
             () => { s.queued = !s.queued; s.notice = s.queued ? 'queued' : 'finished'; update(); }));
       }
@@ -839,7 +918,7 @@ export default [
       ['在「动作」中选媒体动作、打开应用或录入快捷键。「键位方案」可按应用覆盖，「按住时」可选连发。', 'Choose a media action, app, or recorded shortcut under Action (动作). Use Profiles (键位方案) for app-specific overrides and On hold (按住时) for repeat behavior.'],
       ['收音时选择麦克风「MiRemoteV 2ch」，按住右上角语音键说话，松开结束。', 'For voice input, select the MiRemoteV 2ch microphone. Hold the upper-right voice button to speak and release to stop.'],
     ],
-    requirement: ['可选，默认关闭。v0.7.0 的 DMG 仅打包主应用。RC003 需独立配套应用和输入监控权限，发送快捷键需辅助功能权限；收音另需蓝牙访问与 MiRemoteV 2ch。', 'Optional and off by default. The v0.7.0 DMG contains the host app only. RC003 input needs the separate companion and Input Monitoring permission. Sending shortcuts requires Accessibility. Voice input also requires Bluetooth access and MiRemoteV 2ch.'],
+    requirement: ['可选，默认关闭。v0.7.0 的 DMG 仅打包主应用。RC003 需独立配套应用和输入监控权限。发送快捷键需辅助功能权限，收音另需蓝牙访问与 MiRemoteV 2ch。', 'Optional and off by default. The v0.7.0 DMG contains the host app only. RC003 input needs the separate companion and Input Monitoring permission. Sending shortcuts requires Accessibility. Voice input also requires Bluetooth access and MiRemoteV 2ch.'],
     render: remote,
   },
   {
@@ -850,7 +929,7 @@ export default [
       ['进入 macOS 调度中心，把指针移到要关闭的窗口缩略图上。', 'Enter Mission Control and move the pointer over the window you want to close.'],
       ['点缩略图左上角的 ×。如有未存储更改，在原应用的提示中选择存储、放弃或取消。', 'Click × at the top left of the thumbnail. If the document has edits, use its app’s prompt to save, discard, or cancel.'],
     ],
-    requirement: ['可选，默认关闭。需要辅助功能权限；仅在能确认目标窗口并可执行关闭时显示 ×。', 'Optional and off by default. Requires Accessibility permission. The × appears when Vorsmate can identify the window and its close action.'],
+    requirement: ['可选，默认关闭，需要辅助功能权限。能确认目标窗口并执行关闭时才会显示 ×。', 'Optional and off by default. Requires Accessibility permission. The × appears when Vorsmate can identify the window and its close action.'],
     render: missionControl,
   },
   {
@@ -879,7 +958,7 @@ export default [
     id: 'openList', title: ['网盘', 'Cloud drives'],
     summary: ['在 Finder 挂载网盘，或单独打开 OpenList 首页和 rclone 管理页。', 'Mount cloud drives in Finder, or open the OpenList site and rclone manager independently.'],
     guide: [
-      ['在「更多 → 功能模块…」开启「网盘」。展开「工具 → 网盘」；若显示「未配置」，点「打开配置目录」放置本机连接器。', 'Enable Cloud drives (网盘) in More → Modules (功能模块…). Expand Tools → Cloud drives. If it shows 未配置, choose 打开配置目录 to locate the connector folder.'],
+      ['在「更多 → 功能模块…」开启「网盘」，展开「工具 → 网盘」。若显示「未配置」，点「打开配置目录」找到本机连接器目录。', 'Enable Cloud drives (网盘) in More → Modules (功能模块…). Expand Tools → Cloud drives. If it shows 未配置, choose 打开配置目录 to locate the connector folder.'],
       ['点「开启网盘」挂载各卷并打开 Finder。只想浏览时，可直接点「打开 OpenList」。', 'Choose Mount drives (开启网盘) to mount the volumes and open Finder. For the site alone, choose Open OpenList (打开 OpenList).'],
       ['点「rclone 管理」打开本机网页登录入口。结束后点「关闭网盘」，连接器会检查任务和待上传文件，再关闭专用连接。', 'Use rclone 管理 to reach the local rclone sign-in page. Stop drives (关闭网盘) checks active jobs and pending uploads before closing the dedicated connection.'],
     ],
