@@ -1,5 +1,5 @@
 import { el } from './ui.js';
-import information, { action, disclosure, fact, field, mark, scene, select } from './information.js';
+import information, { action, disclosure, fact, field, mark, overviewReading, scene, select } from './information.js';
 
 const categories = {
   information: ['信息', 'Information'], tools: ['工具', 'Tools'], system: ['系统', 'System'],
@@ -99,17 +99,21 @@ function renderModules(ctx) {
         const dest = i + delta;
         const arrow = action(key, symbol, () => {
           [ids[i], ids[dest]] = [ids[dest], ids[i]];
-          paint('modules.toggle.' + id, t(name + '移至第 ' + (dest + 1) + ' 位', name + ' moved to position ' + (dest + 1)));
+          const next = dest + delta;
+          const focus = ids[next] && ids[next] !== 'tasks' ? key : 'modules.toggle.' + id;
+          paint(focus, t(name + '移至第 ' + (dest + 1) + ' 位', name + ' moved to position ' + (dest + 1)));
         }, 'demo-button vi-icon-button');
         arrow.disabled = id === 'tasks' || dest < 0 || dest >= ids.length || ids[dest] === 'tasks';
         arrow.title = delta < 0 ? t('上移' + name, 'Move ' + name + ' up') : t('下移' + name, 'Move ' + name + ' down');
         arrow.setAttribute('aria-label', arrow.title);
         moves.append(arrow);
       }
-      row.append(label, moves, toggle('modules.toggle.' + id, t('启用' + name, 'Enable ' + name), s.enabled[id], on => {
+      const switchLabel = el('label', 'vi-switch-target');
+      switchLabel.append(toggle('modules.toggle.' + id, t('启用' + name, 'Enable ' + name), s.enabled[id], on => {
         s.enabled[id] = on;
         paint('modules.toggle.' + id, on ? t(name + '已启用', name + ' enabled') : t(name + '已停用', name + ' disabled'));
       }));
+      row.append(label, moves, switchLabel);
       list.append(row);
     }
     body.append(list);
@@ -118,7 +122,7 @@ function renderModules(ctx) {
       el('p', '', enabled.length ? enabled.map(id => t(...names[id])).join(' · ') : t('当前暂无已启用模块', 'No modules enabled')));
     body.append(preview);
     if (Object.keys(order).some(group => order[group].some((id, i) => s.order[group][i] !== id))) {
-      body.append(action('modules.resetOrder', t('恢复默认顺序', 'Restore default order'), () => {
+      body.append(action('modules.resetOrder', t('恢复默认', 'Restore default order'), () => {
         s.order = freshOrder();
         paint('modules.category.' + category, t('已恢复各分类的默认顺序。', 'Restored the default order in all categories.'));
       }, 'demo-button secondary'));
@@ -183,7 +187,11 @@ function renderPanel(ctx) {
         s.page = 'overview';
         paint('panel.more');
       }, 'demo-button secondary'));
-      const views = { modules: renderModules, updates: renderUpdates, about: renderAbout, tasks: infoScenes.tasks.render };
+      if (s.page === 'about') {
+        body.append(aboutCard(t));
+        return;
+      }
+      const views = { modules: renderModules, updates: renderUpdates, tasks: infoScenes.tasks.render };
       child(body, s.page, views[s.page], s.page === 'modules' ? s.modules : undefined);
       return;
     }
@@ -205,7 +213,6 @@ function renderPanel(ctx) {
         s.menu = false;
         s.inline = null;
         s.page = key;
-        if (key === 'about') (s.children.about ??= {}).view = 'about';
         paint('panel.back');
       };
       const items = [
@@ -249,12 +256,22 @@ function renderPanel(ctx) {
       } else if (infoScenes[id]) {
         if (s.inline === id) child(list, id, infoScenes[id].render);
         else {
-          const summary = { time: t('当地 / 美西', 'Local / Pacific'), weather: t('查看天气', 'View weather'), markets: 'NDX · SOL · USD/CNY' };
-          list.append(disclosure('panel.row.' + id, t(...names[id]), summary[id], false, () => {
+          const state = s.children[id] ??= {};
+          const row = disclosure('panel.row.' + id, t(...names[id]), overviewReading(id, state, t), false, () => {
             s.inline = id;
-            (s.children[id] ??= {}).expanded = true;
+            state.expanded = true;
             paint(id === 'time' ? 'time.expand' : id + '.summary');
-          }));
+          });
+          list.append(row);
+          if (id === 'time' && state.instant == null) {
+            let timer;
+            function tick() {
+              row.querySelector('.demo-value').textContent = overviewReading(id, state, t);
+              timer = setTimeout(tick, 60_000 - Date.now() % 60_000 + 10);
+            }
+            tick();
+            clean(() => clearTimeout(timer));
+          }
         }
       } else list.append(fact(t(...names[id]), id === 'translate' ? '⌥⇧A' : t(...sampleValues[id])));
     }
@@ -271,26 +288,30 @@ function renderPanel(ctx) {
     if (i >= 0) buttons[i + delta]?.click();
   }
   const canPage = target => target instanceof Element && target.closest('.vi-pages')
-    && !target.closest('input, select, textarea, .vi-nested');
+    && !target.closest('input, select, textarea, [contenteditable=true]') && categoryButtons().length > 1;
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  ctx.onCleanup(() => listeners.abort());
   let wheel = { at: -Infinity };
   root.addEventListener('wheel', e => {
     if (!canPage(e.target) || e.ctrlKey || e.metaKey || e.altKey || e.buttons) return;
     if (e.timeStamp - wheel.at > 240) wheel = { x: 0, y: 0, locked: false, vertical: false };
     wheel.at = e.timeStamp;
+    if (wheel.locked) { e.preventDefault(); return; }
     if (wheel.vertical) return;
     const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
     wheel.x += e.deltaX * scale;
     wheel.y += e.deltaY * scale;
-    if (!wheel.locked && Math.abs(wheel.y) >= 6 && Math.abs(wheel.y) > Math.abs(wheel.x) * 1.35) wheel.vertical = true;
+    if (Math.abs(wheel.y) >= 6 && Math.abs(wheel.y) > Math.abs(wheel.x) * 1.35) wheel.vertical = true;
     if (wheel.vertical || Math.abs(wheel.x) <= Math.abs(wheel.y) * 1.35) return;
     e.preventDefault();
-    if (!wheel.locked && Math.abs(wheel.x) >= 24) { wheel.locked = true; step(Math.sign(wheel.x)); }
-  }, { passive: false });
+    if (Math.abs(wheel.x) >= 24) { wheel.locked = true; step(Math.sign(wheel.x)); }
+  }, { passive: false, signal });
   let touch;
   root.addEventListener('touchstart', e => {
     touch = canPage(e.target) && e.touches.length === 1 ? e.touches[0] : null;
-  }, { passive: true });
-  root.addEventListener('touchcancel', () => { touch = null; }, { passive: true });
+  }, { passive: true, signal });
+  root.addEventListener('touchcancel', () => { touch = null; }, { passive: true, signal });
   root.addEventListener('touchend', e => {
     if (!touch) return;
     const end = [...e.changedTouches].find(p => p.identifier === touch.identifier);
@@ -303,7 +324,7 @@ function renderPanel(ctx) {
       }
     }
     touch = null;
-  }, { passive: false });
+  }, { passive: false, signal });
 
   let keyboard = false;
   root.addEventListener('keydown', e => {
@@ -314,14 +335,14 @@ function renderPanel(ctx) {
     if (s.menu) { s.menu = false; repaint('panel.more'); }
     else if (s.page !== 'overview') { s.page = 'overview'; repaint('panel.more'); }
     else close();
-  });
-  root.addEventListener('pointerdown', () => { keyboard = false; clearDismiss(); });
-  root.addEventListener('pointerenter', clearDismiss);
+  }, { signal });
+  root.addEventListener('pointerdown', () => { keyboard = false; clearDismiss(); }, { signal });
+  root.addEventListener('pointerenter', clearDismiss, { signal });
   root.addEventListener('pointerleave', e => {
     clearDismiss();
     if (e.pointerType !== 'mouse' || !s.open || s.menu || keyboard || e.buttons || root.querySelector('input:focus, select:focus, textarea:focus')) return;
     dismissTimer = setTimeout(() => { if (s.open && !s.menu) close(); }, 500);
-  });
+  }, { signal });
   ctx.onCleanup(clearDismiss);
 }
 
@@ -393,7 +414,7 @@ function renderUpdates(ctx) {
     const box = el('div', 'demo-visual vi-sheet');
     const later = () => {
       s.stage = 'idle';
-      paint('updates.check', t('已推迟更新，当前版本为 ', 'Update deferred. Installed version: ') + s.installed);
+      paint('updates.check', t('已推迟更新，当前版本为 ', 'Update deferred. You’re still on version ') + s.installed);
     };
     const defer = () => action('updates.later', t('稍后', 'Later'), later, 'demo-button secondary');
     function header(zh, en, detail) { box.append(el('h4', '', t(zh, en))); if (detail) box.append(el('p', 'vi-muted', detail)); }
@@ -422,7 +443,7 @@ function renderUpdates(ctx) {
           }, 'demo-button primary'), defer()));
         break;
       case 'failed':
-        header(s.failure === 'offline' ? '无法连接更新源' : '签名验证失败', s.failure === 'offline' ? 'Cannot reach the update feed' : 'Signature verification failed',
+        header(s.failure === 'offline' ? '暂时无法完成更新' : '更新验签失败', s.failure === 'offline' ? 'Cannot reach the update feed' : 'Update signature verification failed',
           s.failure === 'offline' ? t('切回可用的样例更新源后重试。', 'Select an available sample feed and retry.')
             : t('安装已停止。选择有效的样例更新源后重试。', 'Installation stopped. Select a valid sample feed and retry.'));
         box.append(controlRow(action('updates.retry', t('重试', 'Retry'), check, 'demo-button primary'),
@@ -524,7 +545,7 @@ function renderInstall(ctx) {
     fields.append(field(t('样例系统', 'Sample macOS'), select('install.os', t('样例系统', 'Sample macOS'),
       ['13', '14', '15', '26'].map(v => [v, 'macOS ' + v]), s.os, v => machine('os', v))),
       field(t('处理器', 'Processor'), select('install.chip', t('处理器', 'Processor'),
-        [['arm64', 'Apple silicon'], ['x86_64', 'Intel']], s.chip, v => machine('chip', v))));
+        [['arm64', t('Apple 芯片', 'Apple silicon')], ['x86_64', 'Intel']], s.chip, v => machine('chip', v))));
     body.append(fields);
     const supported = Number(s.os) >= 14;
     if (!supported) {
@@ -590,12 +611,12 @@ function renderAbout(ctx) {
         action('about.reopen', t('重新打开 Vorsmate', 'Reopen Vorsmate'), () => { s.view = 'menu'; paint('about.open'); }, 'demo-button primary'));
     } else {
       const menu = el('div', 'demo-list vi-menu');
+      menu.setAttribute('role', 'group');
       menu.setAttribute('aria-label', t('更多', 'More'));
       menu.append(action('about.open', t('关于 Vorsmate', 'About Vorsmate'), () => { s.view = 'about'; paint('about.close'); }, 'demo-choice vi-menu-item'),
         action('about.quit', t('退出 Vorsmate', 'Quit Vorsmate'), () => {
           s.view = 'quit'; paint('about.reopen', t('模拟应用已退出。', 'The simulated app has quit.'));
         }, 'demo-choice vi-menu-item'));
-      menu.lastElementChild.append(el('kbd', 'vi-muted', '⌘Q'));
       body.append(menu);
     }
     body.append(disclosure('about.feedback', t('README · 问题反馈', 'README · Issues'), 'GitHub', !!s.feedback, () => {
@@ -627,9 +648,9 @@ export default [
     summary: ['挑选总览里要显示的模块，在分类内排好顺序，随时恢复默认排列。', 'Choose which modules appear in the overview, arrange each category and restore the default order.'],
     guide: [
       ['在面板右上角选「更多 → 功能模块…」，找到要调整的分类。', 'Open More (更多) → Modules (功能模块…) at the top right of the panel and find a category.'],
-      ['用行末开关启停模块。用上下箭头调整分类内顺序；待办固定在信息页末尾。', 'Use a row’s switch to enable or disable it. The arrows reorder the category. Tasks (待办) stays last in Information.'],
+      ['用行末开关启停模块。用上下箭头调整分类内顺序。待办固定在信息页末尾。', 'Use a row’s switch to enable or disable it. The arrows reorder the category. Tasks (待办) stays last in Information.'],
       ['调整后可点「恢复默认」恢复顺序，已选开关会保留。点左上「Vorsmate」返回总览。', 'After a move, Restore defaults (恢复默认) restores the order and keeps your switches. Choose Vorsmate at the top left to go back.'],
-    ], requirement: ['初始显示时间对照和七个系统模块。遥控器配套应用就位时才列出遥控器；样例已配备。', 'Time comparison and the seven System modules start enabled. Remote appears when its companion app is present, as in this sample.'], render: renderModules,
+    ], requirement: ['初始显示时间对照和七个系统模块。遥控器需要配套应用，本样例按已安装展示。', 'Time comparison and the seven System modules start enabled. Remote appears when its companion app is present, as in this sample.'], render: renderModules,
   },
   {
     id: 'login', title: ['登录时启动', 'Open at Login'],
@@ -656,7 +677,7 @@ export default [
       ['从仓库 README 的下载入口进入 GitHub Releases，取得 Vorsmate-0.7.0.dmg。', 'Follow Download (下载) in the project README to GitHub Releases and get Vorsmate-0.7.0.dmg.'],
       ['打开磁盘镜像，把 Vorsmate.app 拖入「应用程序」。', 'Open the disk image and drag Vorsmate.app into Applications (应用程序).'],
       ['从「应用程序」启动 Vorsmate，再点菜单栏的展翼图标。', 'Launch Vorsmate from Applications, then click the gull icon in the menu bar.'],
-    ], requirement: ['宿主要求 macOS 14 或更高版本。Apple Silicon 与 Intel 使用同一 Universal 通用安装包；应用界面为简体中文。', 'Vorsmate requires macOS 14 or later. Apple silicon and Intel Macs use the same Universal disk image. The app interface is in Simplified Chinese.'], render: renderInstall,
+    ], requirement: ['Vorsmate 需要 macOS 14 或更高版本。Apple 芯片与 Intel 机型共用一个 Universal 安装包，应用界面为简体中文。', 'Vorsmate requires macOS 14 or later. Apple silicon and Intel Macs use the same Universal disk image. The app interface is in Simplified Chinese.'], render: renderInstall,
   },
   {
     id: 'about', title: ['关于与反馈', 'About and feedback'],

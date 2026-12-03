@@ -37,7 +37,7 @@
 .vt-slider { display: flex; align-items: center; flex: 1 1 135px; max-width: 72%; gap: 8px; }
 .vt-range { min-width: 0; width: 100%; height: 30px; margin: 0; accent-color: var(--vt-water); }
 .vt-percent, .vt-count, .vt-location, .vt-storage-head span, .vt-storage-values, .vt-bucket b { font-variant-numeric: tabular-nums; }
-.vt-percent { min-width: 4ch; text-align: end; }
+.vt-percent { flex: 0 0 4.6ch; white-space: nowrap; text-align: end; }
 .vt-titlebar {
   display: flex; align-items: center; gap: 7px; min-height: 27px; padding: 3px 9px;
   color: #40535b; background: #eaf0f0; font-size: 12px; font-weight: 600;
@@ -78,9 +78,8 @@
   background: linear-gradient(155deg, #bdcfcf, #e4e8da 66%, #a9c0b7);
 }
 .vt-capture[data-mode="pin"] .vt-photo-frame {
-  width: 65%; transform: scale(var(--vt-zoom, 1)); border-radius: 5px; box-shadow: 0 3px 9px #344b4b30;
+  transform: scale(calc(.65 * var(--vt-zoom, 1))); border-radius: 5px; box-shadow: 0 3px 9px #344b4b30;
 }
-.vt-capture[data-mode="pin"] .vt-postcard { height: clamp(98px, 29cqi, 150px); }
 .vt-ink { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ff574a; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 .vt-drawing .vt-ink { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .vt-mark-palette, .vt-readout { display: grid; gap: 7px; border-top: 1px solid var(--vt-edge); padding-top: 9px; }
@@ -114,8 +113,8 @@
 .vt-dpad .vt-hardware-key { background: transparent; height: auto; }
 .vt-hardware-key svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .vt-hardware-key[data-key="power"] { color: #ffb6a5; }
-.vt-remote-bottom [data-key="volumeUp"] { border-radius: 17px 17px 4px 4px; }
-.vt-remote-bottom [data-key="volumeDown"] { border-radius: 4px 4px 17px 17px; }
+.vt-remote-bottom [data-key="volume_up"] { border-radius: 17px 17px 4px 4px; }
+.vt-remote-bottom [data-key="volume_down"] { border-radius: 4px 4px 17px 17px; }
 .vt-scene .vt-hardware-key[aria-pressed="true"] { color: #18343f; background: #b9e4ef; }
 .vt-scene .vt-hardware-key:focus-visible { outline-color: #f9db8e; outline-offset: 1px; }
 .vt-editor { align-content: center; gap: 7px; }
@@ -124,6 +123,8 @@
 .vt-editor select { width: 100%; }
 .vt-editor > .demo-button { justify-self: start; margin-top: 2px; }
 .vt-mapping { font-size: 13px; }
+.vt-recorder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vt-recorder { flex: 1 1 120px; max-width: 100%; min-width: 0; min-height: 36px; font-size: 13px; }
 .vt-player-result, .vt-connection, .vt-storage-head, .vt-storage-values, .vt-library-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .vt-voicebox { display: grid; gap: 7px; align-content: center; padding-block: 12px; }
 .vt-audio-bars { height: 36px; display: flex; gap: 3px; align-items: center; }
@@ -158,6 +159,10 @@
 }
 .vt-window-close::before { content: ''; position: absolute; inset: 5px; z-index: -1; border: 1px solid #fff; border-radius: 50%; background: #4e626b; }
 .vt-thumb:hover .vt-window-close::before, .vt-window-close:focus-visible::before { background: #87493e; }
+@media (hover: hover) and (pointer: fine) {
+  .vt-thumb .vt-window-close { opacity: 0; }
+  .vt-thumb:hover .vt-window-close, .vt-thumb:focus-within .vt-window-close { opacity: 1; }
+}
 .vt-empty-windows { padding: 5px 10px; background: #eff3ee; border-radius: 6px; font-size: 13px; }
 .vt-save-sheet { display: grid; justify-items: start; gap: 8px; background: #fffcf4; padding: 10px; border: 1px solid #d8d0bd; border-radius: 8px; }
 .vt-dragdesk { position: relative; height: clamp(175px, 43cqi, 216px); }
@@ -201,6 +206,7 @@
 .vt-drive::after { content: ''; position: absolute; right: 2px; bottom: 2px; background: #557777; width: 3px; height: 3px; border-radius: 50%; }
 .vt-folder { height: 13px; background: #afd2dc; border-color: #5591a6; }
 .vt-folder::before { content: ''; position: absolute; left: -1px; bottom: 100%; width: 8px; height: 3px; border-radius: 2px 3px 0 0; background: #5591a6; }
+.vt-document { display: block; width: 13px; height: 16px; margin-left: 2px; border: 1px solid #8a9ba1; border-radius: 2px; background: linear-gradient(45deg, transparent 72%, #cfdbdc 73%); }
 .vt-folder-link { display: block; text-align: start; width: 100%; border: 0; padding: 0 3px; background: transparent; color: var(--vt-ink); border-radius: 4px; }
 .vt-folder-link:hover { background: #eaf1f2; }
 .vt-files .vt-hint { align-self: center; }
@@ -219,14 +225,25 @@
 .vt-dot { width: 8px; height: 8px; border-radius: 2px; }
 
 @container (max-width: 340px) {
-  .vt-remote-layout { padding: 8px 5px; gap: 8px; }
+  .vt-remote-layout { padding: 8px; gap: 7px 10px; }
+  .vt-remote-layout:has(select) .vt-remote { grid-column: 1; grid-row: 1 / span 4; }
+  .vt-remote-layout:has(select) .vt-editor { display: contents; }
+  .vt-remote-layout:has(select) .vt-editor > strong { grid-column: 2; grid-row: 1; align-self: end; }
+  .vt-editor [data-field="gesture"] { grid-column: 2; grid-row: 2; }
+  .vt-editor [data-field="profile"] { grid-column: 2; grid-row: 3; }
+  .vt-editor [data-field="action"] { grid-column: 2; grid-row: 4; align-self: start; }
+  .vt-editor :is([data-field="target"], [data-field="hold"]), .vt-recorder-row, .vt-mapping, .vt-editor > .demo-button { grid-column: 1 / -1; }
+  .vt-editor :is([data-field="target"], [data-field="hold"]) { display: flex; }
+  .vt-editor :is([data-field="target"], [data-field="hold"]) select { width: auto; max-width: 100%; }
   .vt-editor .vt-field { gap: 1px; }
   .vt-editor .vt-select { font-size: 13px; }
   .vt-thumb .vt-notepaper { padding: 5px 7px; gap: 2px; }
   .vt-thumb .vt-notepaper b { font-size: 13px; }
 }
 @container (max-width: 245px) {
-  .vt-remote-layout { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .vt-remote-layout { display: flex; flex-direction: column; }
+  .vt-remote-layout:has(select) .vt-editor { display: grid; }
+  .vt-remote-layout:has(select) .vt-editor > * { grid-area: auto; }
   .vt-editor { width: 100%; }
 }
 @media (pointer: coarse) {
