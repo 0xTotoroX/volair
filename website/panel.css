@@ -75,7 +75,7 @@
   box-shadow: 0 3px 8px rgb(0 0 0 / 14%);
 }
 .cable .icon { width: 16px; height: 16px; }
-.demo-slot:has(#mic:not([open])) .cable { display: none; }
+.demo-slot:has(#panel-mic:not([open])) .cable { display: none; }
 .clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .clocks button { border: 1px solid transparent; text-align: left; border-radius: 8px; padding: 6px 9px; }
 .clocks button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent-line); }
@@ -178,4 +178,4 @@
   .categories :is([aria-selected="true"], [aria-pressed="true"]), .glass-toolbar button[aria-pressed="true"] { outline: 1.5px solid Highlight; outline-offset: -2px; }
   .crop-frame { outline-color: Highlight; }
 }
-#time[open] #clock-summary { visibility: hidden; }
+#panel-time[open] #clock-summary { visibility: hidden; }

@@ -700,7 +700,7 @@ export default [
     ], requirement: ['Vorsmate 需要 macOS 14 或更高版本。Apple 芯片与 Intel 机型共用一个 Universal 安装包，应用界面为简体中文。', 'Vorsmate requires macOS 14 or later. Apple silicon and Intel Macs use the same Universal disk image. The app interface is in Simplified Chinese.'], render: renderInstall,
   },
   {
-    id: 'about', title: ['关于与反馈', 'About and feedback'],
+    id: 'about', title: ['关于与退出', 'About and quit'],
     summary: ['查看版本、退出 Vorsmate，或找到 README 中的反馈入口。', 'Look up your version, quit Vorsmate or find the project’s feedback channel in the README.'],
     guide: [
       ['在菜单栏面板打开「更多 → 关于 Vorsmate」，查看版本后关闭关于窗口。', 'Open More (更多) → About Vorsmate (关于 Vorsmate) in the panel to check the version, then close the About window.'],

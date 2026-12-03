@@ -3,6 +3,7 @@ import { createTimeComparison } from "./clock.js";
 
 (() => {
   const get = id => document.getElementById(id);
+  const moduleRow = id => get("panel-" + id);
   const nativePanel = get("native-panel");
   const clock = createTimeComparison();
   const groups = {
@@ -16,11 +17,9 @@ import { createTimeComparison } from "./clock.js";
   };
   const modeLabels = { off: ["关闭", "Off"], auto: ["自动", "Auto"], locked: ["锁定", "Lock"] };
   const lockedStatus = ["已锁定", "Locked"];
-  const sceneGroup = { mic: "system", time: "info", capture: "tools" };
   const modules = Object.keys(titles);
   const categories = nativePanel.querySelector(".categories");
   const tabs = [...categories.querySelectorAll("[role=tab]")];
-  const choices = [...document.querySelectorAll(".scene-choices [data-scene]")];
   const moduleSwitches = new Map();
   const panelLabels = [];
   let category = "system";
@@ -50,7 +49,7 @@ import { createTimeComparison } from "./clock.js";
   // 设备选择与实际使用项分别保存。外麦掉线只改变可用项，锁定目标保留。
   function deviceChannel(id, devices) {
     const names = Object.keys(devices);
-    const root = get(id);
+    const root = moduleRow(id);
     const detail = document.createElement("div");
     detail.className = "device-detail";
     const modes = document.createElement("div");
@@ -150,7 +149,7 @@ import { createTimeComparison } from "./clock.js";
   }
 
   function renderNavigation() {
-    const visible = Object.keys(groups).filter(key => groups[key].modules.some(id => !get(id).hidden));
+    const visible = Object.keys(groups).filter(key => groups[key].modules.some(id => !moduleRow(id).hidden));
     if (!visible.includes(category)) category = visible[0] ?? "system";
     for (const tab of tabs) {
       const key = tab.id.slice(4);
@@ -165,22 +164,17 @@ import { createTimeComparison } from "./clock.js";
     nativePanel.classList.toggle("glass-popover", page !== "sample");
     nativePanel.classList.toggle("capture-overlay", page === "sample");
     const activeScene = groups[category].scene;
-    for (const choice of choices) {
-      const active = choice.dataset.scene === activeScene;
-      if (active) choice.setAttribute("aria-current", "true");
-      else choice.removeAttribute("aria-current");
-      get("tip-" + choice.dataset.scene).hidden = !active;
-    }
+    for (const { scene } of Object.values(groups)) get("tip-" + scene).hidden = scene !== activeScene;
     get("demo").setAttribute("aria-describedby", "tip-" + activeScene);
-    get("cable").hidden = nativePanel.hidden || page !== "overview" || category !== "system" || get("mic").hidden;
+    get("cable").hidden = nativePanel.hidden || page !== "overview" || category !== "system" || moduleRow("mic").hidden;
     get("status-wing").setAttribute("aria-expanded", String(!nativePanel.hidden && page !== "sample"));
   }
 
   function openOnly(id) {
-    for (const module of modules) get(module).open = module === id;
+    for (const module of modules) moduleRow(module).open = module === id;
   }
   for (const id of modules) {
-    const item = get(id);
+    const item = moduleRow(id);
     item.addEventListener("toggle", () => {
       if (item.open && !item.hidden) openOnly(id);
     });
@@ -191,7 +185,7 @@ import { createTimeComparison } from "./clock.js";
     page = "overview";
     closeMenu();
     const featured = groups[key].scene;
-    openOnly(get(featured).hidden ? null : featured);
+    openOnly(moduleRow(featured).hidden ? null : featured);
     renderNavigation();
   }
   for (const tab of tabs) tab.addEventListener("click", () => selectCategory(tab.id.slice(4)));
@@ -264,8 +258,8 @@ import { createTimeComparison } from "./clock.js";
       fieldset.append(label);
       moduleSwitches.set(id, checkbox);
       checkbox.addEventListener("change", () => {
-        get(id).hidden = !checkbox.checked;
-        if (!checkbox.checked) get(id).open = false;
+        moduleRow(id).hidden = !checkbox.checked;
+        if (!checkbox.checked) moduleRow(id).open = false;
         renderNavigation();
       });
     }
@@ -337,31 +331,6 @@ import { createTimeComparison } from "./clock.js";
     }
   });
 
-  function launchScene(id, focusControls = true) {
-    nativePanel.hidden = false;
-    get(id).hidden = false;
-    moduleSwitches.get(id).checked = true;
-    selectCategory(sceneGroup[id]);
-    if (id === "capture") {
-      showSample(focusControls);
-    } else if (focusControls) {
-      const target = id === "time" ? get("clock-range") : get("mic").querySelectorAll(".device-choice")[usbOnline ? 1 : 0];
-      target.focus({ preventScroll: true });
-    }
-    const box = nativePanel.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) get("demo").scrollIntoView({ block: "start" });
-  }
-  for (const choice of choices) {
-    choice.addEventListener("click", event => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-      event.preventDefault();
-      if (location.hash !== choice.hash) {
-        history.pushState(null, "", choice.hash);
-        window.dispatchEvent(new Event("vorsmate-route"));
-      }
-      launchScene(choice.dataset.scene);
-    });
-  }
   nativePanel.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
@@ -370,12 +339,12 @@ import { createTimeComparison } from "./clock.js";
     else if (page === "sample") get("sample-back").click();
     else togglePanel();
   });
-  function followSceneLink(event) {
-    const id = location.hash.slice(1);
-    if (Object.hasOwn(sceneGroup, id)) launchScene(id, false);
-    else if (!id && event?.oldURL && Object.hasOwn(sceneGroup, new URL(event.oldURL).hash.slice(1))) {
-      selectCategory("system");
-    }
+  function followSceneLink() {
+    if (location.hash !== "#mic") return;
+    nativePanel.hidden = false;
+    moduleRow("mic").hidden = false;
+    moduleSwitches.get("mic").checked = true;
+    selectCategory("system");
   }
   window.addEventListener("vorsmate-language", () => {
     for (const [text, words] of panelLabels) text.data = t(...words);
@@ -385,7 +354,7 @@ import { createTimeComparison } from "./clock.js";
     showTranslation(translated);
     get("announcement").textContent = t(...lastAnnouncement);
   });
-  if (matchMedia("(max-width: 740px), (max-height: 640px)").matches) openOnly(null);
+  if (matchMedia("(max-width: 740px)").matches) openOnly(null);
   renderCable();
   renderNavigation();
   window.addEventListener("hashchange", followSceneLink);

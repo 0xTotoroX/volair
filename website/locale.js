@@ -31,8 +31,7 @@ function updateLanguage() {
   lang = preferredLanguage();
   document.documentElement.lang = t('zh-CN', 'en');
   document.title = t('Vorsmate · 原生 Mac 菜单栏工具', 'Vorsmate · Native Mac menu bar tools');
-  description.content = t(originalDescription,
-    'Manage devices and tools from your Mac menu bar. Try microphone locking, time zone comparison, screenshot translation and the full feature guide.');
+  description.content = t(originalDescription, description.dataset.enContent);
   for (const [node, chinese] of labels) node.textContent = t(chinese, node.dataset.en);
   for (const {node, name, zh, en} of attributes) node.setAttribute(name, t(zh, en));
 }
