@@ -1,9 +1,17 @@
 const storeKey = 'vorsmate-web-language';
-const handle = document.querySelector('.languages');
-const links = [...handle.querySelectorAll('[data-language]')];
-const staticLabels = [...document.querySelectorAll('[data-en], [data-en-label], [data-en-placeholder]')].map(node => ({
-  node, text: node.textContent, aria: node.getAttribute('aria-label'), placeholder: node.getAttribute('placeholder')
-}));
+const links = [...document.querySelectorAll('.languages [data-language]')];
+const translatedAttributes = [
+  ['data-en-label', 'aria-label'], ['data-en-title', 'title'],
+  ['data-en-placeholder', 'placeholder'], ['data-en-alt', 'alt']
+];
+const labels = [...document.querySelectorAll('[data-en]')].map(node => [node, node.textContent]);
+const attributes = translatedAttributes.flatMap(([english, name]) =>
+  [...document.querySelectorAll('[' + english + ']')].map(node => ({
+    node, name, zh: node.getAttribute(name), en: node.getAttribute(english)
+  }))
+);
+const description = document.querySelector('meta[name="description"]');
+const originalDescription = description.content;
 
 function preferredLanguage() {
   const explicit = new URL(location.href).searchParams.get('lang');
@@ -11,7 +19,7 @@ function preferredLanguage() {
   try {
     const saved = localStorage.getItem(storeKey);
     if (saved === 'en' || saved === 'zh') return saved;
-  } catch { /* Browsing without site storage still supports the language links. */ }
+  } catch { /* Explicit language links also work without browser storage. */ }
   return /^zh\b/i.test(navigator.languages?.[0] || navigator.language) ? 'zh' : 'en';
 }
 
@@ -22,45 +30,43 @@ export const localized = pair => t(...pair);
 function updateLanguage() {
   lang = preferredLanguage();
   document.documentElement.lang = t('zh-CN', 'en');
-  document.title = t('Vorsmate · Mac 菜单栏工具与交互指南', 'Vorsmate · Mac menu bar tools and interactive guides');
-  document.querySelector('meta[name="description"]').content = t(
-    '在网页里试用 Vorsmate 的 18 个 Mac 菜单栏模块，并查看中文或英文的上手步骤。',
-    'Try all 18 Vorsmate menu bar modules for Mac, with hands-on demos and setup guides in English and Chinese.'
-  );
-  for (const {node, text, aria, placeholder} of staticLabels) {
-    if (node.hasAttribute('data-en')) node.textContent = t(text, node.dataset.en);
-    if (aria !== null) node.setAttribute('aria-label', t(aria, node.dataset.enLabel || aria));
-    if (placeholder !== null) node.placeholder = t(placeholder, node.dataset.enPlaceholder || placeholder);
-  }
+  document.title = t('Vorsmate · 原生 Mac 菜单栏工具', 'Vorsmate · Native Mac menu bar tools');
+  description.content = t(originalDescription,
+    'Manage devices and tools from your Mac menu bar. Try microphone locking, time zone comparison, screenshot translation and the full feature guide.');
+  for (const [node, chinese] of labels) node.textContent = t(chinese, node.dataset.en);
+  for (const {node, name, zh, en} of attributes) node.setAttribute(name, t(zh, en));
 }
 function updateLinks() {
   for (const link of links) {
     const url = new URL(location.href);
     url.searchParams.set('lang', link.dataset.language);
     link.href = url.href;
-    if (link.dataset.language === lang) link.setAttribute('aria-current', 'true');
-    else link.removeAttribute('aria-current');
+    link.hidden = link.dataset.language === lang;
   }
 }
-links.forEach(link => link.addEventListener('click', event => {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-  event.preventDefault();
-  const next = link.dataset.language;
-  const target = new URL(location.href);
-  target.searchParams.set('lang', next);
-  if (target.href !== location.href) history.pushState(null, '', target);
-  try { localStorage.setItem(storeKey, next); } catch {}
-  updateLanguage();
-  updateLinks();
-  window.dispatchEvent(new Event('vorsmate-language'));
-}));
+for (const link of links) {
+  link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    const next = link.dataset.language;
+    const hadFocus = document.activeElement === link;
+    if (link.href !== location.href) history.pushState(null, '', link.href);
+    try { localStorage.setItem(storeKey, next); } catch {}
+    updateLanguage();
+    updateLinks();
+    window.dispatchEvent(new Event('vorsmate-language'));
+    if (hadFocus) links.find(option => !option.hidden)?.focus({preventScroll: true});
+  });
+}
 window.addEventListener('hashchange', updateLinks);
 window.addEventListener('vorsmate-route', updateLinks);
 window.addEventListener('popstate', () => {
-  const old = lang;
-  updateLanguage();
+  const preferred = preferredLanguage();
+  if (preferred !== lang) {
+    updateLanguage();
+    window.dispatchEvent(new Event('vorsmate-language'));
+  }
   updateLinks();
-  if (old !== lang) window.dispatchEvent(new Event('vorsmate-language'));
 });
 updateLanguage();
 updateLinks();

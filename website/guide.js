@@ -18,7 +18,6 @@ const icons = {
   windowDrag:'pointer',missionControlClose:'closewindow',coverArchive:'music',openList:'drive',moleCleanup:'clean',
   panel:'window',modules:'list',login:'login',updates:'update',install:'download',about:'info'
 };
-const aliases = {mic:'audioInput',capture:'translate',clock:'time'};
 const terms = {
   translate:'OCR screenshot markup pin translation 识别 标注 贴图 翻译 截屏',unattendedAuth:'deadline restore 截止 恢复',
   openList:'OpenList rclone mount 挂载',time:'timezone daylight saving Los Angeles 美西 洛杉矶 时区',
@@ -34,10 +33,13 @@ const search = get('guide-search');
 const list = get('feature-list');
 const select = get('feature-select');
 const mount = get('scene-mount');
+const directory = get('full-guide');
+const landing = get('landing');
 const states = new Map();
 const lastChoice = new Map();
-let selected = 'audioInput';
+let selected = 'time';
 let cleanups = [];
+let returnPosition = 0;
 
 function icon(id) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -48,9 +50,16 @@ function icon(id) {
   use.setAttribute('href','#i-'+(icons[id] || 'info'));svg.append(use);
   return svg;
 }
-function routeFeature() {
-  const id=location.hash.slice(1);
-  return entries.has(id) ? id : aliases[id];
+function guideFeature(hash) {
+  if (hash === '#guide') return selected;
+  const id = hash.slice(1);
+  if (id.startsWith('guide-')) {
+    const feature = id.slice('guide-'.length);
+    return entries.has(feature) ? feature : null;
+  }
+  // The original time demo and installation instructions own these two anchors.
+  if (id === 'time' || id === 'install') return null;
+  return entries.has(id) ? id : null;
 }
 function matching() {
   const query=search.value.trim().toLocaleLowerCase();
@@ -76,7 +85,7 @@ function renderNavigation() {
   const items=matching();
   list.replaceChildren(); select.replaceChildren();
   for(const item of items) {
-    const link=el('a');link.href='#'+item.id;link.dataset.feature=item.id;
+    const link=el('a');link.href='#guide-'+item.id;link.dataset.feature=item.id;
     link.append(icon(item.id),el('span','',localized(item.title)));
     if(item.id===selected) link.setAttribute('aria-current','page');
     list.append(link);
@@ -105,7 +114,7 @@ function renderScene(keepFocus=false) {
   mount.dataset.scene=id;
   feature.render({
     mount,lang,t,state:states.get(id),
-    refresh:()=>{if(selected===id)renderScene(true);},
+    refresh:()=>{if(!directory.hidden && selected===id)renderScene(true);},
     onCleanup:fn=>cleanups.push(fn)
   });
   if(oldIndex>=0 && document.activeElement===document.body) {
@@ -116,14 +125,13 @@ function renderScene(keepFocus=false) {
 function renderDetail() {
   const {feature,group}=entries.get(selected);
   get('feature-mark').replaceChildren(icon(feature.id));
-  get('feature-detail').dataset.group=group.id;
   const at=group.items.findIndex(item=>item.id===selected);
   const related=[];
   for(const [offset,label] of [[-1,t('上一个','Previous')],[1,t('下一个','Next')]]) {
     const neighbour=group.items[at+offset];
     if(!neighbour)continue;
     const link=el('a',offset<0?'previous':'next');
-    link.href='#'+neighbour.id;
+    link.href='#guide-'+neighbour.id;
     link.append(el('small','',label),el('strong','',localized(neighbour.title)));
     related.push(link);
   }
@@ -141,37 +149,75 @@ function choose(id) {
   lastChoice.set(entries.get(id).group.id,id);
   renderNavigation();renderDetail();
 }
-function navigate(id, replace=false) {
-  if(!entries.has(id))return;
-  const url=new URL(location.href);url.hash=id;
-  if(url.href!==location.href) {
-    if(replace)history.replaceState(null,'',url);
-    else history.pushState(null,'',url);
+function showGuide(id) {
+  if (directory.hidden) {
+    returnPosition = window.scrollY;
+    landing.hidden = true;
+    directory.hidden = false;
+    document.querySelector('.skip-link').href = '#guide';
   }
   choose(id);
+}
+function navigate(id, replace = false, hash = '#guide-' + id) {
+  if (!entries.has(id)) return;
+  if (location.hash !== hash) {
+    if (replace) history.replaceState(null, '', hash);
+    else history.pushState(null, '', hash);
+  }
+  showGuide(id);
   window.dispatchEvent(new Event('vorsmate-route'));
 }
-function scrollToGuide() {
-  const target=matchMedia('(max-width: 720px)').matches?'feature-detail':'features';
-  get(target).scrollIntoView({block:'start',behavior:'instant'});
+function focusEntry(isIndex) {
+  const heading = get(isIndex ? 'library-title' : 'feature-title');
+  const narrow = matchMedia('(max-width: 720px)').matches;
+  if (!isIndex && narrow) get('feature-detail').scrollIntoView({block:'start'});
+  else window.scrollTo(0, 0);
+  heading.focus({preventScroll:true});
 }
-function showFromLink() {
-  const id=routeFeature();
-  if(!id)return;
-  search.value='';choose(id);
-  scrollToGuide();
+function showLocation() {
+  const oldHomeAnchor = {'#clock':'#time', '#get':'#install'}[location.hash];
+  if (oldHomeAnchor) {
+    history.replaceState(null, '', oldHomeAnchor);
+    window.dispatchEvent(new Event('vorsmate-route'));
+  }
+  const id = guideFeature(location.hash);
+  if (id) {
+    search.value = '';
+    showGuide(id);
+    focusEntry(location.hash === '#guide');
+    return;
+  }
+  const wasInGuide = !directory.hidden;
+  if (!wasInGuide && !oldHomeAnchor) return;
+  if (wasInGuide) {
+    releaseScene();
+    directory.hidden = true;
+    landing.hidden = false;
+    document.querySelector('.skip-link').href = '#product';
+  }
+  if (['#mic','#time','#capture'].includes(location.hash)) {
+    window.dispatchEvent(new Event('vorsmate-home-shown'));
+  } else if (location.hash) {
+    const target = get(location.hash.slice(1));
+    target?.scrollIntoView({block:'start'});
+    if (wasInGuide && location.hash === '#features') {
+      landing.querySelector('#features a[href="#guide"]')?.focus({preventScroll:true});
+    }
+  } else {
+    window.scrollTo(0, returnPosition);
+  }
 }
 document.addEventListener('click',event=>{
   const a=event.target.closest('a[href^="#"]');
   if(!a || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button!==0)return;
-  const raw=a.hash.slice(1);const id=entries.has(raw)?raw:aliases[raw];
+  const id=guideFeature(a.hash);
   if(!id)return;
   event.preventDefault();
   if(!list.contains(a))search.value='';
   const alreadyInside=list.contains(a);
-  navigate(id);
-  if(!alreadyInside)scrollToGuide();
-  get('feature-title').focus({preventScroll:true});
+  navigate(id,false,a.hash);
+  if(!alreadyInside)focusEntry(a.hash === '#guide');
+  else get('feature-title').focus({preventScroll:true});
 });
 select.addEventListener('change',()=>navigate(select.value));
 search.addEventListener('input',()=>{
@@ -183,10 +229,10 @@ search.addEventListener('keydown',event=>{
   if(event.key==='Enter' && matching().length){event.preventDefault();navigate(matching()[0].id);get('feature-title').focus();}
 });
 get('demo-reset').addEventListener('click',()=>{states.delete(selected);renderScene();});
-window.addEventListener('hashchange',showFromLink);
-window.addEventListener('popstate',()=>{if(!routeFeature()){search.value='';choose('audioInput');}});
-window.addEventListener('vorsmate-language',()=>{renderNavigation();renderDetail();});
+window.addEventListener('hashchange',showLocation);
+window.addEventListener('vorsmate-language',()=>{
+  if (!directory.hidden) { renderNavigation(); renderDetail(); }
+});
 window.addEventListener('pagehide',releaseScene);
-window.addEventListener('pageshow',event=>{if(event.persisted)renderScene();});
-choose('audioInput');
-if(routeFeature()) requestAnimationFrame(showFromLink);
+window.addEventListener('pageshow',event=>{if(event.persisted && !directory.hidden)renderScene();});
+showLocation();
