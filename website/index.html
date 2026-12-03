@@ -3,19 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fbfaf7">
-  <meta name="description" content="Vorsmate 是原生 Mac 菜单栏工具。在网页里试用麦克风锁定、当地与洛杉矶时间对照、截图识别与翻译。">
-  <title>Vorsmate · 原生 Mac 菜单栏工具</title>
+  <meta name="theme-color" content="#faf9f6">
+  <meta name="description" content="在网页里试用 Vorsmate 的 Mac 菜单栏功能，并查看双语上手步骤。">
+  <title>Vorsmate · Mac 菜单栏工具与交互指南</title>
+  <link rel="alternate" hreflang="zh-CN" href="?lang=zh">
+  <link rel="alternate" hreflang="en" href="?lang=en">
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
-  <link rel="preload" as="image" href="./assets/coast.webp" type="image/webp">
+  <link rel="preload" as="image" href="./assets/coast.webp">
   <link rel="stylesheet" href="./site.css">
-  <link rel="stylesheet" href="./panel.css">
   <link rel="stylesheet" href="./stories.css">
-  <script src="./clock.js" defer></script>
-  <script src="./panel.js" defer></script>
+  <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./scenes/system.css">
+  <link rel="stylesheet" href="./scenes/tools.css">
+  <link rel="stylesheet" href="./scenes/information.css">
+  <script type="module" src="./hero.js"></script>
+  <script type="module" src="./guide.js"></script>
 </head>
 <body id="top">
-  <a class="skip-link" href="#product">跳到产品介绍</a>
+  <a class="skip-link" href="#features" data-en="Skip to the feature guide">跳至功能指南</a>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
@@ -38,185 +43,95 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.6 4.6L19 7"/></symbol>
       <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M4 3.5 19 12l-7 1.6-3 7.2z"/></symbol>
       <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4m-10 0H3v-4m4-7h10M7 12h8m-8 3h6"/></symbol>
+          <symbol id="i-weather" viewBox="0 0 24 24"><path d="M7 15a4 4 0 1 1 1-7.8A5.5 5.5 0 0 1 19 10v.6a3 3 0 1 1 0 6H7z"/><path d="M7 3v1m-4 0 1 1"/></symbol>
+      <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M3 13h18m-5 3h1"/></symbol>
+      <symbol id="i-market" viewBox="0 0 24 24"><path d="M3 18V6m0 12h18M6 14l4-5 3 2 6-6"/></symbol>
+      <symbol id="i-fan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10c-4-7 4-10 5-5 0 2-1 3-3 5m-.2 3c8-1 7 7 3 6-2-.5-3-3-4-5m-3-1c-3 8-9 4-6 0 1-2 3-2 6-2"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9m-4.5-7a8 8 0 1 0 9 0"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 4.4-3.2 7.5-8 10-4.8-2.5-8-5.6-8-10V6z"/><path d="m8.5 12 2.2 2.3 4.5-4.8"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></symbol>
+      <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7.5" y="2" width="9" height="20" rx="4"/><circle cx="12" cy="8" r="2.3"/><path d="M11 14h2m-2 3h2"/></symbol>
+      <symbol id="i-window" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 9h18"/></symbol>
+      <symbol id="i-closewindow" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m9.5 10 5 5m0-5-5 5"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6.7" cy="17.5" rx="2.7" ry="1.8"/><ellipse cx="17.2" cy="15.5" rx="2.7" ry="1.8"/></symbol>
+      <symbol id="i-clean" viewBox="0 0 24 24"><path d="m13 11 5-7 2 1-5 8m-2-3-5 1-4 7c4 2 8 3 13 1l-1-5z"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+      <symbol id="i-login" viewBox="0 0 24 24"><path d="M12 4h7v16h-7m-9-8h11m-4-4 4 4-4 4"/></symbol>
+      <symbol id="i-update" viewBox="0 0 24 24"><path d="M19 9a8 8 0 1 0 1 6m-1-6V4m0 5h-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 10a7 7 0 1 1 .4 5M5 5v5h5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-lang" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9H3z"/></symbol>
     </defs>
   </svg>
-
-  <header class="masthead">
-    <a class="brand" href="#top" aria-label="Vorsmate 首页"><img src="./assets/wing.svg" alt="" width="46" height="14"><span>Vorsmate</span></a>
-    <nav aria-label="网站导航">
-      <a href="#features">功能导览</a>
-      <a href="#install">安装说明</a>
-      <a href="https://github.com/0xTotoroX/vorsmate" lang="en">GitHub <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
-    </nav>
+  <header class="topbar">
+    <div class="masthead frame">
+      <a class="brand" href="#top" aria-label="Vorsmate"><img src="./assets/wing.svg" width="36" height="14" alt=""><span lang="en">Vorsmate</span></a>
+      <nav aria-label="网站导航" data-en-label="Site navigation">
+        <a class="nav-guide" href="#features"><span data-en="Feature guide">功能指南</span></a><a class="nav-install" href="#get"><span data-en="Install">安装</span></a>
+        <div class="languages" role="group" aria-label="页面语言" data-en-label="Page language"><a data-language="zh" href="?lang=zh" hreflang="zh-CN" lang="zh-CN">中文</a><a data-language="en" href="?lang=en" hreflang="en" lang="en">EN</a></div>
+      </nav>
+    </div>
   </header>
-
   <main>
-    <section class="hero-wrap" aria-labelledby="product">
-      <div class="hero">
-        <div class="scenery" aria-hidden="true"></div>
-        <div class="pitch">
-          <p class="product-signature"><img src="./assets/wing.svg" width="31" height="12" alt=""> 原生 macOS 工具</p>
-          <h1 id="product">你的 Mac 工具，<br>就在菜单栏。</h1>
-          <p class="purpose">选定麦克风、换算两地时间，或记下一件待办。点开菜单栏里的展翼图标就能开始。</p>
-          <div class="get-app">
-            <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载 Mac 版</a>
-            <span class="compat">macOS 14+<br>Apple Silicon 与 Intel</span>
-          </div>
-        </div>
-
-        <div class="system-bar">
-          <div class="finder" aria-hidden="true"><strong>访达</strong><span>文件</span><span>编辑</span><span>显示</span></div>
-          <div class="status-items">
-            <button id="status-wing" aria-label="菜单栏的 Vorsmate 展翼图标" aria-expanded="true" aria-controls="native-panel" title="打开或收起 Vorsmate"><img src="./assets/wing.svg" width="26" height="10" alt=""></button>
-            <svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg>
-            <svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg>
-            <span id="menu-clock" aria-hidden="true"></span>
-          </div>
-        </div>
-
-        <div class="demo-slot" id="demo" tabindex="-1" role="region" aria-label="可操作的菜单栏面板，使用网页样例" aria-describedby="tip-mic">
-          <div id="native-panel" class="native-panel">
-            <div id="overview">
-              <div class="native-head">
-                <img class="panel-wing" src="./assets/wing.svg" alt="Vorsmate" width="40" height="13">
-                <button id="more" class="icon-button" aria-label="更多" title="更多" aria-expanded="false" aria-controls="more-menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
-                <div id="more-menu" class="more-menu" hidden><button id="manage">功能模块…</button></div>
-              </div>
-              <div class="categories" role="tablist" aria-label="面板分类">
-                <button id="tab-info" role="tab" aria-label="信息" title="信息" aria-controls="group-info" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></button>
-                <button id="tab-tools" role="tab" aria-label="工具" title="工具" aria-controls="group-tools" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-tools"/></svg></button>
-                <button id="tab-system" role="tab" aria-label="系统" title="系统" aria-controls="group-system" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg></button>
-              </div>
-
-              <div id="group-info" class="group" role="tabpanel" aria-labelledby="tab-info" hidden>
-                <details id="time" class="module">
-                  <summary><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span class="row-name">时间对照<small id="time-status">当地 / 美西</small></span><span class="row-value" id="clock-summary"></span><svg class="chevron icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-                  <div class="clock-detail">
-                    <div class="clocks" role="group" aria-label="选择要调整的时区">
-                      <button id="clock-local" aria-pressed="true"><span>当地</span><b>--:--</b><small></small></button>
-                      <button id="clock-pacific" aria-pressed="false"><span>美西 · 洛杉矶</span><b>--:--</b><small></small></button>
-                    </div>
-                    <p id="day-relation"></p>
-                    <div class="time-editor">
-                      <label for="clock-date" id="date-label">当地日期</label>
-                      <input type="date" id="clock-date" min="0100-01-01" max="9998-12-31">
-                      <input type="range" id="clock-range" min="0" max="1439" step="1" aria-label="调整当地当天时间">
-                      <div class="range-ends" aria-hidden="true"><span id="range-start">00:00</span><span id="range-end">23:59</span></div>
-                    </div>
-                    <div class="clock-actions"><button id="clock-now">现在</button><button id="clock-done">完成</button></div>
-                  </div>
-                </details>
-              </div>
-
-              <div id="group-tools" class="group" role="tabpanel" aria-labelledby="tab-tools" hidden>
-                <details id="capture" class="module">
-                  <summary><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg><span class="row-name">截图<small>待命</small></span><span class="row-value">⌥⇧A</span><svg class="chevron icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-                  <div class="capture-controls"><button class="capture-start" id="start-capture"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg>开始截图</button><dl class="capture-settings"><div><dt>快捷键</dt><dd>⌥⇧A</dd></div><div><dt>翻译引擎</dt><dd>系统离线翻译</dd></div><div><dt>目标语种</dt><dd>自动（中英互译）</dd></div></dl></div>
-                </details>
-              </div>
-
-              <div id="group-system" class="group" role="tabpanel" aria-labelledby="tab-system">
-                <details id="input" class="module">
-                  <summary><svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg><span class="row-name">输入法<small>关闭</small></span><span class="row-value">简体拼音</span><svg class="chevron icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-                </details>
-                <details id="mic" class="module" open>
-                  <summary><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span class="row-name">麦克风<small>关闭</small></span><span class="row-value">内置麦克风</span><svg class="chevron icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-                </details>
-                <details id="output" class="module">
-                  <summary><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span class="row-name">播放设备<small>关闭</small></span><span class="row-value">内置扬声器</span><svg class="chevron icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
-                </details>
-              </div>
-              <div id="empty" class="empty" hidden>当前暂无已启用模块<button id="empty-manage">功能模块…</button></div>
-            </div>
-
-            <div id="manager" class="subpage" hidden>
-              <button id="manager-back" class="back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Vorsmate</button>
-              <h2>功能模块</h2>
-              <p>选择本次网页演示显示的模块。</p>
-              <div id="module-switches"></div>
-            </div>
-
-            <div id="sample" class="subpage sample" hidden>
-              <button id="sample-back" class="back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>截图</button>
-              <h2>截图样例</h2>
-              <div class="selection">
-                <article class="postcard" lang="en"><h3>Coastal Walk</h3><p>Meet at the lighthouse<br>before sunset.</p></article>
-                <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
-              </div>
-              <div class="sample-toolbar" role="group" aria-label="样例选区工具">
-                <button id="ocr" aria-expanded="false" aria-controls="ocr-result"><svg class="icon" aria-hidden="true"><use href="#i-ocr"/></svg>识别文字</button>
-                <div class="segments" role="group" aria-label="原文译文对照"><button id="original" aria-pressed="true">原文</button><button id="translated" aria-pressed="false">译文</button></div>
-              </div>
-              <div id="ocr-result" hidden><strong>识别结果</strong><p lang="en">Coastal Walk<br>Meet at the lighthouse before sunset.</p></div>
-            </div>
-          </div>
-          <button id="cable" class="cable" title="模拟外接麦克风的连接"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><span>模拟断开外麦</span></button>
-        </div>
+    <section class="hero frame" aria-labelledby="product">
+      <div class="pitch">
+        <div class="signature"><img src="./assets/app-icon.png" width="34" height="34" alt=""><span data-en="Vorsmate for Mac">Vorsmate for Mac</span></div>
+        <h1 id="product"><span data-en="Your Mac tools,">你的 Mac 工具，</span><span data-en="in the menu bar.">就在菜单栏。</span></h1>
+        <p class="purpose" data-en="Choose a microphone, compare time zones, or jot down a task. Start with the wing in your Mac menu bar.">选定麦克风，换算两地时间，或记下一件待办。点开 Mac 菜单栏里的展翼图标就能开始。</p>
+        <div class="cta-row"><a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0"><svg class="icon " aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+          <a class="text-link" href="#features"><span data-en="Explore the guide">探索功能</span> <span aria-hidden="true">↓</span></a></div>
+        <p class="compat" data-en="macOS 14 or later · Apple silicon and Intel">macOS 14 及以上 · Apple Silicon 与 Intel</p>
       </div>
-
-      <div class="scene-rail" hidden>
-        <div class="rail-label"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg>网页演示</div>
-        <div class="scene-choices" role="group" aria-label="选择网页演示场景">
-          <button data-scene="mic" aria-pressed="true">外麦锁定</button>
-          <button data-scene="time" aria-pressed="false">时间对照</button>
-          <button data-scene="capture" aria-pressed="false">截图翻译</button>
+      <div class="hero-media" role="region" aria-label="可操作的 Mac 菜单栏示例" data-en-label="Interactive Mac menu bar preview">
+        <div class="menu-strip"><div class="desk-menus" aria-hidden="true"><strong data-en="Finder">访达</strong><span data-en="File">文件</span><span data-en="Edit">编辑</span><span data-en="View">显示</span></div>
+          <div class="desk-status"><button id="hero-wing" type="button" aria-expanded="true" aria-controls="hero-panel"><img src="./assets/wing.svg" width="24" height="11" alt=""></button><svg class="icon " aria-hidden="true"><use href="#i-wifi"/></svg><svg class="icon " aria-hidden="true"><use href="#i-battery"/></svg><span aria-hidden="true">9:41</span></div>
         </div>
-        <div class="scene-tip" id="tip-mic"><h2>锁定外接麦克风</h2><p>点选「USB 麦克风」，再模拟断开和重连。</p></div>
-        <div class="scene-tip" id="tip-time" hidden><h2>换算洛杉矶时间</h2><p>选择日期，拖动滑杆，对照两地的时刻。</p></div>
-        <div class="scene-tip" id="tip-capture" hidden><h2>读懂截图中的文字</h2><p>打开样例选区，试试识别文字和原文、译文对照。</p></div>
+        <div class="peek-wrap"><div id="hero-panel" class="peek-panel">
+          <div class="peek-head"><img class="peek-wing" src="./assets/wing.svg" alt="" width="30" height="13"><a class="peek-more" href="#modules" aria-label="查看功能模块指南" data-en-label="Open the modules guide"><svg class="icon " aria-hidden="true"><use href="#i-more"/></svg></a></div>
+          <div class="peek-tabs" role="tablist" aria-label="面板分类" data-en-label="Panel categories"><button type="button" role="tab" data-hero-group="information" aria-controls="hero-rows"><span data-en="Info">信息</span></button><button type="button" role="tab" data-hero-group="tools" aria-controls="hero-rows"><span data-en="Tools">工具</span></button><button type="button" role="tab" data-hero-group="system" aria-controls="hero-rows"><span data-en="System">系统</span></button></div>
+          <div id="hero-rows" role="tabpanel"></div>
+          <p id="hero-readback" role="status"></p>
+        </div><button id="hero-cable" type="button">模拟断开外麦</button></div>
       </div>
-      <p class="sr-only" id="announcement" role="status"></p>
-      <noscript><p>开启 JavaScript 即可试用面板。下方可查看正式版功能与安装说明。</p></noscript>
     </section>
-
-    <section class="stories content-width" id="stories" aria-labelledby="stories-title">
-      <div class="stories-heading"><h2 id="stories-title">先试这三件事</h2><a href="#features">全部功能 <span aria-hidden="true">↓</span></a></div>
+    <section class="stories frame" id="stories" aria-labelledby="stories-title">
+      <div class="stories-heading"><h2 id="stories-title" data-en="Three things to try">先试这三件事</h2><a href="#features"><span data-en="All features">全部功能</span> <span aria-hidden="true">↓</span></a></div>
       <div class="story-grid">
-        <a class="story story-audio" href="#mic" data-try="mic">
-          <div class="story-art waveform" aria-hidden="true"><i style="--amplitude:12%"></i><i style="--amplitude:21%"></i><i style="--amplitude:15%"></i><i style="--amplitude:32%"></i><i style="--amplitude:51%"></i><i style="--amplitude:32%"></i><i style="--amplitude:47%"></i><i style="--amplitude:70%"></i><i style="--amplitude:41%"></i><i style="--amplitude:63%"></i><i style="--amplitude:90%"></i><i style="--amplitude:69%"></i><i style="--amplitude:44%"></i><i style="--amplitude:62%"></i><i style="--amplitude:86%"></i><i style="--amplitude:56%"></i><i style="--amplitude:69%"></i><i style="--amplitude:42%"></i><i style="--amplitude:27%"></i><i style="--amplitude:45%"></i><i style="--amplitude:61%"></i><i style="--amplitude:40%"></i><i style="--amplitude:69%"></i><i style="--amplitude:91%"></i><i style="--amplitude:60%"></i><i style="--amplitude:42%"></i><i style="--amplitude:62%"></i><i style="--amplitude:31%"></i><i style="--amplitude:53%"></i><i style="--amplitude:71%"></i><i style="--amplitude:46%"></i><i style="--amplitude:28%"></i><i style="--amplitude:34%"></i><i style="--amplitude:16%"></i><i style="--amplitude:22%"></i><i style="--amplitude:12%"></i></div>
-          <div class="story-copy"><strong>锁定一支麦克风</strong><span>断开，再接回来。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
-        </a>
-        <a class="story story-time" href="#time" data-try="time">
-          <div class="story-art dials" aria-hidden="true"><i></i><i></i></div>
-          <div class="story-copy"><strong>对照两地时间</strong><span>把同一刻放在两个时区。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
-        </a>
-        <a class="story story-capture" href="#capture" data-try="capture">
-          <div class="story-art crop" aria-hidden="true"><span lang="en">Sea breeze</span><i>海风</i></div>
-          <div class="story-copy"><strong>在截图里读译文</strong><span>在原图与译文间切换。</span></div><span class="story-arrow" aria-hidden="true">↗</span>
-        </a>
+        <a class="story story-audio" href="#audioInput"><div class="story-art waveform" aria-hidden="true"><i style="--amplitude:12%"></i><i style="--amplitude:21%"></i><i style="--amplitude:15%"></i><i style="--amplitude:32%"></i><i style="--amplitude:51%"></i><i style="--amplitude:32%"></i><i style="--amplitude:47%"></i><i style="--amplitude:70%"></i><i style="--amplitude:41%"></i><i style="--amplitude:63%"></i><i style="--amplitude:90%"></i><i style="--amplitude:69%"></i><i style="--amplitude:44%"></i><i style="--amplitude:62%"></i><i style="--amplitude:86%"></i><i style="--amplitude:56%"></i><i style="--amplitude:69%"></i><i style="--amplitude:42%"></i><i style="--amplitude:27%"></i><i style="--amplitude:45%"></i><i style="--amplitude:61%"></i><i style="--amplitude:40%"></i><i style="--amplitude:69%"></i><i style="--amplitude:91%"></i><i style="--amplitude:60%"></i><i style="--amplitude:42%"></i><i style="--amplitude:62%"></i><i style="--amplitude:31%"></i><i style="--amplitude:53%"></i><i style="--amplitude:71%"></i><i style="--amplitude:46%"></i><i style="--amplitude:28%"></i><i style="--amplitude:34%"></i><i style="--amplitude:16%"></i><i style="--amplitude:22%"></i><i style="--amplitude:12%"></i></div><div class="story-copy"><strong data-en="Lock a microphone">锁定一支麦克风</strong><span data-en="Unplug it, then reconnect.">断开，再接回来。</span></div><span class="story-arrow" aria-hidden="true">↗</span></a>
+        <a class="story story-time" href="#time"><div class="story-art dials" aria-hidden="true"><i></i><i></i></div><div class="story-copy"><strong data-en="Compare two clocks">对照两地时间</strong><span data-en="See one moment in two places.">把同一刻放在两个时区。</span></div><span class="story-arrow" aria-hidden="true">↗</span></a>
+        <a class="story story-capture" href="#translate"><div class="story-art crop" aria-hidden="true"><span lang="en">Sea breeze</span><i lang="zh">海风</i></div><div class="story-copy"><strong data-en="Translate a capture">在截图里读译文</strong><span data-en="Switch between text and translation.">在原图与译文间切换。</span></div><span class="story-arrow" aria-hidden="true">↗</span></a>
       </div>
     </section>
-    <section class="guide content-width" id="features" aria-labelledby="features-title">
-      <div class="section-intro"><h2 id="features-title">功能导览</h2><p>从菜单栏的展翼图标打开面板。下面三个场景都可以在本页试用，操作只作用于样例。</p></div>
-      <div class="guide-list">
-        <article>
-          <div class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></div>
-          <div><h3>锁定外接麦克风</h3><p>「系统」里的麦克风管理初次使用时为关闭。点选外麦即锁定。拔下后暂用内置麦克风，重新接入就切回外麦。</p><a href="#mic" data-try="mic">试试断开和重连 <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
-        </article>
-        <article>
-          <div class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></div>
-          <div><h3>对照当地与洛杉矶时间</h3><p>在「信息」里展开时间对照，选一方时钟，拖动滑杆。两地的日期一同更新，遇到夏令时切换，也按那一天的实际长度换算。</p><a href="#time" data-try="time">试试时间滑杆 <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
-        </article>
-        <article>
-          <div class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg></div>
-          <div><h3>在截图原处读译文</h3><p>在「工具」里开始截图。框选一段文字，用 Apple Vision 识别原文，或将译文回填到同一位置，随时切回原图对照。</p><a href="#capture" data-try="capture">打开截图样例 <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-            <details class="permission"><summary>正式版截图需要什么权限？</summary><p>截图默认关闭。在「更多 → 功能模块…」启用后，首次截屏需在「隐私与安全性」授予录屏权限并重启 App。网页演示已启用截图，使用预置选区、识别结果和译文。</p><p>系统离线翻译需要 macOS 15+ 和相应语言包。macOS 14 可使用文字识别，翻译可选配自定义模型接口。</p></details>
-          </div>
-        </article>
+    <section id="features" class="library" aria-labelledby="library-title">
+      <div class="frame">
+        <div class="library-heading"><div><h2 id="library-title" data-en="The feature guide">功能使用指南</h2><p data-en="Try a feature here, then follow the steps on your Mac.">选一项动手试，再看它在 Mac 上的使用步骤。</p></div>
+          <label class="searchbox"><svg class="icon " aria-hidden="true"><use href="#i-search"/></svg><input id="guide-search" type="search" autocomplete="off" placeholder="查找功能" data-en-placeholder="Find a feature" aria-label="查找功能" data-en-label="Find a feature"></label></div>
+        <div id="category-nav" class="category-nav" role="group" aria-label="功能分类" data-en-label="Feature categories"></div>
+        <div class="guide-layout">
+          <nav class="guide-index" aria-label="功能列表" data-en-label="List of features"><div id="feature-list"></div>
+            <label class="mobile-picker"><span data-en="Choose a feature">选择功能</span><select id="feature-select"></select></label>
+            <p id="search-count" class="sr-only" aria-live="polite"></p>
+          </nav>
+          <article id="feature-detail" class="feature-detail" aria-labelledby="feature-title">
+            <div class="detail-title"><h3 id="feature-title" tabindex="-1"></h3><p id="feature-summary"></p></div>
+            <div class="detail-columns"><section class="demo-surface" aria-labelledby="try-title"><div class="section-label"><h4 id="try-title" data-en="Try the demo">动手试试</h4>
+              <button id="demo-reset" type="button" aria-label="重置此演示" data-en-label="Reset this demo"><svg class="icon " aria-hidden="true"><use href="#i-reset"/></svg><span data-en="Reset">重置</span></button></div>
+              <div id="scene-mount"></div></section>
+              <section class="instructions" aria-labelledby="how-title"><h4 id="how-title" data-en="On your Mac">在 Mac 上使用</h4><ol id="feature-steps"></ol><p id="feature-requirement" class="requirement"></p></section></div>
+          </article>
+          <p class="no-results" id="no-results" hidden></p>
+        </div>
       </div>
     </section>
-
-    <section class="install content-width" id="install" aria-labelledby="install-title">
-      <div class="section-intro">
-        <img src="./assets/app-icon.png" alt="" width="72" height="72" loading="lazy">
-        <h2 id="install-title">装到你的 Mac</h2>
-        <a class="release-link" href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0">下载 Vorsmate v0.7.0 <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
-      </div>
-      <div class="install-copy">
-        <h3>安装正式版</h3><p>在官方发布页下载 DMG，将 Vorsmate 拖入「应用程序」。启动后，在 Mac 菜单栏点展翼图标。支持 macOS 14 及以上的 Apple Silicon 和 Intel 机型。</p>
-      </div>
+    <section id="get" class="install frame" aria-labelledby="install-title">
+      <img class="install-icon" src="./assets/app-icon.png" alt="" width="88" height="88" loading="lazy">
+      <div class="install-heading"><h2 id="install-title" data-en="Get Vorsmate for Mac">在 Mac 上开始</h2><p data-en="Vorsmate v0.7.0 · The Mac app’s interface is in Simplified Chinese.">Vorsmate v0.7.0 · 正式版界面为简体中文。</p></div>
+      <div class="install-buttons"><a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0"><svg class="icon " aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download Vorsmate">下载正式版</span></a><a class="text-link" href="#install"><span data-en="See how to install">查看安装演示</span> →</a></div>
     </section>
   </main>
-  <footer class="content-width"><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="36" height="12"><span>Vorsmate</span></a><a href="https://github.com/0xTotoroX/vorsmate">在 GitHub 查看源码 <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a></footer>
-</body>
-</html>
+  <footer class="frame"><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="28" height="11"><span lang="en">Vorsmate</span></a><a href="https://github.com/0xTotoroX/vorsmate">GitHub ↗</a></footer>
+  <noscript><p lang="zh-CN">请启用 JavaScript 体验演示。</p><p lang="en">Enable JavaScript to use the interactive guides.</p></noscript>
+</body></html>
