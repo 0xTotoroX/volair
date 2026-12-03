@@ -1,8 +1,8 @@
 # Vorsmate 产品介绍页 · Vorsmate for Mac
 
-首页在原色海岸照片前展示可操作的菜单栏面板，可试用外麦、时间对照和截图翻译。「功能手册」按分类列出常用入口，点「查看全部功能」可阅读每项的网页样例与 Mac 操作步骤。
+首页以整屏海岸照片展示可操作的菜单栏面板，可试用外麦锁定、时间对照和截图翻译。在「功能手册」的灯塔明信片上可直接切换原文与译文。点「查看全部 24 项」，或展开下方分类，可以进入 18 个功能模块和 6 篇入门指南。
 
-The home page includes three hands-on examples in the menu bar panel. Open **View all features** from the feature guide or choose **All features** in the sample panel’s More menu for all 18 modules and six getting-started guides. English instructions include the Chinese labels used by the Mac app.
+The interactive menu bar opens over a full-width coastal photograph. Try a microphone disconnect, compare time zones, or translate a screenshot. In the feature guide, toggle the text on the lighthouse postcard or open one of the 24 guides. Each guide includes a hands-on example and Mac instructions. The English instructions also give the Chinese labels used by the app.
 
 ## 构建与预览 · Build and preview
 
@@ -31,4 +31,4 @@ Choose **EN** or **中文** in the header to change language without resetting a
 
 ## 素材 · Assets
 
-展翼和应用图标来自 Vorsmate 项目，海岸图为介绍页生成。Instrument Serif 及其 [SIL 开放字体许可证](./assets/Instrument-Serif-OFL.txt) 随站点分发。
+展翼和应用图标来自 Vorsmate 项目。首页的海岸照片和截图演示中的灯塔明信片图像均为介绍页生成。Instrument Serif 及其 [SIL 开放字体许可证](./assets/Instrument-Serif-OFL.txt) 随站点分发。
