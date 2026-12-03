@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Vorsmate 是原生 Mac 菜单栏工具。在网页里试用麦克风锁定、风扇调速、截图翻译和两地时间对照。" data-en-content="Vorsmate is a native Mac menu bar app. Try microphone locking, fan control, screenshot translation and time zone comparison.">
+  <meta name="description" content="Vorsmate 是原生 Mac 菜单栏工具。在网页里试用无人值守授权、麦克风排序和截图翻译，浏览全部 18 项功能。" data-en-content="Vorsmate is a native Mac menu bar app. Try unattended authorization, microphone priority and screenshot translation. Explore all 18 features.">
   <title data-en="Vorsmate · Native Mac menu bar tools">Vorsmate · 原生 Mac 菜单栏工具</title>
   <link rel="icon" href="./assets/wing.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="./assets/coast.webp" type="image/webp">
@@ -203,7 +203,7 @@
         <div class="hero-tray content-width">
           <div class="demo-caption">
             <svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg>
-            <p id="tip-mic" data-en="In Microphone, select the USB mic, then unplug it and reconnect it.">在「麦克风」选中 USB 麦克风，试着拔出，再接回。</p>
+            <p id="tip-mic"><span data-en="Select the USB mic and try unplugging it.">选中 USB 麦克风，试着拔出再接回。</span> <a href="#mic-order" data-en="Try reordering mics">试试麦克风排序</a></p>
             <p id="tip-time" hidden data-en="Drag the slider to compare your local time with Los Angeles.">拖动滑杆，对照当地和洛杉矶的时间。</p>
             <p id="tip-capture" hidden data-en="Start a screenshot to compare the original text with its translation.">开始截图，在选区内对照原文与译文。</p>
           </div>
@@ -216,26 +216,47 @@
       </section>
 
       <section id="features" class="stories content-width" aria-label="代表功能" data-en-label="Featured tools">
-        <article class="story fan-story" aria-labelledby="fan-title">
+        <article class="story" id="unattended" aria-labelledby="session-title">
           <header class="story-head">
-            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-fan"/></svg><span data-en="Fan control">风扇控制</span></p>
-            <h2 id="fan-title" data-en="One workload. How do the two fan modes compare?">同样的负载，两档风扇有什么区别？</h2>
+            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span data-en="Unattended authorization">无人值守授权</span></p>
+            <h2 id="session-title" data-en="Step away. Choose when approvals end.">离开 Mac 前，给授权设个截止时间。</h2>
           </header>
-          <div class="fan-instrument" id="fan-instrument">
-            <div class="instrument-heading">
-              <span data-en="Sustained high load · Sample">持续高负载 · 示例</span>
-              <span><span data-en="Control temperature">调速参考</span> <b id="fan-temperature">80 °C</b></span>
+          <div class="session-sheet" id="session-demo">
+            <div class="session-heading"><span data-en="Sample session">示例会话</span><strong id="session-status" role="status" data-en="Off">未开启</strong></div>
+            <div class="session-interval">
+              <div><span id="session-start-label" data-en="Sample start">模拟开始</span><strong id="session-start" dir="ltr">09:00</strong></div>
+              <div class="session-track" aria-hidden="true"></div>
+              <div><span id="session-end-label" data-en="Deadline">截止</span><strong id="session-end" dir="auto">09:30</strong></div>
             </div>
-            <div class="rpm-reading" aria-live="polite" aria-atomic="true"><strong id="fan-rpm">2,162</strong> <span lang="en">RPM</span></div>
-            <meter id="fan-meter" min="0" max="4900" value="2162" aria-label="示例风扇转速" data-en-label="Sample fan speed"></meter>
-            <div class="scale-ends" aria-hidden="true"><span>0</span><span>4,900 RPM</span></div>
-            <div class="story-controls fan-modes" role="group" aria-label="比较风扇档位" data-en-label="Compare fan modes" hidden>
-              <button type="button" data-profile="balanced" aria-pressed="true" aria-controls="fan-rpm" data-en="Balanced">均衡</button>
-              <button type="button" data-profile="enhanced" aria-pressed="false" aria-controls="fan-rpm" data-en="Enhanced">增强</button>
+            <div class="session-controls">
+              <label><span data-en="Session length">授权时长</span>
+                <select id="session-length">
+                  <option value="15" data-en="15 minutes">15 分钟</option>
+                  <option value="30" selected data-en="30 minutes">30 分钟</option>
+                  <option value="60" data-en="1 hour">1 小时</option>
+                  <option value="none" data-en="No deadline">不设截止</option>
+                </select>
+              </label>
+              <button type="button" class="session-toggle" id="session-toggle" data-en="Start demo session">模拟开启</button>
+              <button type="button" class="session-advance" id="session-advance" hidden data-en="Jump to deadline">模拟到期</button>
+            </div>
+            <div class="session-request">
+              <button type="button" id="session-request" data-en="Try an administrator request">模拟管理员请求</button>
+              <output id="session-result" aria-live="polite"></output>
             </div>
           </div>
-          <div class="story-foot"><p data-en="Speed control requires a controllable fan and an authorized helper.">调速需要可控风扇和已授权的助手。</p>
-            <a class="text-link" href="#guide-fan"><span data-en="Fan control guide">风扇使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
+          <div class="story-foot"><p data-en="During a session, Vorsmate handles supported authorization requests. You can end it from the menu bar at any time.">开启期间，Vorsmate 会处理支持的授权请求。你可以随时从菜单栏关闭。</p>
+            <a class="text-link" href="#guide-unattendedAuth"><span data-en="Authorization guide">无人值守授权说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
+        </article>
+
+        <article class="story" id="mic-order" aria-labelledby="priority-title">
+          <header class="story-head">
+            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span data-en="Microphone priority">麦克风排序</span></p>
+            <h2 id="priority-title" data-en="Put your preferred mic first.">把常用的麦克风拖到第一位。</h2>
+          </header>
+          <div class="priority-demo" id="priority-demo" role="group" aria-labelledby="priority-title"></div>
+          <div class="story-foot"><p data-en="In Automatic mode, drag the USB mic to the top. Unplug it and reconnect it to see which input takes over.">在自动模式下，把 USB 麦克风拖到首位，再拔出、接回，看当前输入如何切换。</p>
+            <a href="#guide-audioInput" class="text-link"><span data-en="Microphone guide">麦克风使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
         </article>
 
         <article class="story" id="capture" aria-labelledby="capture-title">
@@ -244,8 +265,9 @@
             <h2 id="capture-title" data-en="Select the text. Read its translation in place.">框住这段英文，在原图上读译文。</h2>
           </header>
           <figure class="feature-spread">
-            <div class="feature-art">
-              <img src="./assets/lighthouse.webp" alt="傍晚的红顶灯塔立在海岬上。" data-en-alt="A red-capped lighthouse on a headland in the evening light." width="1440" height="960" loading="lazy" decoding="async">
+            <div class="postcard-paper">
+              <span class="postcard-label" data-en="Trip postcard">旅行明信片</span>
+              <img class="postcard-stamp" src="./assets/lighthouse.webp" alt="" width="96" height="108" loading="lazy" decoding="async">
               <div class="print-selection crop-frame">
                 <div class="print-copy" id="feature-postcard" lang="en" translate="no" aria-live="polite"><strong class="print-title">Coastal Walk</strong><span class="print-note">Meet at the lighthouse<br>before sunset.</span></div>
                 <i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i>
@@ -262,56 +284,49 @@
           <a href="#guide-translate" class="text-link"><span data-en="Screenshot guide">截图使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
         </article>
 
-        <article id="time" class="story time-story" aria-labelledby="time-title">
-          <header class="story-head">
-            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span data-en="Time comparison">时间对照</span></p>
-            <h2 id="time-title" data-en="Friday evening here. What time is it in Los Angeles?">当地周五晚上，洛杉矶是几点？</h2>
-          </header>
-          <div id="time-example" class="time-example" hidden>
-            <div class="story-clocks">
-              <div><span data-en="Local time">当地时间</span><strong id="story-local-time"></strong><span id="story-local-date"></span></div>
-              <div><span data-en="Los Angeles">洛杉矶</span><strong id="story-la-time"></strong><span id="story-la-date"></span></div>
-            </div>
-            <label for="friday-slider" data-en="Adjust local time">调整当地时间</label>
-            <input type="range" id="friday-slider" min="0" max="1439" value="1200" aria-controls="story-local-time story-la-time">
-          </div>
-          <a href="#guide-time" class="text-link"><span data-en="Time comparison guide">时间对照使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-        </article>
       </section>
 
-      <section class="catalog-invite content-width" id="all-modules" aria-labelledby="modules-title">
-        <h2 id="modules-title"><a href="#guide"><span data-en="Browse all 18 features">浏览全部 18 项功能</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></h2>
-        <p data-en="Information 4 · Tools 7 · System 7">信息 4 · 工具 7 · 系统 7</p>
-      </section>
-
-      <section class="install content-width" id="install" aria-labelledby="install-title">
-        <header class="section-intro">
-          <h2 id="install-title" data-en="Download for Mac">下载 Mac 版</h2>
-          <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download v0.7.0 DMG">下载 v0.7.0 DMG</span></a>
+      <section id="guide" class="home-catalog content-width" aria-labelledby="catalog-title">
+        <header class="library-heading">
+          <h2 id="catalog-title" tabindex="-1" data-en="All 18 features">功能总览</h2>
+          <label class="searchbox"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="home-search" type="search" autocomplete="off" placeholder="查找 18 项功能" data-en-placeholder="Find a feature" aria-label="搜索功能总览" data-en-label="Search all features"></label>
         </header>
-        <p class="install-platform">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></p>
-        <ol class="install-steps">
-          <li data-en="Open the downloaded DMG.">打开下载的 DMG。</li>
-          <li data-en="Drag Vorsmate into Applications and open it.">把 Vorsmate 拖到「应用程序」并打开。</li>
-          <li data-en="Click the wing icon in your Mac menu bar.">点菜单栏里的展翼图标。</li>
-        </ol>
-        <div class="install-links"><a class="text-link" href="#start"><span data-en="Getting started · 6 guides">使用入门 · 6 篇指南</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
-          <a href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0" data-en="Release notes">版本记录</a>
-          <a href="https://github.com/0xTotoroX/vorsmate" data-en="Source code">源码</a></div>
-        <div class="install-faq">
-          <details><summary data-en="Can I choose which modules appear?">可以只显示我常用的模块吗？</summary><p data-en="Yes. Open More → Modules (更多 → 功能模块…) in the panel to enable modules and reorder them within each category.">可以。打开面板里的「更多 → 功能模块…」，勾选需要的模块，也可以调整分类内的顺序。</p></details>
-          <details><summary data-en="When do I grant permissions?">什么时候需要额外授权？</summary><p data-en="When you use the relevant feature. For example, taking a screenshot needs Screen Recording permission, and changing fan speed needs the fan helper. Each feature guide lists its requirements.">使用相应功能时按提示授权。例如截图需要屏幕录制权限，风扇调速需要授权助手。各项使用说明里列有具体条件。</p></details>
+        <nav id="home-feature-list" class="catalog-list" aria-labelledby="catalog-title"></nav>
+        <p id="home-count" class="sr-only" aria-live="polite"></p>
+        <p class="no-results" id="home-empty" hidden></p>
+      </section>
+
+      <section class="install" id="install" aria-labelledby="install-title">
+        <div class="download-coast">
+          <img class="download-photo" src="./assets/lighthouse.webp" alt="傍晚，红顶灯塔立在海岬上。" data-en-alt="A red-capped lighthouse on the headland at dusk." width="1440" height="960" loading="lazy" decoding="async">
+          <div class="download-letter content-width">
+            <h2 id="install-title"><span lang="en">Vorsmate</span><span class="sr-only" data-en=" for Mac"> Mac 版下载</span></h2>
+            <p class="install-platform">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></p>
+            <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+            <span class="download-version">v0.7.0 · DMG</span>
+          </div>
         </div>
+        <footer class="install-help content-width">
+          <details class="install-instructions"><summary data-en="How to install">怎么安装</summary>
+            <ol class="install-steps"><li data-en="Open the downloaded DMG.">打开下载的 DMG。</li>
+              <li data-en="Drag Vorsmate into Applications and open it.">把 Vorsmate 拖到「应用程序」并打开。</li>
+              <li data-en="Click the wing icon in your Mac menu bar.">点菜单栏里的展翼图标。</li></ol>
+            <p data-en="Enable the modules you use under More → Modules (更多 → 功能模块…). Each feature guide lists its permissions.">在「更多 → 功能模块…」启用需要的项目。每项功能的使用说明列有对应权限。</p>
+          </details>
+          <nav class="install-links" aria-label="下载帮助" data-en-label="Download help"><a href="#start" data-en="Getting started">使用入门</a>
+            <a href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0" data-en="Release notes">版本记录</a>
+            <a href="https://github.com/0xTotoroX/vorsmate" data-en="Source code">源码</a></nav>
+        </footer>
       </section>
     </div>
     <section id="full-guide" class="library content-width" aria-labelledby="library-title" hidden>
-      <a class="guide-back" id="guide-back" href="#all-modules"><span aria-hidden="true">←</span><span id="back-label"></span></a>
+      <a class="guide-back" id="guide-back" href="#guide"><span aria-hidden="true">←</span><span id="back-label"></span></a>
       <div id="guide-directory">
         <header class="library-heading">
-          <h1 id="library-title" tabindex="-1"></h1>
-          <label class="searchbox"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="guide-search" type="search" autocomplete="off" placeholder="查找功能" data-en-placeholder="Find a feature" aria-label="搜索目录" data-en-label="Search this directory"></label>
+          <h1 id="library-title" tabindex="-1" data-en="Getting started">使用入门</h1>
+          <label class="searchbox"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="guide-search" type="search" autocomplete="off" placeholder="查找指南" data-en-placeholder="Find a guide" aria-label="搜索目录" data-en-label="Search this directory"></label>
         </header>
-        <nav id="feature-list" aria-labelledby="library-title"></nav>
+        <nav id="feature-list" class="catalog-list" aria-labelledby="library-title"></nav>
         <p id="search-count" class="sr-only" aria-live="polite"></p>
         <p class="no-results" id="no-results" hidden></p>
       </div>
@@ -334,6 +349,6 @@
       </div>
     </section>
   </main>
-  <footer class="content-width"><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="36" height="12"><span>Vorsmate</span></a><a href="https://github.com/0xTotoroX/vorsmate"><span data-en="View source on GitHub">在 GitHub 查看源码</span> <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a></footer>
+  <footer id="library-footer" class="library-footer content-width" hidden><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="36" height="12"><span>Vorsmate</span></a><a href="https://github.com/0xTotoroX/vorsmate"><span data-en="View source on GitHub">在 GitHub 查看源码</span> <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a></footer>
 </body>
 </html>

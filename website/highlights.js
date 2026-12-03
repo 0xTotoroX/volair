@@ -1,60 +1,80 @@
 import { lang, t } from './locale.js';
-import { fanReading } from './scenes/system.js';
-import { clockParts, dayBounds, instantAtWallTime } from './scenes/information.js';
+import { micDemo } from './scenes/system.js';
 
 const get = id => document.getElementById(id);
-const modes = document.querySelector('.fan-modes');
-let profile = 'balanced';
+const length = get('session-length');
+const toggle = get('session-toggle');
+const advance = get('session-advance');
+const morning = 9 * 60;
+let now = morning;
+let start = morning;
+let phase = 'off';
+let requestOutcome = null;
 
-function renderFan() {
-  const { sample, actual } = fanReading('high', profile);
-  const speed = actual.toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN');
-  get('fan-temperature').textContent = sample.reference + ' °C';
-  get('fan-rpm').textContent = speed;
-  get('fan-meter').value = actual;
-  get('fan-meter').setAttribute('aria-valuetext', speed + ' RPM');
-  for (const button of modes.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.profile === profile));
+function clock(minutes) {
+  const hours = Math.floor(minutes / 60) % 24;
+  return String(hours).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+}
+function renderSession() {
+  const on = phase === 'on';
+  const manual = length.value === 'none';
+  const status = {
+    off: ['未开启', 'Off'], on: ['进行中', 'Active'],
+    ended: ['已手动关闭', 'Ended manually'], expired: ['已到期', 'Expired']
+  };
+  get('session-demo').dataset.phase = phase;
+  get('session-status').textContent = t(...status[phase]);
+  const beginning = phase === 'off' ? now : start;
+  get('session-start-label').textContent = phase === 'off' ? t('模拟开始', 'Sample start') : t('开始', 'Started');
+  get('session-start').textContent = clock(beginning);
+  const end = get('session-end');
+  end.classList.toggle('manual', manual && phase !== 'ended');
+  if (phase === 'ended' || phase === 'expired') {
+    get('session-end-label').textContent = t('结束', 'Ended');
+    end.textContent = clock(now);
+  } else if (manual) {
+    get('session-end-label').textContent = t('结束方式', 'Ends');
+    end.textContent = t('手动关闭', 'Manually');
+  } else {
+    get('session-end-label').textContent = t('截止', 'Deadline');
+    end.textContent = clock(beginning + Number(length.value));
   }
+  const result = get('session-result');
+  if (requestOutcome === null) result.textContent = '';
+  else result.textContent = requestOutcome === 'handled'
+    ? t('示例请求已由会话自动处理。', 'The session handled the sample request.')
+    : t('会话已关闭，示例请求等待本人确认。', 'The session is off. The sample request needs your approval.');
+  length.disabled = on;
+  toggle.textContent = on ? t('关闭会话', 'End session') : t('模拟开启', 'Start demo session');
+  advance.hidden = !on || manual;
 }
+length.addEventListener('change', () => { phase = 'off'; requestOutcome = null; renderSession(); });
+get('session-request').addEventListener('click', () => {
+  requestOutcome = phase === 'on' ? 'handled' : 'manual';
+  renderSession();
+});
+toggle.addEventListener('click', () => {
+  requestOutcome = null;
+  if (phase === 'on') phase = 'ended';
+  else { start = now; phase = 'on'; }
+  renderSession();
+});
+advance.addEventListener('click', () => {
+  requestOutcome = null;
+  now = start + Number(length.value);
+  phase = 'expired';
+  renderSession();
+  toggle.focus({ preventScroll: true });
+});
+renderSession();
 
-for (const button of modes.querySelectorAll('button')) {
-  button.addEventListener('click', () => {
-    profile = button.dataset.profile;
-    renderFan();
-  });
+const mount = get('priority-demo');
+const state = { mode: 'auto' };
+let disposeMic;
+function renderMic() {
+  disposeMic?.();
+  mount.replaceChildren();
+  micDemo({ mount, state, lang, t, onCleanup(fn) { disposeMic = fn; } });
 }
-renderFan();
-modes.hidden = false;
-
-const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const pacificZone = 'America/Los_Angeles';
-const now = Date.now();
-const today = clockParts(now, localZone).day;
-const daysToFriday = (5 - new Date(today).getUTCDay() + 7) % 7;
-const friday = today + daysToFriday * 86400000;
-const { start, end } = dayBounds(friday, localZone);
-const slider = get('friday-slider');
-slider.max = (end - start) / 60000 - 1;
-slider.value = (instantAtWallTime(friday, 20 * 60, localZone, now) - start) / 60000;
-const clocks = [
-  { key: 'local', zone: localZone, label: ['当地', 'Local time'] },
-  { key: 'la', zone: pacificZone, label: ['洛杉矶', 'Los Angeles'] }
-];
-function renderTime() {
-  const instant = start + slider.valueAsNumber * 60000;
-  const readouts = clocks.map(({ key, zone, label }) => {
-    const time = clockParts(instant, zone).time;
-    const date = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', {
-      timeZone: zone, weekday: 'short', month: 'short', day: 'numeric'
-    }).format(instant);
-    get('story-' + key + '-time').textContent = time;
-    get('story-' + key + '-date').textContent = date;
-    return [t(...label), date, time].join(' ');
-  });
-  slider.setAttribute('aria-valuetext', readouts.join(' · '));
-}
-slider.addEventListener('input', renderTime);
-renderTime();
-get('time-example').hidden = false;
-window.addEventListener('vorsmate-language', () => { renderFan(); renderTime(); });
+renderMic();
+window.addEventListener('vorsmate-language', () => { renderSession(); renderMic(); });

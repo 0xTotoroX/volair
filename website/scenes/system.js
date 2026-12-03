@@ -241,36 +241,41 @@ function reorder(list, s, paint, dispose) {
   list.addEventListener('pointerleave', () => { if (drag && !drag.moved && !drag.row.hasPointerCapture(drag.pointer)) finish(); });
 }
 
+function priorityList(t, s, paint, dispose, label) {
+  const list = el('ol', 'demo-list sys-list');
+  list.setAttribute('aria-label', label);
+  s.order.forEach((id, index) => {
+    const row = el('li', 'sys-source');
+    row.dataset.source = id;
+    const grip = el('span', 'sys-grip', String(index + 1));
+    grip.setAttribute('aria-hidden', 'true');
+    const arrows = el('div', 'sys-nudges');
+    for (const [offset, key, glyph, title] of [
+      [-1, 'up', '↑', t('提高优先级', 'Move up')], [1, 'down', '↓', t('降低优先级', 'Move down')]
+    ]) {
+      const next = index + offset;
+      const enabled = next >= 0 && next < s.order.length;
+      const nudge = action(key + '-' + id, glyph, () => {
+        swapSource(s, index, next);
+        const opposite = offset < 0 ? 'down' : 'up';
+        paint((next === 0 || next === s.order.length - 1 ? opposite : key) + '-' + id);
+      }, 'sys-nudge');
+      nudge.disabled = !enabled;
+      nudge.setAttribute('aria-label', title + ' · ' + nameOf(t, id));
+      nudge.title = nudge.getAttribute('aria-label');
+      arrows.append(nudge);
+    }
+    row.append(grip, device(t, s, id, paint), arrows);
+    list.append(row);
+  });
+  reorder(list, s, paint, dispose);
+  return list;
+}
+
 function inputDemo(ctx) {
   const { t, state: s } = ctx;
   scene(ctx, 'inputSource', channelState(['abc', 'pinyin', 'romaji']), (body, paint, dispose) => {
-    const list = el('ol', 'demo-list sys-list');
-    list.setAttribute('aria-label', t('输入法优先级', 'Input source priority'));
-    s.order.forEach((id, index) => {
-      const row = el('li', 'sys-source');
-      row.dataset.source = id;
-      const grip = el('span', 'sys-grip', String(index + 1));
-      grip.setAttribute('aria-hidden', 'true');
-      const arrows = el('div', 'sys-nudges');
-      for (const [offset, key, glyph, title] of [
-        [-1, 'up', '↑', t('提高优先级', 'Move up')], [1, 'down', '↓', t('降低优先级', 'Move down')]
-      ]) {
-        const next = index + offset;
-        const enabled = next >= 0 && next < s.order.length;
-        const nudge = action(key + '-' + id, glyph, () => {
-          swapSource(s, index, next);
-          const opposite = offset < 0 ? 'down' : 'up';
-          paint((next === 0 || next === s.order.length - 1 ? opposite : key) + '-' + id);
-        }, 'sys-nudge');
-        nudge.disabled = !enabled;
-        nudge.setAttribute('aria-label', title + ' · ' + nameOf(t, id));
-        nudge.title = nudge.getAttribute('aria-label');
-        arrows.append(nudge);
-      }
-      row.append(grip, device(t, s, id, paint), arrows);
-      list.append(row);
-    });
-    reorder(list, s, paint, dispose);
+    const list = priorityList(t, s, paint, dispose, t('输入法优先级', 'Input source priority'));
     body.append(reading(t('当前输入法', 'Current input source'), nameOf(t, s.current)), modes(t, s, paint), list);
     const status = routeStatus(t, s, t('点选输入法即可锁定。', 'Select an input source to lock it.'));
     if (s.lastMoved) {
@@ -282,11 +287,10 @@ function inputDemo(ctx) {
   });
 }
 
-function micDemo(ctx) {
+export function micDemo(ctx) {
   const { t, state: s } = ctx;
-  scene(ctx, 'audioInput', channelState(['builtinMic', 'usb']), (body, paint) => {
-    const list = el('div', 'demo-list sys-list');
-    for (const id of s.order) list.append(device(t, s, id, paint));
+  scene(ctx, 'audioInput', channelState(['builtinMic', 'usb']), (body, paint, dispose) => {
+    const list = priorityList(t, s, paint, dispose, t('麦克风优先级', 'Microphone priority'));
     const cable = el('div', 'demo-visual sys-cable');
     cable.dataset.online = String(s.online.usb);
     const plug = el('span', 'sys-wire');
@@ -754,9 +758,10 @@ export default [
   },
   {
     id: 'audioInput', title: ['麦克风', 'Microphone'],
-    summary: ['锁定 USB 麦克风，断开时用备用输入，接回后恢复原麦克风。', 'Lock a USB mic, fall back to another input when it disconnects, and return to it on reconnect.'],
+    summary: ['把常用麦克风排在前面，按顺序自动切换，也可以锁定一支麦克风。', 'Rank your microphones for automatic switching, or lock the input to a single mic.'],
     guide: [
       ['在菜单栏打开 Vorsmate，点「系统」里的「麦克风」。', 'Open Vorsmate in the menu bar. Under System (系统), expand Microphone (麦克风).'],
+      ['选「自动」，将常用麦克风拖到首位并松手。Mac 使用排在最前的可用输入。', 'Choose Automatic (自动), then drag your preferred mic to the top and release. Your Mac uses the first available input.'],
       ['点 USB 麦克风锁定，核对右侧的当前设备。', 'Select the USB mic to lock it. Check the current device on the right.'],
       ['拔出麦克风，查看备用输入和「等待接入」。接回后，当前设备会回到 USB 麦克风。', 'Unplug the mic. Check the fallback input and the waiting status (等待接入). Reconnect the mic to return to it.']
     ],
