@@ -257,3 +257,31 @@ footer > a:last-child { color: var(--muted); }
 .permission { margin-top: 4px; }
 .permission summary { color: var(--muted); cursor: pointer; font-size: 14px; padding-block: 6px; }
 .permission[open] p { font-size: 14px; margin: 4px 0; }
+
+/* Product introduction and the live Mac panel share the first spread. */
+:root { --paper:#faf9f6; --ink:#182124; --blue:#1d5679; --blue-ink:#174c6c; }
+.masthead { min-height:70px; }
+.hero-wrap { width:min(1320px,calc(100% - 80px)); }
+.hero { --panel-size:clamp(310px,26vw,365px); --panel-gutter:clamp(35px,5vw,80px); grid-template-columns:minmax(330px,.8fr) minmax(45px,.24fr) var(--panel-size) var(--panel-gutter); grid-template-rows:34px minmax(470px,auto); margin-top:34px; }
+.scenery { grid-area:1 / 2 / -1 / -1; background-image:url("./assets/coast.webp"); border-radius:19px; background-position:45% center; }
+.system-bar { grid-area:1 / 2 / 2 / -1; }
+.demo-slot { grid-area:2/3; }
+.pitch { grid-area:1/1/-1/2; align-self:center; padding:22px 9% 30px 3%; color:var(--ink); }
+.product-signature { font:400 36px/1 var(--display); letter-spacing:-.045em; color:var(--blue-ink); margin:0 0 20px; }
+.pitch h1 { font:680 clamp(38px,4.1vw,63px)/1.13 var(--sans); letter-spacing:-.065em; }
+.purpose { color:#45535b; font-size:clamp(15px,1.3vw,18px); max-width:24em; }
+.download { background:var(--ink); border-radius:100px; }
+.compat { color:var(--muted); }
+.scene-rail { margin-top:20px; }
+@media(max-width:800px) {
+ .hero-wrap { width:calc(100% - 36px); }
+ .hero { --panel-size:min(345px,calc(100% - 32px)); --panel-anchor:50%; grid-template-columns:1fr; grid-template-rows:auto 31px minmax(295px,auto); margin-top:8px; }
+ .pitch { grid-area:1/1; padding:24px 4px 32px; }
+ .product-signature {font-size:25px;margin-bottom:12px;}
+ .pitch h1 {color:var(--ink);font-size:clamp(36px,8.4vw,59px);}
+ .pitch h1 br {display:none;}
+ .scenery {grid-area:2/1/4/2;background-position:26% center;}
+ .scenery::before {display:none;}
+ .system-bar {grid-area:2/1;border-radius:19px 19px 0 0;}
+ .demo-slot {grid-area:3/1;justify-self:center;width:var(--panel-size);padding:9px 0 20px;}
+}
