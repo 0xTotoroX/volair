@@ -1,6 +1,6 @@
 # Vorsmate 产品介绍页 · Vorsmate for Mac
 
-首页在黑白海岸照片前展示可操作的菜单栏面板，可试用外麦、时间对照和截图翻译。「功能手册」按分类列出常用入口，点「查看全部功能」可阅读每项的网页样例与 Mac 操作步骤。
+首页在原色海岸照片前展示可操作的菜单栏面板，可试用外麦、时间对照和截图翻译。「功能手册」按分类列出常用入口，点「查看全部功能」可阅读每项的网页样例与 Mac 操作步骤。
 
 The home page includes three hands-on examples in the menu bar panel. Open **View all features** from the feature guide or choose **All features** in the sample panel’s More menu for all 18 modules and six getting-started guides. English instructions include the Chinese labels used by the Mac app.
 
@@ -17,7 +17,9 @@ python3 -m http.server 8070 --bind 127.0.0.1 --directory website/dist
 
 ## 外观、语言与链接 · Appearance, language and links
 
-外观默认跟随系统。页首的黑白圆形按钮可选「浅色」「深色」或「跟随系统」，浏览器会记住选择。Choose **Appearance** in the header to follow the system or keep the site light or dark.
+页面随浏览器的浅色或深色偏好即时切换。两种外观都使用原色海岸照片。
+
+The page follows the browser’s light or dark preference as it changes. The coastline photograph keeps its original colors in both modes.
 
 首次访问跟随浏览器首选语言。点页首的语言链接可切换并记住选择，带 `?lang=zh` 或 `?lang=en` 的地址优先。切换语言会保留当前面板、选项和演示进度。
 

@@ -94,10 +94,9 @@ textarea.vi-input { resize: vertical; }
 .vi-overview-order p { margin-top: 4px; color: var(--muted); }
 .vi-menubar { padding-bottom: 7px; border-bottom: 1px solid var(--rule); }
 .vi-scene .vi-menubar-button { gap: 8px; }
-.vi-brand { flex: none; object-fit: contain; filter: grayscale(1); }
+.vi-brand { flex: none; object-fit: contain; }
 .vi-panel-head { padding-inline-start: 4px; }
-.vi-panel-head .vi-brand, .vi-menubar-button .vi-brand { filter: brightness(0); }
-:root[data-theme="dark"] :is(.vi-panel-head, .vi-menubar-button) .vi-brand { filter: brightness(0) invert(1); }
+.vi-panel-head .vi-brand, .vi-menubar-button .vi-brand { filter: var(--wing-filter); }
 .vi-panel-head img { margin-left: calc(50% - 14px); }
 .vi-pages { display: grid; gap: 9px; touch-action: pan-y pinch-zoom; }
 .vi-list .vi-nested { padding-block: 3px; }
