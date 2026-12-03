@@ -218,8 +218,9 @@
       <section id="features" class="stories content-width" aria-label="代表功能" data-en-label="Featured tools">
         <article class="story" id="unattended" aria-labelledby="session-title">
           <header class="story-head">
-            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span data-en="Unattended authorization">无人值守授权</span></p>
-            <h2 id="session-title" data-en="Step away. Choose when approvals end.">离开 Mac 前，给授权设个截止时间。</h2>
+            <h2 id="session-title"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span data-en="Unattended authorization">无人值守授权</span></h2>
+            <a class="text-link" href="#guide-unattendedAuth" aria-label="无人值守授权说明" data-en-label="Unattended authorization guide"><span data-en="Guide">使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <p data-en="Set how long your Mac can handle supported requests.">选好时长，让 Mac 代你处理支持的授权请求。</p>
           </header>
           <div class="session-sheet" id="session-demo">
             <div class="session-heading"><span data-en="Sample session">示例会话</span><strong id="session-status" role="status" data-en="Off">未开启</strong></div>
@@ -238,36 +239,22 @@
                 </select>
               </label>
               <button type="button" class="session-toggle" id="session-toggle" data-en="Start demo session">模拟开启</button>
+              <button type="button" id="session-request" aria-controls="session-result" data-en="Try a request">模拟请求</button>
               <button type="button" class="session-advance" id="session-advance" hidden data-en="Jump to deadline">模拟到期</button>
             </div>
-            <div class="session-request">
-              <button type="button" id="session-request" data-en="Try an administrator request">模拟管理员请求</button>
-              <output id="session-result" aria-live="polite"></output>
-            </div>
+            <output id="session-result" aria-live="polite"></output>
           </div>
-          <div class="story-foot"><p data-en="During a session, Vorsmate handles supported authorization requests. You can end it from the menu bar at any time.">开启期间，Vorsmate 会处理支持的授权请求。你可以随时从菜单栏关闭。</p>
-            <a class="text-link" href="#guide-unattendedAuth"><span data-en="Authorization guide">无人值守授权说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
-        </article>
-
-        <article class="story" id="mic-order" aria-labelledby="priority-title">
-          <header class="story-head">
-            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span data-en="Microphone priority">麦克风排序</span></p>
-            <h2 id="priority-title" data-en="Put your preferred mic first.">把常用的麦克风拖到第一位。</h2>
-          </header>
-          <div class="priority-demo" id="priority-demo" role="group" aria-labelledby="priority-title"></div>
-          <div class="story-foot"><p data-en="In Automatic mode, drag the USB mic to the top. Unplug it and reconnect it to see which input takes over.">在自动模式下，把 USB 麦克风拖到首位，再拔出、接回，看当前输入如何切换。</p>
-            <a href="#guide-audioInput" class="text-link"><span data-en="Microphone guide">麦克风使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
         </article>
 
         <article class="story" id="capture" aria-labelledby="capture-title">
           <header class="story-head">
-            <p class="story-name"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg><span data-en="Screenshot translation">截图翻译</span></p>
-            <h2 id="capture-title" data-en="Select the text. Read its translation in place.">框住这段英文，在原图上读译文。</h2>
+            <h2 id="capture-title"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg><span data-en="Screenshot translation">截图翻译</span></h2>
+            <a class="text-link" href="#guide-translate" aria-label="截图使用说明" data-en-label="Screenshot guide"><span data-en="Guide">使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <p data-en="Switch between English and Chinese in the same selection.">点「译文」，直接在照片里读中文。</p>
           </header>
           <figure class="feature-spread">
-            <div class="postcard-paper">
-              <span class="postcard-label" data-en="Trip postcard">旅行明信片</span>
-              <img class="postcard-stamp" src="./assets/lighthouse.webp" alt="" width="96" height="108" loading="lazy" decoding="async">
+            <div class="feature-art">
+              <img src="./assets/lighthouse.webp" alt="傍晚的红顶灯塔立在海岬上。" data-en-alt="A red-capped lighthouse on a headland in the evening light." width="1440" height="960" loading="lazy" decoding="async">
               <div class="print-selection crop-frame">
                 <div class="print-copy" id="feature-postcard" lang="en" translate="no" aria-live="polite"><strong class="print-title">Coastal Walk</strong><span class="print-note">Meet at the lighthouse<br>before sunset.</span></div>
                 <i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i><i class="crop-handle" aria-hidden="true"></i>
@@ -275,15 +262,22 @@
             </div>
             <figcaption>
               <p data-en="Enable the Screenshot module and grant Screen Recording permission on your Mac.">在 Mac 上截图需启用模块并允许屏幕录制。</p>
-              <div class="proof-controls" role="group" aria-label="对照明信片原文与译文" data-en-label="Compare the original postcard and its translation" hidden>
+              <div class="proof-controls" role="group" aria-label="对照照片中的原文和译文" data-en-label="Compare the original text on the photo with its translation" hidden>
                 <button type="button" data-print="original" aria-controls="feature-postcard" aria-pressed="true" data-en="Original">原文</button>
                 <button type="button" data-print="translation" aria-controls="feature-postcard" aria-pressed="false" data-en="Translation">译文</button>
               </div>
             </figcaption>
           </figure>
-          <a href="#guide-translate" class="text-link"><span data-en="Screenshot guide">截图使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
         </article>
 
+        <article class="story" id="mic-order" aria-labelledby="priority-title">
+          <header class="story-head">
+            <h2 id="priority-title"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span data-en="Microphone priority">麦克风排序</span></h2>
+            <a class="text-link" href="#guide-audioInput" aria-label="麦克风使用说明" data-en-label="Microphone guide"><span data-en="Guide">使用说明</span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
+            <p data-en="Drag the USB mic to the top, then unplug it and reconnect it.">把 USB 麦克风拖到首位，再试试拔出和接回。</p>
+          </header>
+          <div class="priority-demo" id="priority-demo" role="group" aria-labelledby="priority-title"></div>
+        </article>
       </section>
 
       <section id="guide" class="home-catalog content-width" aria-labelledby="catalog-title">
@@ -297,14 +291,11 @@
       </section>
 
       <section class="install" id="install" aria-labelledby="install-title">
-        <div class="download-coast">
-          <img class="download-photo" src="./assets/lighthouse.webp" alt="傍晚，红顶灯塔立在海岬上。" data-en-alt="A red-capped lighthouse on the headland at dusk." width="1440" height="960" loading="lazy" decoding="async">
-          <div class="download-letter content-width">
-            <h2 id="install-title"><span lang="en">Vorsmate</span><span class="sr-only" data-en=" for Mac"> Mac 版下载</span></h2>
-            <p class="install-platform">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></p>
-            <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
-            <span class="download-version">v0.7.0 · DMG</span>
-          </div>
+        <div class="download-letter content-width">
+          <h2 id="install-title"><img src="./assets/app-icon.png" alt="" width="64" height="64" loading="lazy"><span lang="en">Vorsmate</span><span class="sr-only" data-en=" for Mac"> Mac 版下载</span></h2>
+          <p class="install-platform">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></p>
+          <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+          <span class="download-version">v0.7.0 · DMG</span>
         </div>
         <footer class="install-help content-width">
           <details class="install-instructions"><summary data-en="How to install">怎么安装</summary>
