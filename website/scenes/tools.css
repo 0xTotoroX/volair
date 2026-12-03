@@ -1,7 +1,7 @@
 .vt-scene {
-  /* The sign, album sleeves and remote keep their physical tones in either theme. */
-  --vt-black: var(--solid);
-  --vt-white: var(--on-solid);
+  /* Fixed material colors for the objects illustrated in the demos. */
+  --vt-black: #191919;
+  --vt-white: #fff;
   --vt-keycap: color-mix(in srgb, var(--vt-black) 80%, var(--vt-white));
   color: var(--ink);
   container-type: inline-size;
@@ -9,7 +9,6 @@
   line-height: 1.5;
   min-width: 0;
 }
-:root[data-theme="dark"] .vt-scene { --vt-black: var(--on-solid); --vt-white: var(--solid); }
 .vt-scene *, .vt-scene *::before, .vt-scene *::after { box-sizing: border-box; }
 .vt-body, .vt-editor { display: grid; gap: 10px; min-width: 0; }
 .vt-body > *, .vt-editor > * { min-width: 0; }
@@ -51,17 +50,9 @@
   padding: 6px; min-height: 140px;
 }
 .vt-photo-frame { position: relative; width: 100%; max-width: 480px; }
-/* Print the coast in monochrome behind the sign, leaving the SVG drawing layer in full color. */
-.vt-postcard, .vt-map { position: relative; isolation: isolate; background: var(--vt-black); }
-.vt-postcard { height: clamp(130px, 44cqi, 210px); overflow: hidden; border-radius: 2px; }
-.vt-postcard::before, .vt-map::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: url("../assets/coast.webp") center 47% / cover no-repeat;
-  filter: grayscale(1);
+.vt-postcard {
+  position: relative; height: clamp(130px, 44cqi, 210px); overflow: hidden; border-radius: 2px;
+  background: #668898 url("../assets/coast.webp") center 47% / cover no-repeat;
 }
 .vt-sign {
   position: absolute; left: 7%; bottom: 14%; display: grid; gap: 1px; max-width: 86%;
@@ -147,11 +138,8 @@
 .vt-mini-window .vt-lights { display: none; }
 .vt-mini-window > :last-child { height: clamp(61px, 17cqi, 91px); }
 .vt-map {
-  display: flex; align-items: end; padding: 5px 8px; color: var(--vt-white); font-size: 13px; font-weight: 700;
-}
-.vt-map::before {
-  background-image: linear-gradient(0deg, var(--vt-black), transparent 75%), url("../assets/coast.webp");
-  background-position: center, 50% 63%;
+  display: flex; align-items: end; padding: 5px 8px; color: #fff; font-size: 13px; font-weight: 700;
+  background: linear-gradient(0deg, rgb(0 0 0 / 68%), transparent 65%), url("../assets/coast.webp") 50% 63% / cover no-repeat;
 }
 .vt-appname { display: block; text-align: center; margin-top: 4px; color: var(--ink); font-size: 12px; font-weight: 650; }
 .vt-notepaper { display: grid; align-content: center; justify-items: start; gap: 3px; padding: 8px 11px; color: var(--ink); background: var(--raised); }
@@ -190,15 +178,15 @@
 .vt-record { display: flex; align-items: center; gap: clamp(12px, 4cqi, 24px); padding-block: .35rem .8rem; border-bottom: 1px solid var(--rule); }
 .vt-sleeve {
   position: relative; isolation: isolate; overflow: hidden; flex: none; width: clamp(80px, 29cqi, 132px); aspect-ratio: 1;
-  --vt-stock: var(--vt-white);
-  --vt-print: var(--vt-black);
+  --vt-stock: #d4ddc2;
+  --vt-print: #275d62;
   border: 1px solid var(--line-strong); background: var(--vt-stock); color: var(--vt-print);
 }
 .vt-record-grooves {
   position: absolute; width: 124%; aspect-ratio: 1; bottom: -46%; left: -23%; z-index: -1; border-radius: 50%;
   background: repeating-radial-gradient(circle at center, var(--vt-print) 0 6%, var(--vt-stock) 6.5% 8.2%);
 }
-.vt-sleeve[data-album="lamp"] { --vt-stock: var(--vt-black); --vt-print: var(--vt-white); }
+.vt-sleeve[data-album="lamp"] { --vt-stock: #f0c582; --vt-print: #6e3e54; }
 .vt-sleeve[data-album="lamp"] .vt-record-grooves {
   width: 80%; bottom: -12%; left: 44%; background: repeating-radial-gradient(circle at center, var(--vt-print) 0 9%, var(--vt-stock) 9.5% 12%);
 }

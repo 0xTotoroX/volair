@@ -162,8 +162,7 @@
 }
 .sys-screen-icon { width: .95rem; height: .95rem; border: 2px solid currentColor; border-radius: 50%; }
 .sys-monitor[data-display="held"] .sys-screen-icon { background: var(--solid); border-color: var(--solid); }
-.sys-monitor[data-display="asleep"] .sys-screen { background: var(--solid); color: var(--on-solid); }
-:root[data-theme="dark"] .sys-monitor[data-display="asleep"] .sys-screen { background: var(--on-solid); color: var(--solid); }
+.sys-monitor[data-display="asleep"] .sys-screen { background: #191919; color: #fff; }
 .sys-monitor[data-display="asleep"] .sys-screen-icon { height: 2px; border: 0; border-radius: 0; background: currentColor; }
 
 @container (max-width: 350px) {

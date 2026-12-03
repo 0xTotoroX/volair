@@ -6,9 +6,7 @@
   font-family: var(--sans);
   accent-color: var(--solid);
   caret-color: var(--ink);
-  color-scheme: light;
 }
-:root[data-theme="dark"] .library { color-scheme: dark; }
 .library ::selection { color: var(--on-solid); background: var(--solid); }
 .library :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .library :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
