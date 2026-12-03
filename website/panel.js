@@ -162,6 +162,8 @@ import { createTimeComparison } from "./clock.js";
     categories.hidden = visible.length < 2;
     get("empty").hidden = visible.length > 0;
     for (const id of ["overview", "manager", "sample"]) get(id).hidden = page !== id;
+    nativePanel.classList.toggle("glass-popover", page !== "sample");
+    nativePanel.classList.toggle("capture-overlay", page === "sample");
     const activeScene = groups[category].scene;
     for (const choice of choices) {
       const active = choice.dataset.scene === activeScene;
@@ -171,7 +173,7 @@ import { createTimeComparison } from "./clock.js";
     }
     get("demo").setAttribute("aria-describedby", "tip-" + activeScene);
     get("cable").hidden = nativePanel.hidden || page !== "overview" || category !== "system" || get("mic").hidden;
-    get("status-wing").setAttribute("aria-expanded", String(!nativePanel.hidden));
+    get("status-wing").setAttribute("aria-expanded", String(!nativePanel.hidden && page !== "sample"));
   }
 
   function openOnly(id) {
@@ -208,6 +210,10 @@ import { createTimeComparison } from "./clock.js";
   });
 
   function togglePanel() {
+    if (page === "sample") {
+      get("sample-back").click();
+      return;
+    }
     nativePanel.hidden = !nativePanel.hidden;
     closeMenu();
     if (nativePanel.hidden) {
@@ -251,6 +257,7 @@ import { createTimeComparison } from "./clock.js";
       const label = document.createElement("label");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
+      checkbox.className = "vi-switch";
       checkbox.checked = true;
       appendLabel(label, titles[id]);
       label.append(checkbox);

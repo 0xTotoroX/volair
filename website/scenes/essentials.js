@@ -1,4 +1,4 @@
-import { el } from './ui.js';
+import { el, featureIcon, symbol } from './ui.js';
 import information, { action, disclosure, fact, field, mark, overviewReading, scene, select } from './information.js';
 
 const categories = {
@@ -159,7 +159,7 @@ function renderPanel(ctx) {
     if (s.children.time) Object.assign(s.children.time, { instant: null, region: 'local', expanded: false });
     repaint('panel.toggle');
   }
-  const root = scene(ctx, 'panel', (body, paint, say, clean) => {
+  const root = scene(ctx, 'panel', (stage, paint, say, clean) => {
     repaint = paint;
     const bar = el('div', 'vi-menubar');
     const togglePanel = action('panel.toggle', '', () => {
@@ -167,16 +167,19 @@ function renderPanel(ctx) {
       else if (s.open) close();
       else { s.open = true; paint('panel.toggle'); }
     }, 'demo-button vi-menubar-button');
-    togglePanel.append(icon(wing, 23), el('span', '', s.quit ? t('重新打开 Vorsmate', 'Reopen Vorsmate') : 'Vorsmate'));
+    togglePanel.append(icon(wing, 23));
+    if (s.quit) togglePanel.append(el('span', '', t('重新打开 Vorsmate', 'Reopen Vorsmate')));
     togglePanel.setAttribute('aria-label', s.quit ? t('重新打开 Vorsmate', 'Reopen Vorsmate')
       : s.open ? t('收起 Vorsmate 面板', 'Close the Vorsmate panel') : t('打开 Vorsmate 面板', 'Open the Vorsmate panel'));
     togglePanel.setAttribute('aria-expanded', String(s.open));
     bar.append(togglePanel, el('span', 'vi-muted', t('菜单栏', 'Menu bar')));
-    body.append(bar);
+    stage.append(bar);
     if (!s.open) {
-      body.append(el('p', 'vi-muted', s.quit ? t('模拟应用已退出。', 'The simulated app has quit.') : t('面板已收起，后台管理继续。', 'Panel closed. Background management continues.')));
+      stage.append(el('p', 'vi-closed', s.quit ? t('模拟应用已退出。', 'The simulated app has quit.') : t('面板已收起，后台管理继续。', 'Panel closed. Background management continues.')));
       return;
     }
+    const body = el('div', 'glass-popover vi-popover');
+    stage.append(body);
     const child = (where, key, render, state) => {
       const mount = el('div', 'vi-nested');
       where.append(mount);
@@ -196,13 +199,16 @@ function renderPanel(ctx) {
       return;
     }
     const head = el('div', 'vi-line vi-panel-head');
-    head.append(icon(wing, 28));
+    head.append(icon(wing, 40));
     const more = action('panel.more', t('更多', 'More'), () => {
       s.menu = !s.menu;
       paint(s.menu ? 'panel.menu.modules' : 'panel.more');
     }, 'demo-button secondary');
     more.setAttribute('aria-expanded', String(!!s.menu));
     more.setAttribute('aria-haspopup', 'menu');
+    more.title = more.textContent;
+    more.setAttribute('aria-label', more.title);
+    more.replaceChildren(symbol('more'));
     head.append(more);
     body.append(head);
     if (s.menu) {
@@ -241,14 +247,23 @@ function renderPanel(ctx) {
         if (next !== undefined) { e.preventDefault(); buttons[next].focus(); }
       });
       body.append(menu);
-      return;
     }
     const groups = Object.keys(order).filter(g => s.modules.order[g].some(id => s.modules.enabled[id]));
     if (!groups.includes(s.category)) s.category = groups[0] ?? 'information';
     const go = key => { s.category = key; s.inline = null; paint('panel.category.' + key); };
     const pages = el('div', 'vi-pages');
-    if (groups.length > 1) pages.append(choices('panel.category', t('面板分类', 'Panel category'),
-      groups.map(key => [key, t(...categories[key])]), s.category, go));
+    if (groups.length > 1) {
+      const tabs = choices('panel.category', t('面板分类', 'Panel category'),
+        groups.map(key => [key, t(...categories[key])]), s.category, go);
+      tabs.className = 'categories';
+      for (const [i, tab] of Array.from(tabs.children).entries()) {
+        tab.className = '';
+        tab.title = tab.textContent;
+        tab.setAttribute('aria-label', tab.title);
+        tab.replaceChildren(symbol(groups[i] === 'information' ? 'info' : groups[i]));
+      }
+      pages.append(tabs);
+    }
     const list = el('div', 'demo-list vi-list');
     for (const id of s.modules.order[s.category].filter(id => s.modules.enabled[id])) {
       if (id === 'tasks') {
@@ -274,6 +289,11 @@ function renderPanel(ctx) {
           }
         }
       } else list.append(fact(t(...names[id]), id === 'translate' ? '⌥⇧A' : t(...sampleValues[id])));
+      const row = list.lastElementChild;
+      if (!row.classList.contains('vi-nested')) {
+        row.classList.add('vi-panel-row');
+        row.prepend(featureIcon(id));
+      }
     }
     if (!groups.length) list.append(el('p', 'vi-muted', t('当前暂无已启用模块', 'No modules enabled')),
       action('panel.emptyModules', t('功能模块…', 'Modules…'), () => { s.page = 'modules'; paint('panel.back'); }));

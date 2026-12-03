@@ -4,20 +4,17 @@
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
-  accent-color: var(--solid);
-  caret-color: var(--ink);
+  caret-color: var(--accent);
 }
-.library ::selection { color: var(--on-solid); background: var(--solid); }
-.library :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.library :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .library :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
-.library input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
 
 .guide-back, #demo-reset {
   display: inline-flex;
   align-items: center;
   gap: .45rem;
   min-height: 2.5rem;
-  color: var(--muted);
+  color: var(--accent-ink);
   font-size: .875rem;
 }
 .guide-back { margin-bottom: .65rem; }
@@ -66,7 +63,7 @@
   background: transparent;
   font-size: 1rem;
 }
-.searchbox:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; color: var(--ink); }
+.searchbox:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; color: var(--ink); }
 #guide-search:focus-visible { outline: none; }
 
 .category-nav {
@@ -88,7 +85,7 @@
   color: var(--muted);
   font-size: .9375rem;
 }
-.category-nav button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 650; }
+.category-nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
 .category-nav small { font-size: .8em; font-variant-numeric: tabular-nums; }
 
 .guide-layout {
@@ -112,9 +109,9 @@
   line-height: 1.45;
 }
 #feature-list a[aria-current="page"] {
-  border-color: var(--ink);
-  color: var(--ink);
-  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-wash);
   font-weight: 650;
 }
 #feature-list .icon { width: 1.1rem; height: 1.1rem; }
@@ -129,7 +126,7 @@
   justify-content: space-between;
   gap: 1rem;
 }
-.feature-mark { flex: none; padding-top: .3rem; color: var(--muted); }
+.feature-mark { flex: none; padding-top: .3rem; color: var(--accent-ink); }
 .feature-mark .icon { width: 1.55rem; height: 1.55rem; }
 .detail-title h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); line-height: 1.2; }
 .detail-title h2:lang(en) { font-size: clamp(2.1rem, 3.5vw, 3rem); line-height: 1.08; }
@@ -190,10 +187,9 @@
   background: var(--raised);
   font: 500 .875rem/1.4 var(--sans);
 }
-.demo-button.primary, .demo-button[aria-pressed="true"], .demo-choice[aria-pressed="true"] {
-  border-color: var(--solid);
-  color: var(--on-solid);
-  background: var(--solid);
+.demo-button.primary { border-color: var(--accent-fill); color: var(--on-accent); background: var(--accent-fill); }
+.demo-button[aria-pressed="true"], .demo-choice[aria-pressed="true"] {
+  border-color: var(--accent-line); color: var(--accent-ink); background: var(--accent-wash);
 }
 .library :is(.demo-button, input, select, textarea):disabled {
   color: var(--muted);
@@ -220,19 +216,19 @@
 .condition h4 { font-size: .9375rem; font-weight: 600; }
 .requirement { margin-top: .3rem; color: var(--muted); font-size: .875rem; line-height: 1.7; }
 .related { display: flex; gap: 1.5rem; margin-top: 2rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
-.related a { display: grid; align-content: center; min-height: 2.75rem; max-width: 48%; color: var(--ink); }
+.related a { display: grid; align-content: center; min-height: 2.75rem; max-width: 48%; color: var(--accent-ink); }
 .related a.next { margin-inline-start: auto; text-align: end; }
 .related small { color: var(--muted); font-size: .8125rem; }
 .related strong { font-size: .9375rem; font-weight: 550; }
 
 @media (hover: hover) {
-  #full-guide a:hover, .category-nav button:hover, #demo-reset:hover { color: var(--ink); }
+  #full-guide a:hover, .category-nav button:hover, #demo-reset:hover { color: var(--accent-ink); }
   #feature-list a:hover { background: var(--soft); text-decoration: none; }
   .guide-back:hover, .related a:hover strong, #demo-reset:hover span, .category-nav button:hover:not([aria-pressed="true"]) {
     text-decoration: underline;
     text-underline-offset: .22em;
   }
-  .library :where(.demo-button, .demo-choice):is(button, select):not(:disabled):hover { border-color: var(--ink); }
+  .library :where(.demo-button, .demo-choice):is(button, select):not(:disabled):hover { border-color: var(--accent); }
   .demo-button.primary:enabled:hover, .demo-button[aria-pressed="true"]:enabled:hover { text-decoration: underline; text-underline-offset: .18em; }
 }
 @media (max-width: 720px) {

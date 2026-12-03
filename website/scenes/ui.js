@@ -11,3 +11,25 @@ export function button(label, onClick, className = 'demo-button') {
   element.addEventListener('click', onClick);
   return element;
 }
+
+export function symbol(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.classList.add('icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+
+const icons = {
+  time:'clock',weather:'weather',markets:'market',tasks:'check',inputSource:'keys',audioInput:'mic',audioOutput:'sound',
+  fan:'fan',quickShutdown:'sunset',unattendedAuth:'shield',keepAwake:'sun',remote:'remote',translate:'crop',
+  windowDrag:'move',missionControlClose:'closewindow',coverArchive:'music',openList:'drive',moleCleanup:'clean',
+  panel:'window',modules:'list',login:'login',updates:'update',install:'download',about:'info'
+};
+
+export function featureIcon(id) {
+  return symbol(icons[id] ?? 'info');
+}

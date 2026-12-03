@@ -1,4 +1,4 @@
-import { el, button } from './ui.js';
+import { el, button, symbol } from './ui.js';
 
 function action(key, label, activate, style = 'secondary') {
   const control = button(label, activate, 'demo-button ' + style);
@@ -429,7 +429,9 @@ function shutdownDemo(ctx) {
     const name = title(s.operation);
     const operationName = s.operation === 'restart' ? t('重启', 'restart') : t('关机', 'shutdown');
     const visual = el('div', 'demo-visual sys-countdown');
+    visual.dataset.completed = String(s.result === 'done');
     const clock = reading(t('模拟菜单栏', 'Simulated menu bar'), t('准备就绪', 'Ready'));
+    clock.prepend(symbol('shutdown-mark'));
     visual.append(clock);
     const ticks = el('div', 'sys-ticks');
     ticks.setAttribute('aria-hidden', 'true');
@@ -502,7 +504,7 @@ function shutdownDemo(ctx) {
       }));
     settings.addEventListener('toggle', () => { if (settings.isConnected) s.options = settings.open; });
     body.append(section, settings, controls(
-      action('shutdown', t('模拟关机', 'Simulate shutdown'), () => start('shutdown'), 'primary'),
+      action('shutdown', t('模拟关机', 'Simulate shutdown'), () => start('shutdown'), s.force && selected > 0 ? 'destructive' : 'primary'),
       action('restart', t('模拟重启', 'Simulate restart'), () => start('restart'))));
     if (s.result === 'cancelled') return t('已取消' + name + '。应用勾选与关机选项已保留。', 'Cancelled the ' + operationName + '. Your app choices and options are saved.');
     if (s.result === 'blocked') return t('墨线画板仍有未存文稿，模拟' + name + '已停止。', 'Inkpad Studio kept its document open. The simulated ' + operationName + ' stopped.');
