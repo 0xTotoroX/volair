@@ -30,6 +30,9 @@ function render() {
   wing.setAttribute('aria-expanded', String(open));
   wing.setAttribute('aria-label',open ? t('收起示例面板','Close the sample panel') : t('打开示例面板','Open the sample panel'));
   panel.hidden = !open;
+  document.getElementById('hero-caption').textContent = open
+    ? t('点面板里的功能，打开对应演示。','Choose a row in the panel to try its demo.')
+    : t('点菜单栏的展翼图标，再次打开面板。','Select the wing in the menu bar to reopen the panel.');
   cable.hidden = !open || group !== 'system';
   cable.textContent = connected ? t('模拟断开外麦','Disconnect sample mic') : t('模拟重连外麦','Reconnect sample mic');
   tabs.forEach(tab => {

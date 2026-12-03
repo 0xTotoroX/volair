@@ -114,12 +114,25 @@ function renderScene(keepFocus=false) {
   }
 }
 function renderDetail() {
-  const {feature}=entries.get(selected);
+  const {feature,group}=entries.get(selected);
+  get('feature-mark').replaceChildren(icon(feature.id));
+  get('feature-detail').dataset.group=group.id;
+  const at=group.items.findIndex(item=>item.id===selected);
+  const related=[];
+  for(const [offset,label] of [[-1,t('上一个','Previous')],[1,t('下一个','Next')]]) {
+    const neighbour=group.items[at+offset];
+    if(!neighbour)continue;
+    const link=el('a',offset<0?'previous':'next');
+    link.href='#'+neighbour.id;
+    link.append(el('small','',label),el('strong','',localized(neighbour.title)));
+    related.push(link);
+  }
+  get('related').replaceChildren(...related);
   get('feature-title').textContent=localized(feature.title);
   get('feature-summary').textContent=localized(feature.summary);
   get('feature-steps').replaceChildren(...feature.guide.map(step=>el('li','',localized(step))));
   const req=get('feature-requirement');
-  req.hidden=!feature.requirement;
+  get('condition').hidden=!feature.requirement;
   req.textContent=feature.requirement?localized(feature.requirement):'';
   renderScene();
 }
