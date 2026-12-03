@@ -1,0 +1,17 @@
+:root {
+  color-scheme: dark;
+  --paper: #151515;
+  --surface: #202020;
+  --raised: #2a2a2a;
+  --soft: #373737;
+  --segment-track: #1c1c1c;
+  --segment-selected: #484848;
+  --ink: #f1f1f1;
+  --muted: #b6b6b6;
+  --rule: #414141;
+  --line-strong: #878787;
+  --plate-bar: #303030;
+  --panel-glass: rgb(35 35 35 / 94%);
+  --wing-filter: brightness(0) invert(1);
+  --coast-exposure: .78;
+}
