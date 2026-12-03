@@ -19,20 +19,21 @@ const terms = {
   openList:'OpenList rclone mount 挂载',time:'timezone daylight saving Los Angeles 美西 洛杉矶 时区',
   weather:'forecast city Open-Meteo 城市 天气',markets:'NASDAQ SOL USD CNY 汇率 美元 纳斯达克 报价',
   remote:'Xiaomi RC003 小米 遥控器',coverArchive:'Eagle Apple Music artwork 封面',tasks:'Reminders Todo 提醒事项',
-  moleCleanup:'Mole cleanup 垃圾 清理', audioInput:'mic microphone USB 无线麦 输入设备',audioOutput:'speaker headphones 耳机 扬声器',
+  moleCleanup:'Mole cleanup 垃圾 清理', audioInput:'mic microphone USB priority order ranking 排序 优先级 无线麦 输入设备',audioOutput:'speaker headphones 耳机 扬声器',
   missionControlClose:'Mission Control 调度中心 窗口',windowDrag:'Option 辅助功能 拖动',keepAwake:'caffeinate 锁屏 唤醒',
   fan:'rpm temperature cooling 散热 温度 均衡 增强',panel:'menu bar 菜单栏 总览 导航',modules:'plugin reorder 插件 排序',
   install:'DMG Applications 安装 正式版',updates:'Sparkle upgrade 更新 升级',login:'start 登录项 开机',quickShutdown:'restart 重启 倒计时'
 };
 const get = id => document.getElementById(id);
-const search = get('guide-search');
-const list = get('feature-list');
 const mount = get('scene-mount');
 const library = get('full-guide');
 const landing = get('landing');
 const states = new Map();
-const indices = new Map();
-const homeAliases = { '#clock': '#time', '#get': '#install' };
+const directories = {
+  guide: { search: get('home-search'), list: get('home-feature-list'), count: get('home-count'), empty: get('home-empty') },
+  start: { search: get('guide-search'), list: get('feature-list'), count: get('search-count'), empty: get('no-results') }
+};
+const aliases = { '#clock': '#guide-time', '#time': '#guide-time', '#get': '#install', '#all-modules': '#guide' };
 let route = null;
 let selected = null;
 let cleanups = [];
@@ -44,28 +45,22 @@ function detailHash(id) {
 }
 
 function readRoute(hash) {
-  if (hash === '#guide' || hash === '#start') return { scope: hash.slice(1), id: null };
+  if (hash === '#start') return { scope: 'start', id: null };
   const match = /^#(guide|start)-(.+)$/.exec(hash);
-  if (!match && ['#time', '#install'].includes(hash)) return null;
+  if (!match && hash === '#install') return null;
   const id = match ? match[2] : hash.slice(1);
   const entry = entries.get(id);
   if (!entry || (match?.[1] === 'start' && entry.group.scope !== 'start')) return null;
   return { scope: entry.group.scope, id };
 }
 
-function indexState(scope) {
-  if (!indices.has(scope)) indices.set(scope, { query: '', scroll: 0, focus: null });
-  return indices.get(scope);
-}
-
-function renderIndex() {
-  const isGuide = route.scope === 'guide';
-  get('library-title').textContent = isGuide ? t('功能总览', 'All features') : t('使用入门', 'Getting started');
-  search.placeholder = isGuide ? t('查找功能', 'Find a feature') : t('查找指南', 'Find a guide');
+function renderDirectory(scope) {
+  const { search, list, count: counter, empty } = directories[scope];
+  const isGuide = scope === 'guide';
   const query = search.value.trim().toLocaleLowerCase();
   const sections = [];
   let count = 0;
-  for (const group of groups.filter(group => group.scope === route.scope)) {
+  for (const group of groups.filter(group => group.scope === scope)) {
     const matches = group.items.filter(f =>
       [f.id, ...f.title, ...f.summary, terms[f.id] || ''].join(' ').toLocaleLowerCase().includes(query)
     );
@@ -73,7 +68,7 @@ function renderIndex() {
     count += matches.length;
     const section = el('div', 'catalog-group');
     if (isGuide) {
-      const heading = el('h2', '', localized(group.name));
+      const heading = el('h3', '', localized(group.name));
       heading.append(el('small', '', String(matches.length)));
       section.append(heading);
     } else section.classList.add('guide-collection');
@@ -91,9 +86,9 @@ function renderIndex() {
     sections.push(section);
   }
   list.replaceChildren(...sections);
-  get('no-results').hidden = count > 0;
-  get('no-results').textContent = t('没有找到匹配项，试试其他关键词。', 'No matches. Try another search.');
-  get('search-count').textContent = t('找到 ' + count + ' 项', count + (count === 1 ? ' result' : ' results'));
+  empty.hidden = count > 0;
+  empty.textContent = t('没有找到匹配项，试试其他关键词。', 'No matches. Try another search.');
+  counter.textContent = t('找到 ' + count + ' 项', count + (count === 1 ? ' result' : ' results'));
 }
 
 function releaseScene() {
@@ -142,75 +137,77 @@ function renderDetail(keepFocus = false) {
   renderScene(keepFocus);
 }
 function paintLibrary(keepFocus = false) {
-  const { scope, id } = route;
-  const isGuide = scope === 'guide';
+  const { id, scope } = route;
   const back = get('guide-back');
-  const homeHash = homeOrigin ? (homeOrigin.hash || '#top') : (isGuide ? '#all-modules' : '#install');
-  back.href = id ? '#' + scope : homeHash;
-  get('back-label').textContent = id
-    ? (isGuide ? t('返回功能总览', 'All features') : t('返回使用入门', 'Getting started'))
-    : t('返回首页', 'Back to overview');
+  back.href = id ? '#' + scope : (homeOrigin ? (homeOrigin.hash || '#top') : '#install');
+  get('back-label').textContent = id ? (scope === 'guide' ? t('返回功能总览', 'All features')
+    : t('返回使用入门', 'Getting started')) : t('返回首页', 'Back to overview');
   const heading = id ? 'feature-title' : 'library-title';
   library.setAttribute('aria-labelledby', heading);
   document.querySelector('.skip-link').href = '#' + heading;
   get('guide-directory').hidden = Boolean(id);
   get('feature-detail').hidden = !id;
   if (id) renderDetail(keepFocus);
-  else renderIndex();
+  else renderDirectory('start');
 }
 
-function showLocation(restore = false) {
-  const old = route;
-  const next = readRoute(location.hash);
-  const canonical = next?.id ? detailHash(next.id) : homeAliases[location.hash];
-  if (canonical && canonical !== location.hash) history.replaceState(history.state, '', canonical);
-  if (renderedHash === location.hash) return;
-  renderedHash = location.hash;
+function restoreIndex(scope) {
+  const dir = directories[scope];
+  if (!dir.origin) return false;
+  const link = dir.list.querySelector('[data-feature="' + dir.origin.id + '"]');
+  if (!link) return false;
+  window.scrollTo(0, dir.origin.y);
+  link.focus({ preventScroll: true });
+  return true;
+}
+
+function showLocation() {
+  const previous = route;
+  const hash = aliases[location.hash] || location.hash;
+  const next = readRoute(hash);
+  const canonical = next?.id ? detailHash(next.id) : hash;
+  if (canonical !== location.hash) history.replaceState(history.state, '', canonical);
+  if (renderedHash === canonical) return;
+  renderedHash = canonical;
   releaseScene();
   route = next;
   selected = next?.id ?? null;
   library.hidden = !next;
+  get('library-footer').hidden = !next;
   landing.hidden = Boolean(next);
   if (next) {
-    const index = indexState(next.scope);
-    const returningToIndex = !next.id && (restore || old?.scope === next.scope);
-    if (!next.id && !returningToIndex) {
-      index.query = ''; index.focus = null; index.scroll = 0;
-    }
-    search.value = index.query;
     paintLibrary();
-    const heading = get(next.id ? 'feature-title' : 'library-title');
-    const origin = returningToIndex && index.focus ? list.querySelector('[data-feature="' + index.focus + '"]') : null;
-    (origin || heading).focus({ preventScroll: true });
-    window.scrollTo(0, returningToIndex ? index.scroll : 0);
+    if (next.id || previous?.scope !== 'start' || !restoreIndex('start')) {
+      window.scrollTo(0, 0);
+      get(next.id ? 'feature-title' : 'library-title').focus({ preventScroll: true });
+    }
   } else {
     document.querySelector('.skip-link').href = '#product';
-    const target = get(location.hash.slice(1));
-    if (location.hash === '#mic') window.dispatchEvent(new Event('vorsmate-home-shown'));
-    if (target) target.scrollIntoView({ block: 'start' });
-    else if (old) window.scrollTo(0, homeOrigin?.scroll ?? 0);
-    if (old && target) {
-      const first = target === document.body ? document.querySelector('.masthead .brand')
-        : target.matches('a,button,[tabindex]') ? target : target.querySelector('a,button');
-      first?.focus({ preventScroll: true });
+    const target = get(canonical.slice(1));
+    if (canonical === '#mic') window.dispatchEvent(new Event('vorsmate-home-shown'));
+    const restored = canonical === '#guide' && previous?.scope === 'guide' && restoreIndex('guide');
+    if (target && !restored) {
+      target.scrollIntoView({ block: 'start' });
+      if (previous && canonical === '#guide') get('catalog-title').focus({ preventScroll: true });
+    } else if (!target && previous && homeOrigin) {
+      const fromCatalog = homeOrigin.link?.dataset.feature && previous.scope === 'guide';
+      if (!fromCatalog || !restoreIndex('guide')) {
+        window.scrollTo(0, homeOrigin.y);
+        homeOrigin.link?.focus({ preventScroll: true });
+      }
     }
   }
   window.dispatchEvent(new Event('vorsmate-route'));
 }
 
-function rememberIndex() {
-  if (!route || route.id) return;
-  const index = indexState(route.scope);
-  index.query = search.value;
-  index.scroll = window.scrollY;
-  const active = document.activeElement?.closest('[data-feature]');
-  if (active) index.focus = active.dataset.feature;
-}
-
 function navigate(hash, link) {
-  if (!route) homeOrigin = { hash: location.hash, scroll: window.scrollY, link };
-  rememberIndex();
-  if (link?.dataset.feature && route && !route.id) indexState(route.scope).focus = link.dataset.feature;
+  if (!route) {
+    homeOrigin = { hash: location.hash, y: window.scrollY, link };
+    if (readRoute(hash)?.scope === 'guide' && !directories.guide.list.contains(link)) directories.guide.origin = null;
+  }
+  for (const dir of Object.values(directories)) {
+    if (link?.dataset.feature && dir.list.contains(link)) dir.origin = { id: link.dataset.feature, y: window.scrollY };
+  }
   if (location.hash !== hash) history.pushState(null, '', hash);
   showLocation();
 }
@@ -225,42 +222,44 @@ document.addEventListener('click', event => {
     target?.scrollIntoView({ block: 'start' });
     return;
   }
-  if (link.id === 'guide-back' && !route?.id && homeOrigin) {
+  if (link.id === 'guide-back' && route && !route.id && homeOrigin) {
     event.preventDefault();
     const url = new URL(location.href);
     url.hash = homeOrigin.hash;
     history.pushState(null, '', url);
     showLocation();
-    window.scrollTo(0, homeOrigin.scroll);
+    window.scrollTo(0, homeOrigin.y);
     homeOrigin.link?.focus({ preventScroll: true });
     return;
   }
-  if (!readRoute(link.hash) && !(route && (homeAliases[link.hash] || landing.contains(get(link.hash.slice(1))) || link.hash === '#top'))) return;
+  if (!readRoute(link.hash) && !(route && (aliases[link.hash] || landing.contains(get(link.hash.slice(1))) || link.hash === '#top'))) return;
   event.preventDefault();
   navigate(link.hash, link);
 });
 
-search.addEventListener('input', () => {
-  indexState(route.scope).query = search.value;
-  renderIndex();
-});
-search.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && search.value) {
-    event.preventDefault();
-    search.value = '';
-    indexState(route.scope).query = '';
-    renderIndex();
-  }
-  if (event.key === 'Enter') {
-    const first = list.querySelector('a');
-    if (first) { event.preventDefault(); navigate(first.hash, first); }
-  }
-});
+for (const [scope, dir] of Object.entries(directories)) {
+  dir.search.addEventListener('input', () => renderDirectory(scope));
+  dir.search.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && dir.search.value) {
+      event.preventDefault();
+      dir.search.value = '';
+      renderDirectory(scope);
+    }
+    if (event.key === 'Enter') {
+      const first = dir.list.querySelector('a');
+      if (first) { event.preventDefault(); navigate(first.hash, first); }
+    }
+  });
+}
+
 get('demo-reset').addEventListener('click', () => { states.delete(selected); renderScene(); });
-window.addEventListener('scroll', rememberIndex, { passive: true });
-window.addEventListener('hashchange', () => showLocation(true));
-window.addEventListener('popstate', () => showLocation(true));
-window.addEventListener('vorsmate-language', () => { if (route) paintLibrary(true); });
+window.addEventListener('hashchange', showLocation);
+window.addEventListener('popstate', showLocation);
+window.addEventListener('vorsmate-language', () => {
+  renderDirectory('guide');
+  if (route) paintLibrary(true);
+});
 window.addEventListener('pagehide', releaseScene);
 window.addEventListener('pageshow', event => { if (event.persisted && route?.id) renderScene(); });
+renderDirectory('guide');
 showLocation();

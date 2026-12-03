@@ -1,8 +1,8 @@
 # Vorsmate 产品介绍页 · Vorsmate for Mac
 
-整屏原色海岸上的菜单栏面板可以试用麦克风锁定、拔出和重连。往下依次比较同一负载下的两档风扇转速、在灯塔明信片上切换原文与译文、用周五晚上的双时钟对照两地日期。功能总览按信息、工具、系统列出 18 项模块，使用入门另列 6 篇指南。
+首屏的原色海岸与菜单栏面板可试用外麦锁定、拔出和重连。首页演示无人值守授权的截止方式、麦克风优先级排序、截图选区原位翻译。18 项功能按信息、工具、系统直接陈列，6 篇入门指南另设目录。页尾用灯塔照片承载正式版下载，旁边可展开安装步骤。
 
-Try disconnecting and reconnecting a locked USB microphone in the menu bar above the coast. Below, compare fan speeds, read a translation in its original frame, and move a slider to see Friday evening in Los Angeles. Browse 18 features or open the six getting-started guides. Each guide includes a hands-on demo and instructions for the Simplified Chinese Mac app.
+Try a USB mic in the menu bar above the coast, then set a sample authorization deadline, drag microphones into priority order, or translate a postcard in place. All 18 features are on the home page. The six getting-started guides have their own index. Download the Mac app at the lighthouse at the foot of the page.
 
 ## 构建与预览 · Build and preview
 
@@ -23,9 +23,9 @@ The page follows the browser’s light or dark preference and uses Vorsmate’s 
 
 首次访问跟随浏览器首选语言。点页首的语言链接可切换并记住选择，带 `?lang=zh` 或 `?lang=en` 的地址优先。切换语言会保留当前面板、选项和演示进度。
 
-- `#mic`、`#time`、`#capture` 打开首页的外麦锁定、时间换算和截图翻译示例。
-- `#features` 和 `#install` 分别定位代表功能和下载区。首页与下载区的主按钮直达正式版 DMG。
-- `#guide` 打开 18 项功能的可搜索目录。每项演示有独立链接，例如 [English microphone guide](http://127.0.0.1:8070/?lang=en#guide-audioInput)。
+- `#mic` 打开首屏外麦面板。`#unattended`、`#mic-order`、`#capture` 定位三个首页演示。
+- `#features` 定位代表功能，`#install` 直达灯塔下载区。两处主下载按钮均指向正式版 DMG。
+- `#guide` 与旧链接 `#all-modules` 定位首页的 18 项功能。每项演示有独立链接，例如 [English microphone guide](http://127.0.0.1:8070/?lang=en#guide-audioInput)。旧时间示例链接 `#time` 与 `#clock` 打开时间对照指南。
 - `#start` 打开 6 篇入门指南。安装指南可用 `#start-install` 或旧链接 `#guide-install` 打开。
 
 Choose **EN** or **中文** in the header to change language without resetting a demo. The site remembers your choice. A shared link can specify the language and feature. Demos use sample data in the browser and reset on reload.
