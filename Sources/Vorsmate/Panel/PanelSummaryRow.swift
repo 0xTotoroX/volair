@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 统一总览摘要、行内动作与可选导航，浅底分组卡片、内联展开卡片与内联提示。
+// [OUTPUT]: 共用标题和读数、单入口导航及独立的行内主操作，浅底分组卡片、内联展开卡片与内联提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -32,13 +32,11 @@ struct PanelSummaryRow: View {
 
     enum Navigation {
         case disclosure(expanded: Bool)
-        case settings(expanded: Bool)
         case detail
 
         var symbol: String {
             switch self {
             case .disclosure(let expanded): expanded ? "chevron.up" : "chevron.down"
-            case .settings(let expanded): expanded ? "chevron.up" : "slider.horizontal.3"
             case .detail: "chevron.right"
             }
         }
@@ -46,29 +44,9 @@ struct PanelSummaryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 18))
-                .foregroundStyle(symbolColor)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                HStack(spacing: 4) {
-                    if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
-                    Text(status)
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(statusColor)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(.system(size: 13))
-                .monospacedDigit()
-                .foregroundStyle(valueColor)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(value)
+            PanelRowContent(
+                title: title, symbol: symbol, symbolColor: symbolColor, status: status,
+                statusSymbol: statusSymbol, statusColor: statusColor, value: value, valueColor: valueColor)
             if pending {
                 ProgressView().controlSize(.mini).frame(width: 10)
             } else if let navigation {
@@ -99,33 +77,30 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var summaryIdentifier: String? = nil
     var accessibilityLabel: String? = nil
     var accessibilityValue: String? = nil
-    var navigation: PanelSummaryRow.Navigation? = .detail
+    var showsDetailIndicator = false
+    var statusBelowControls = false
     var open: (() -> Void)? = nil
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
-    @State private var hovering = false
-
     var body: some View {
-        HStack(spacing: 12) {
-            summaryButton
-            trailing()
-            if pending {
-                ProgressView().controlSize(.mini).frame(width: 10)
-            } else if let navigation, let open {
-                Button(action: open) {
-                    Image(systemName: navigation.symbol)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(hovering ? .primary : .secondary)
-                        .frame(width: 10, height: 24)
-                        .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                summaryButton
+                if pending {
+                    ProgressView().controlSize(.mini)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
+                trailing()
+                    .modifier(PanelActionStyle())
+            }
+            if statusBelowControls {
+                Text(status).font(.system(size: 12)).monospacedDigit()
+                    .foregroundStyle(statusColor)
+                    .padding(.leading, 36)
+                    .accessibilityHidden(accessibilityValue != nil)
             }
         }
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
-        .onHover { hovering = $0 }
     }
 
     @ViewBuilder
@@ -150,6 +125,32 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     }
 
     private var summaryContent: some View {
+        HStack(spacing: 8) {
+            PanelRowContent(
+                title: title, symbol: symbol, symbolColor: symbolColor, status: statusBelowControls ? "" : status,
+                statusSymbol: statusSymbol, statusColor: statusColor, value: value)
+            if showsDetailIndicator {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct PanelRowContent: View {
+    let title: String
+    let symbol: String
+    var symbolColor: Color = .primary
+    let status: String
+    var statusSymbol: String? = nil
+    var statusColor: Color = .secondary
+    var value: String? = nil
+    var valueColor: Color = .primary
+
+    var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 18))
@@ -168,20 +169,31 @@ struct PanelActionSummaryRow<Trailing: View>: View {
                     .foregroundStyle(statusColor)
                 }
             }
-            .lineLimit(1)
             .layoutPriority(1)
             Spacer(minLength: 0)
-            if let value {
+            if let value, !value.isEmpty {
                 Text(value)
                     .font(.system(size: 13))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(valueColor)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(value)
             }
         }
-        .contentShape(Rectangle())
+    }
+}
+
+private struct PanelActionStyle: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *), !reduceTransparency {
+            content.buttonStyle(.glass).controlSize(.small)
+        } else {
+            content.buttonStyle(.bordered).controlSize(.small)
+        }
     }
 }
 

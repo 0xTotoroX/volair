@@ -38,12 +38,9 @@ struct TranslationSectionView: View {
                 summaryIdentifier: "translate.expand",
                 accessibilityLabel: "截图设置",
                 accessibilityValue: expanded ? "已展开" : "已收起",
-                navigation: .settings(expanded: expanded),
                 open: { expanded.toggle() }
             ) {
                 Button("开始截图") { model.triggerScreenshot() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                     .disabled(model.busy)
                     .accessibilityIdentifier("translate.screenshot")
             }

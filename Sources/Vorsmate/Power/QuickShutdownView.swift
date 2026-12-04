@@ -40,8 +40,6 @@ struct ShutdownSummary: View {
                     Button("取消") {
                         controller.cancel()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                     .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
                 } else if !controller.executing {
@@ -51,8 +49,6 @@ struct ShutdownSummary: View {
                         Button("重启") { controller.start(.restart) }
                             .accessibilityIdentifier("shutdown.summary.restart")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
             }
             if forceCloseApps && controller.canCancel {

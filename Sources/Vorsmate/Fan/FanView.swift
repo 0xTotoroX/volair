@@ -1,6 +1,6 @@
 // [INPUT]: FanModel 实测状态、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
-// [OUTPUT]: 总览的档位菜单与实测读数；展开后可查看控制状态和设置固定转速。
-// [POS]: 总览中的风扇模块，快捷菜单和展开控件都经同一模型提交。
+// [OUTPUT]: 单风扇行内选档、多风扇菜单与实测读数；展开后可按风扇查看和调速。
+// [POS]: 总览中的风扇模块，摘要与展开区共用模式选择和模型提交。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -43,19 +43,28 @@ struct FanView: View {
     var enablesHelperInstallation = true
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
-    private var canSelectMode: Bool {
-        model.helperEnabled && model.controlConfirmed && !model.busy && model.competingApp == nil
+    private var showsModes: Bool {
+        model.helperEnabled && model.controlConfirmed && model.competingApp == nil
     }
 
     private var status: String {
         if model.needsApproval { return "等待授权" }
         if !model.helperEnabled { return "监控" }
         if !model.controlConfirmed { return "待确认" }
-        let choices = model.snapshot.profiles.values.map { FanControlChoice(profile: $0) }
-        if let choice = choices.first {
-            return choices.allSatisfy { $0 == choice } ? choice.title : "分别设置"
+        let choices = model.snapshot.fans.map { fan in
+            fan.selectedChoice(profile: model.snapshot.profiles[fan.id] ?? FanProfile())?.title ?? "外部控制"
         }
-        return model.snapshot.fans.contains(where: { $0.hardwareMode == 1 }) ? "外部控制" : "自动"
+        if let choice = choices.first {
+            return choices.allSatisfy { $0 == choice } ? choice : "分别设置"
+        }
+        return "暂无风扇"
+    }
+
+    private var singleFanWithMode: FanReading? {
+        guard model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first,
+            fan.selectedChoice(profile: model.snapshot.profiles[fan.id] ?? FanProfile()) != nil
+        else { return nil }
+        return fan
     }
 
     private var reading: String {
@@ -68,15 +77,17 @@ struct FanView: View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: "风扇", symbol: "fan",
-                status: canSelectMode ? reading : status,
-                value: canSelectMode ? nil : reading,
+                status: showsModes ? reading : status,
+                value: showsModes ? nil : reading,
                 pending: model.busy,
                 summaryIdentifier: "fans.expand",
                 accessibilityValue: "\(reading)，\(status)，\(expanded ? "已展开" : "已收起")",
-                navigation: .settings(expanded: expanded),
+                statusBelowControls: showsModes && singleFanWithMode != nil,
                 open: { expanded.toggle() }
             ) {
-                if canSelectMode && !model.snapshot.fans.isEmpty { modeMenu }
+                if showsModes && !model.snapshot.fans.isEmpty {
+                    quickMode.disabled(model.busy)
+                }
             }
             .help(
                 model.snapshot.controlTemperature.map { "核心热点温度；增强散热参考温度为 \(Int($0))°C，按持续升温调速。" }
@@ -100,8 +111,10 @@ struct FanView: View {
                             PanelInlineNotice(text: "\(competitor) 正在运行，调速前请先退出它。")
                         }
                         ForEach(model.snapshot.fans) { fan in
-                            FanControlRow(model: model, fan: fan)
-                                .disabled(!canSelectMode)
+                            FanControlRow(
+                                model: model, fan: fan, showsPicker: model.snapshot.fans.count > 1 || !showsModes
+                            )
+                            .disabled(!showsModes || model.busy)
                         }
                     }
                 }
@@ -120,6 +133,24 @@ struct FanView: View {
         }
     }
 
+    @ViewBuilder
+    private var quickMode: some View {
+        if let fan = singleFanWithMode {
+            ViewThatFits(in: .horizontal) {
+                FanModePicker(
+                    fan: fan, current: model.snapshot.profiles[fan.id] ?? FanProfile(),
+                    select: { select($0, for: fan) }
+                )
+                .fixedSize()
+                modeMenu
+            }
+            .layoutPriority(1)
+            .accessibilityIdentifier("fans.quickMode")
+        } else {
+            modeMenu.accessibilityIdentifier("fans.quickMode")
+        }
+    }
+
     private var modeMenu: some View {
         Menu(status) {
             if model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first {
@@ -135,19 +166,15 @@ struct FanView: View {
         .fixedSize()
         .accessibilityLabel("风扇档位")
         .accessibilityValue(status)
-        .accessibilityIdentifier("fans.quickMode")
     }
 
     @ViewBuilder
     private func modeOptions(for fan: FanReading) -> some View {
         let current = model.snapshot.profiles[fan.id] ?? FanProfile()
-        let selected = FanControlChoice(profile: current)
+        let selected = fan.selectedChoice(profile: current)
         ForEach(FanControlChoice.allCases, id: \.self) { choice in
             Button {
-                if choice == .custom { expanded = true }
-                if choice != .custom || current.mode != .fixed {
-                    model.configure(id: fan.id, profile: choice.profile(rpm: fan.initialFixedRPM))
-                }
+                select(choice, for: fan)
             } label: {
                 if choice == selected {
                     Label(choice.title, systemImage: "checkmark")
@@ -158,38 +185,65 @@ struct FanView: View {
             .disabled(choice == .custom && !fan.hasValidRange)
         }
     }
+
+    private func select(_ choice: FanControlChoice, for fan: FanReading) {
+        if choice == .custom {
+            guard fan.hasValidRange else { return }
+            expanded = true
+            if let current = model.snapshot.profiles[fan.id], FanControlChoice(profile: current) == .custom { return }
+        }
+        model.configure(id: fan.id, profile: choice.profile(rpm: fan.initialFixedRPM))
+    }
 }
 
 extension FanReading {
+    fileprivate func selectedChoice(profile: FanProfile) -> FanControlChoice? {
+        if hardwareMode == 1 && profile.mode == .system { return nil }
+        return FanControlChoice(profile: profile)
+    }
+
     fileprivate var initialFixedRPM: Double {
         min(maximumRPM, max(max(500, minimumRPM), actualRPM.rounded()))
+    }
+}
+
+private struct FanModePicker: View {
+    let fan: FanReading
+    let current: FanProfile
+    let select: (FanControlChoice) -> Void
+
+    var body: some View {
+        Picker(
+            "风扇 \(fan.id + 1) 模式",
+            selection: Binding(
+                get: { fan.selectedChoice(profile: current) }, set: { if let choice = $0 { select(choice) } })
+        ) {
+            ForEach(FanControlChoice.allCases, id: \.self) { choice in
+                Text(choice.title).tag(Optional(choice)).disabled(choice == .custom && !fan.hasValidRange)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .controlSize(.small)
+        .help("自动由系统调速，增强比均衡更早增加散热，自定义设置固定转速。")
     }
 }
 
 private struct FanControlRow: View {
     @ObservedObject var model: FanModel
     let fan: FanReading
+    let showsPicker: Bool
     @State private var rpm = 2000.0
     private var current: FanProfile { model.snapshot.profiles[fan.id] ?? FanProfile() }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                if model.snapshot.fans.count > 1 { Text("风扇 \(fan.id + 1)") }
-                // 显式闭包避免 Swift 6.3 将主线程方法转为 Binding setter 时崩溃。
-                Picker(
-                    "风扇 \(fan.id + 1) 模式",
-                    selection: Binding(get: { FanControlChoice(profile: current) }, set: { setChoice($0) })
-                ) {
-                    ForEach(FanControlChoice.allCases, id: \.self) { choice in
-                        Text(choice.title).tag(choice)
-                    }
+            if showsPicker {
+                HStack {
+                    if model.snapshot.fans.count > 1 { Text("风扇 \(fan.id + 1)") }
+                    FanModePicker(fan: fan, current: current, select: { setChoice($0) })
+                        .accessibilityIdentifier("fans.mode.\(fan.id)")
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("fans.mode.\(fan.id)")
-                .help("自动：系统调速。均衡：温和增加散热。增强：更早、更强地散热。自定义：固定转速。均衡和增强降温后交还系统，选择会保留。")
-                // 操作反馈统一在摘要行显示，分段控件不随处理中状态改变宽度。
             }
             if current.mode == .fixed, fan.hasValidRange {
                 VStack(alignment: .leading, spacing: 4) {
@@ -218,6 +272,7 @@ private struct FanControlRow: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("设置固定转速") { setChoice(.custom) }
+                            .disabled(!fan.hasValidRange)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
@@ -233,6 +288,11 @@ private struct FanControlRow: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
+            } else if !showsPicker {
+                Text(
+                    fan.hasValidRange ? "转速范围 \(Int(max(500, fan.minimumRPM)))–\(Int(fan.maximumRPM)) RPM" : "暂无可用转速范围"
+                )
+                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .onAppear {
@@ -244,6 +304,7 @@ private struct FanControlRow: View {
     }
 
     private func setChoice(_ choice: FanControlChoice) {
+        if choice == .custom && !fan.hasValidRange { return }
         model.configure(id: fan.id, profile: choice.profile(rpm: rpm))
     }
 }

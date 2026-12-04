@@ -1,5 +1,5 @@
 // [INPUT]: 用户选择的城市、可见面板的天气及行情读数。
-// [OUTPUT]: 工具页可原地展开的天气与行情，提供换城和三项报价。
+// [OUTPUT]: 信息页的天气与行情共用摘要及展开样式，提供换城和三项报价。
 // [POS]: 复用总览模块样式，天气及行情独立启停。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -12,6 +12,7 @@ struct WeatherSection: View {
     let client: WeatherMarketClient
     let visible: Bool
     @Binding var expanded: Bool
+    @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     let selectCity: (WeatherCity) -> Void
     let protectInteraction: (Bool) -> Void
     @State private var changingCity = false
@@ -39,35 +40,39 @@ struct WeatherSection: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("weather.summary")
             .accessibilityLabel("天气")
-            .accessibilityValue(summary + " " + (feed.value.map { degrees($0.temperature) } ?? ""))
+            .accessibilityValue(
+                [summary, feed.value.map { degrees($0.temperature) }, expanded ? "已展开" : "已收起"].compactMap { $0 }
+                    .joined(separator: "，"))
             if expanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let reading = feed.value {
-                        HStack {
-                            if let low = reading.low, let high = reading.high {
-                                Text("今日 \(degrees(low)) – \(degrees(high))")
+                PanelInlineCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let reading = feed.value {
+                            HStack {
+                                if let low = reading.low, let high = reading.high {
+                                    Text("今日 \(degrees(low)) – \(degrees(high))")
+                                }
+                                Spacer()
+                                Text(reading.observedAt.formatted(.dateTime.month().day().hour().minute()))
+                                    .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text(reading.observedAt.formatted(.dateTime.month().day().hour().minute()))
-                                .foregroundStyle(.secondary)
+                            .font(.callout)
                         }
-                        .font(.callout)
-                    }
-                    if city == nil || changingCity {
-                        WeatherCityPicker(client: client, protectInteraction: protectInteraction) { location in
-                            selectCity(location)
-                            changingCity = false
+                        if city == nil || changingCity {
+                            WeatherCityPicker(client: client, protectInteraction: protectInteraction) { location in
+                                selectCity(location)
+                                changingCity = false
+                            }
+                        } else {
+                            HStack {
+                                Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
+                                Spacer()
+                                Button("更换城市") { changingCity = true }
+                            }
+                            .font(.caption)
                         }
-                    } else {
-                        HStack {
-                            Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-                            Spacer()
-                            Button("更换城市") { changingCity = true }
-                        }
-                        .font(.caption)
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 12)
+                .padding(.horizontal, horizontalPadding).padding(.bottom, 12)
             }
         }
         .onChange(of: expanded) { _, open in if !open { changingCity = false } }
@@ -129,6 +134,7 @@ struct MarketsSection: View {
     let client: WeatherMarketClient
     let visible: Bool
     @Binding var expanded: Bool
+    @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -145,18 +151,20 @@ struct MarketsSection: View {
             .accessibilityLabel(PluginID.markets.title)
             .accessibilityValue(expanded ? "已展开" : "已收起")
             if expanded {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(MarketInstrument.allCases, id: \.self) { instrument in
-                        if let feed = feeds[instrument] {
-                            MarketPriceRow(instrument: instrument, feed: feed)
-                                .task(id: visible) {
-                                    guard visible else { return }
-                                    await feed.watch { try await client.quote(instrument) }
-                                }
+                PanelInlineCard {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(MarketInstrument.allCases, id: \.self) { instrument in
+                            if let feed = feeds[instrument] {
+                                MarketPriceRow(instrument: instrument, feed: feed)
+                                    .task(id: visible) {
+                                        guard visible else { return }
+                                        await feed.watch { try await client.quote(instrument) }
+                                    }
+                            }
                         }
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 12)
+                .padding(.horizontal, horizontalPadding).padding(.bottom, 12)
             }
         }
     }
