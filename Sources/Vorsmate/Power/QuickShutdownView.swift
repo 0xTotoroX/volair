@@ -316,20 +316,19 @@ struct QuickShutdownView: View {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                             .accessibilityLabel(controller.status)
                     } else {
-                        Button {
-                            controller.cancel()
-                        } label: {
-                            Text("取消" + action.title).frame(maxWidth: .infinity)
-                        }.buttonStyle(PanelCommandButtonStyle(tint: .accentColor)).keyboardShortcut(.cancelAction)
-                            .accessibilityIdentifier(
-                                "shutdown.cancel")
+                        Button("取消" + action.title) { controller.cancel() }
+                            .buttonStyle(PanelCommandButtonStyle(tint: .accentColor))
+                            .keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier("shutdown.cancel")
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 } else {
                     HStack(spacing: 8) {
+                        Spacer(minLength: 0)
                         Button {
                             controller.start(.shutdown)
                         } label: {
-                            Label("关机", systemImage: "power").frame(maxWidth: .infinity)
+                            Text("关机")
                         }
                         .buttonStyle(
                             PanelCommandButtonStyle(
