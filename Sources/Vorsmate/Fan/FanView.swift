@@ -88,7 +88,7 @@ struct FanView: View {
                     ?? "核心热点温度。此 Mac 暂无已核验的增强参考温度，自动模式由系统控制。")
 
             if expanded {
-                PanelInlineCard(padding: 0) {
+                PanelInlineCard {
                     VStack(alignment: .leading, spacing: 12) {
                         if !model.helperEnabled {
                             HStack {
@@ -111,9 +111,6 @@ struct FanView: View {
                             .disabled(!showsModes || model.busy)
                         }
                     }
-                    .padding(.leading, PanelRowContent.titleInset)
-                    .padding(.trailing, 12)
-                    .padding(.vertical, 12)
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

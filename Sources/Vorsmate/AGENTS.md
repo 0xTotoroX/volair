@@ -23,7 +23,7 @@
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
-- Screenshot/TranslationPanelView.swift：总览的「开始截图」按钮、就地展开的快捷键 / 双引擎预设 / 密钥 / 语种设置。
+- Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的快捷键 / 双引擎预设 / 密钥 / 语种设置。
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。

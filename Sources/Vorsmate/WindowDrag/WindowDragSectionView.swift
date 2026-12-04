@@ -39,7 +39,7 @@ struct WindowDragSectionView: View {
             if expanded {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        PanelChoiceMenu(title: "窗口拖动修饰键", current: "选择修饰键") {
+                        PanelChoiceMenu(title: "窗口拖动修饰键", current: "修饰键") {
                             Picker("修饰键", selection: Binding(get: { monitor.modifier }, set: { setModifier($0) })) {
                                 ForEach(WindowDragModifier.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
@@ -48,9 +48,9 @@ struct WindowDragSectionView: View {
                         }
                         .accessibilityIdentifier("windowDrag.modifier")
                         if monitor.status == .permissionRequired {
-                            Button("打开辅助功能设置") { monitor.openAccessibilitySettings() }
+                            Button("辅助功能") { monitor.openAccessibilitySettings() }
                         } else if monitor.status == .unavailable {
-                            Button("重新启动监听") { monitor.refresh() }
+                            Button("重试") { monitor.refresh() }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

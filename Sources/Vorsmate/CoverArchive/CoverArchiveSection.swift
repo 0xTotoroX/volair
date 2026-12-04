@@ -101,7 +101,8 @@ struct CoverArchiveSection: View {
                 accessibilityValue: "\(model.phase.status)，\(expanded ? "已展开" : "已收起")",
                 open: detail == nil ? nil : { expanded.toggle() }
             ) {
-                Button("收藏当前封面") { model.save() }
+                Button("收藏") { model.save() }
+                    .accessibilityLabel("收藏当前封面")
                     .disabled(model.phase == .saving)
                     .accessibilityIdentifier("coverArchive.save")
             }

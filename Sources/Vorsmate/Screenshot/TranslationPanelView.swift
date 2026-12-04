@@ -1,5 +1,5 @@
 // [INPUT]: TranslationModel 状态、PanelSummaryRow、双引擎与预设配置及键盘录制回调。
-// [OUTPUT]: 总览的「开始截图」按钮，以及原地展开的快捷键和翻译设置。
+// [OUTPUT]: 总览的「截图」按钮，以及沿标题起线展开的快捷键和翻译设置。
 // [POS]: PanelView 内可选的截图模块；编辑接口参数与录制快捷键时保护弹层。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -41,10 +41,10 @@ struct TranslationSectionView: View {
                 open: { expanded.toggle() }
             ) {
                 if model.needsScreenCapturePermission {
-                    Button("打开录屏设置") { model.openScreenCaptureSettings() }
+                    Button("录屏设置") { model.openScreenCaptureSettings() }
                         .accessibilityIdentifier("translate.openScreenCaptureSettings")
                 } else {
-                    Button("开始截图") { model.triggerScreenshot() }
+                    Button("截图") { model.triggerScreenshot() }
                         .disabled(model.busy)
                         .accessibilityIdentifier("translate.screenshot")
                 }
@@ -86,18 +86,15 @@ struct TranslationSectionView: View {
     }
 
     private var settingsGroup: some View {
-        PanelInlineCard(padding: 0) {
+        PanelInlineCard(verticalPadding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 shortcutRow
-                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
 
                 engineRow
-                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
 
                 targetLanguageRow
-                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
             }
         }
@@ -147,12 +144,12 @@ struct TranslationSectionView: View {
                     let shortcut = model.preferences.screenshotShortcut
                     PanelChoiceMenu(title: "截图快捷键", current: "设置") {
                         Text(shortcut.displayTitle)
-                        Button("录入快捷键") {
+                        Button("录入") {
                             recordingMessage = nil
                             recordingShortcut = true
                         }
                         if shortcut.enabled && shortcut.isValid {
-                            Button("清除快捷键") {
+                            Button("清除") {
                                 recordingMessage = nil
                                 var next = model.preferences
                                 next.screenshotShortcut.enabled = false
@@ -178,19 +175,20 @@ struct TranslationSectionView: View {
                 Text("翻译引擎")
                     .font(.callout)
                 Spacer(minLength: 8)
-                Picker(
-                    "翻译引擎",
-                    selection: Binding(
-                        get: { model.preferences.engine },
-                        set: { model.switchEngine($0) })
-                ) {
-                    ForEach(TranslationEngine.allCases) { engine in
-                        Text(engine.title).tag(engine)
+                PanelChoiceMenu(title: "翻译引擎", current: model.preferences.engine.title) {
+                    Picker(
+                        "翻译引擎",
+                        selection: Binding(
+                            get: { model.preferences.engine },
+                            set: { model.switchEngine($0) })
+                    ) {
+                        ForEach(TranslationEngine.allCases) { engine in
+                            Text(engine.title).tag(engine)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
                 .accessibilityIdentifier("translate.engine")
             }
 
@@ -308,22 +306,23 @@ struct TranslationSectionView: View {
 
     private var targetLanguageRow: some View {
         HStack(spacing: 8) {
-            Text("目标语种")
+            Text("目标语言")
                 .font(.callout)
             Spacer(minLength: 8)
-            Picker(
-                "目标语种",
-                selection: Binding(
-                    get: { model.preferences.targetLanguage },
-                    set: { model.switchTargetLanguage($0) })
-            ) {
-                ForEach(TranslationTargetLanguage.allCases) { target in
-                    Text(target.title).tag(target)
+            PanelChoiceMenu(title: "目标语言", current: model.preferences.targetLanguage.title) {
+                Picker(
+                    "目标语言",
+                    selection: Binding(
+                        get: { model.preferences.targetLanguage },
+                        set: { model.switchTargetLanguage($0) })
+                ) {
+                    ForEach(TranslationTargetLanguage.allCases) { target in
+                        Text(target.title).tag(target)
+                    }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
             .accessibilityIdentifier("translate.targetLanguage")
         }
     }
