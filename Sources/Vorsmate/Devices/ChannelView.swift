@@ -1,5 +1,5 @@
 // [INPUT]: ChannelController、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
-// [OUTPUT]: 选择、模式、原生拖动优先级与恢复／离线／发射器就绪反馈。
+// [OUTPUT]: 标题行模式菜单、展开设备列表、原生拖动优先级与恢复／离线反馈。
 // [POS]: 三种选择通道复用的界面；由 PanelView 装配，不承担面板生命周期。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -47,15 +47,12 @@ struct ChannelView: View {
                 accessibilityValue: "\(currentName)，\(status)，\(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                if controller.error != nil {
-                    Button("重试") { controller.retry() }
-                        .disabled(controller.pending)
-                }
+                modeMenu
             }
 
             if expanded {
-                PanelInlineCard(padding: 0) {
-                    controls
+                PanelInlineCard(leadingContentInset: SourceList.titleInset, verticalPadding: 10) {
+                    sources
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)
@@ -75,27 +72,28 @@ struct ChannelView: View {
         }
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("管理模式").font(.callout).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                PanelChoiceMenu(title: controller.channel.title + "管理模式", current: modeTitle) {
-                    Picker(
-                        "管理模式",
-                        selection: Binding(get: { controller.mode }, set: { controller.setMode($0) })
-                    ) {
-                        Text("关闭").tag("off")
-                        Text("自动").tag("auto")
-                        Text("锁定").tag("locked")
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-                .accessibilityIdentifier("selection.mode.\(controller.channel.rawValue)")
+    private var modeMenu: some View {
+        PanelChoiceMenu(title: controller.channel.title + "管理模式", current: modeTitle) {
+            Picker(
+                "管理模式",
+                selection: Binding(get: { controller.mode }, set: { controller.setMode($0) })
+            ) {
+                Text("关闭").tag("off")
+                Text("自动").tag("auto")
+                Text("锁定").tag("locked")
             }
-            .padding(.leading, SourceList.titleInset)
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if controller.error != nil {
+                Button("重试") { controller.retry() }
+                    .disabled(controller.pending)
+            }
+        }
+        .accessibilityIdentifier("selection.mode.\(controller.channel.rawValue)")
+    }
 
+    private var sources: some View {
+        VStack(alignment: .leading, spacing: 8) {
             SourceList(controller: controller)
                 .opacity(controller.mode == "off" ? 0.65 : 1)
                 .frame(
@@ -119,8 +117,5 @@ struct ChannelView: View {
                     .padding(.leading, SourceList.titleInset)
             }
         }
-        .padding(.leading, PanelRowContent.titleInset - SourceList.titleInset)
-        .padding(.trailing, 12)
-        .padding(.vertical, 10)
     }
 }

@@ -42,7 +42,7 @@ struct ShutdownSummary: View {
                     .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
                 } else if !controller.executing {
-                    PanelChoiceMenu(title: "电源操作", current: "电源操作") {
+                    PanelChoiceMenu(title: "电源操作", current: "电源") {
                         Button("关机") { controller.start(.shutdown) }
                             .accessibilityIdentifier("shutdown.summary.start")
                         Button("重启") { controller.start(.restart) }

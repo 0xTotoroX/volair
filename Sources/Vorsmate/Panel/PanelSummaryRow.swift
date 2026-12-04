@@ -272,12 +272,15 @@ struct PanelSectionCard<Content: View>: View {
 }
 
 struct PanelInlineCard<Content: View>: View {
-    var padding: CGFloat = 12
+    var leadingContentInset: CGFloat = 0
+    var verticalPadding: CGFloat = 12
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
-            .padding(padding)
+            .padding(.leading, PanelRowContent.titleInset - leadingContentInset)
+            .padding(.trailing, 12)
+            .padding(.vertical, verticalPadding)
             .background(
                 Color.primary.opacity(0.035),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)

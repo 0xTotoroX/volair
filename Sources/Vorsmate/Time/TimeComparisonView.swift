@@ -6,6 +6,8 @@ import SwiftUI
 import VorsmateCore
 
 struct TimeComparisonView: View {
+    private let clockHorizontalPadding: CGFloat = 8
+
     @Binding var isExpanded: Bool
     let panelVisible: Bool
     var protectInteraction: (Bool) -> Void = { _ in }
@@ -95,6 +97,8 @@ struct TimeComparisonView: View {
                 clock(
                     "\(comparisonZone.title) · \(value.pacific.abbreviation)", reading: value.pacific, region: .pacific)
             }
+            .padding(.leading, PanelRowContent.titleInset - clockHorizontalPadding)
+            .padding(.trailing, 12)
             HStack(spacing: 8) {
                 Text(value.differenceLabel)
                 Spacer(minLength: 4)
@@ -110,6 +114,8 @@ struct TimeComparisonView: View {
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
+            .padding(.leading, PanelRowContent.titleInset)
+            .padding(.trailing, 12)
 
             PanelInlineCard {
                 VStack(spacing: 10) {
@@ -146,7 +152,7 @@ struct TimeComparisonView: View {
                 Text("\(reading.month)月\(reading.day)日").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, clockHorizontalPadding)
             .padding(.vertical, 7)
             .background(
                 active ? Color.accentColor.opacity(0.08) : Color.clear,

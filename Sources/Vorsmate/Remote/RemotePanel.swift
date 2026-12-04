@@ -257,7 +257,7 @@ struct RemotePanel: View {
                             Spacer()
                             PanelChoiceMenu(title: "按键快捷键", current: "设置") {
                                 Text(action.keycaps.joined(separator: " "))
-                                Button("重新录入快捷键") { beginCapture(state.revision) }
+                                Button("录入") { beginCapture(state.revision) }
                             }
                             .accessibilityIdentifier("remote.record")
                         }

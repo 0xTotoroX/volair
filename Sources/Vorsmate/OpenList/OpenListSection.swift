@@ -187,11 +187,11 @@ struct OpenListSection: View {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 8) {
                         if model.error == .missingConnector {
-                            Button("打开配置目录") { model.settings() }
+                            Button("配置目录") { model.settings() }
                                 .accessibilityIdentifier("openList.settings")
                         } else {
                             PanelChoiceMenu(title: "网盘管理", current: "管理") {
-                                Button("打开 OpenList") { model.perform(.site) }
+                                Button("OpenList") { model.perform(.site) }
                                     .accessibilityIdentifier("openList.site")
                                 Button("rclone 管理") { model.perform(.web) }
                                     .accessibilityIdentifier("openList.web")

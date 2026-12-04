@@ -66,7 +66,7 @@ struct WeatherSection: View {
                             HStack {
                                 Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                                 Spacer()
-                                Button("更换城市") { changingCity = true }
+                                Button("换城") { changingCity = true }
                             }
                             .font(.caption)
                         }
