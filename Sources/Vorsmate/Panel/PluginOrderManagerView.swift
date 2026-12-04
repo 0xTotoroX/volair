@@ -7,6 +7,8 @@ import VorsmateCore
 
 struct PluginOrderManagerView: View {
     @ObservedObject var model: AppModel
+    let protectInteraction: (Bool) -> Void
+    let openRemoteKeys: () -> Void
     let back: () -> Void
 
     var body: some View {
@@ -34,6 +36,10 @@ struct PluginOrderManagerView: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 14)
+
+            shortcutSettings
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
 
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(PluginCategory.allCases) { category in
@@ -89,6 +95,47 @@ struct PluginOrderManagerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
+        }
+    }
+
+    private var shortcutSettings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("快捷键", systemImage: "keyboard")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            PanelSectionCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenshotShortcutSettings(model: model.translation, protectInteraction: protectInteraction)
+                    HStack {
+                        Text("窗口拖动").font(.callout)
+                        Spacer(minLength: 8)
+                        PanelChoiceMenu(title: "窗口拖动触发键", current: "设置") {
+                            Picker(
+                                "触发键",
+                                selection: Binding(
+                                    get: { model.windowDrag.modifier }, set: { model.setWindowDragModifier($0) })
+                            ) {
+                                ForEach(WindowDragModifier.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
+                        }
+                        .accessibilityIdentifier("windowDrag.modifier")
+                    }
+                    if model.availablePlugins.contains(.remote) {
+                        HStack {
+                            Text("遥控器").font(.callout)
+                            Spacer(minLength: 8)
+                            Button("键位", action: openRemoteKeys)
+                                .buttonStyle(PanelCommandButtonStyle())
+                                .disabled(!model.enabledPlugins.contains(.remote))
+                                .accessibilityIdentifier("plugins.remoteKeys")
+                        }
+                    }
+                }
+                .padding(14)
+            }
         }
     }
 

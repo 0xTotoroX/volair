@@ -18,6 +18,7 @@ struct PreviewOptions {
     var longList: Bool { flags.contains("--preview-long-list") }
     var offlineTasks: Bool { flags.contains("--preview-tasks-offline") }
     var translationWindow: Bool { flags.contains("--preview-translate-window") }
+    var pluginManager: Bool { flags.contains("--preview-plugin-manager") }
     var unattendedDeadline: Bool { flags.contains("--preview-unattended-deadline") }
     var unattendedRestore: Bool { flags.contains("--preview-unattended-restore") }
     var unattendedActive: Bool { unattendedDeadline || flags.contains("--preview-unattended-active") }
@@ -32,14 +33,13 @@ struct PreviewOptions {
 
     var initialSection: PluginID? {
         if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
-        if windowDrag { return .windowDrag }
         if tasksDetail { return .tasks }
         return nil
     }
 
     var initialCategory: PluginCategory? {
         if let initialSection { return initialSection.defaultCategory }
-        if translation || toolIntegrations || flags.contains("--preview-mission-control-close")
+        if windowDrag || translation || toolIntegrations || flags.contains("--preview-mission-control-close")
             || flags.contains("--preview-mole")
         {
             return .tools

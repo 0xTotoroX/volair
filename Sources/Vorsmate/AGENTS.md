@@ -3,6 +3,7 @@
 > L2 | 父级: ../../AGENTS.md
 
 - Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、一键关机与无人值守授权菜单栏常显及右键快速操作、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
+- Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
 - Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单范围 / 拖动 / 键盘 / 自动化保护；仅面板可见时观察，不影响后台管理。
@@ -12,7 +13,8 @@
 - Panel/PanelView.swift：总览页的三分类导航、动态分组、原地展开与详情切换；内容超过屏幕适配上限后滚动。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
-- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，跟随总览的分类和组内排序，待办固定在信息末项。
+- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，集中管理快捷键和遥控器键位入口，跟随总览的分类和组内排序，待办固定在信息末项。
+- Panel/ShortcutSettings.swift：截图快捷键的查看、录入、清除和面板焦点保护。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
 - Devices/SourceRow.swift：原生行内容、离线状态 / 移除、辅助动作和可中断弹簧；轻微抬起，系统减少动态效果时停用动画。
@@ -23,9 +25,9 @@
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
-- Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的快捷键 / 双引擎预设 / 密钥 / 语种设置。
+- Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的双引擎预设、密钥与语种设置。
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
-- WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
+- WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、监听异常和辅助功能授权入口。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
 - OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停、OpenList 首页及 rclone 管理入口，保留在途操作结果。

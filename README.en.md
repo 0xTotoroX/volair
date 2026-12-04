@@ -41,7 +41,7 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Markets | Expand to see the Nasdaq-100, SOL in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
 | Tasks | View Apple Reminders in the Project group. Use the plus beside a list to add a task, click its title to edit, or click its circle to complete it. Requires the separately installed Reminders Connector, which you can open from Tasks. Obsidian and the browser can use the same connection. The connector currently requires Apple Silicon and macOS 27.2 or later. |
 | Screenshot & Translation | Trigger window-snapping screen capture by hotkey, annotate with rectangles, arrows, or freehand ink, copy offline OCR text, translate in place via macOS Translation or a custom OpenAI-compatible endpoint, and pin scalable translucent stickers. |
-| Window Drag | Grant Vorsmate Accessibility access, then hold Option and drag anywhere inside a movable window with the left mouse button. Choose a different modifier under Tools → Window Drag. |
+| Window Drag | Grant Vorsmate Accessibility access, then hold Option and drag inside a movable window with the left mouse button. Choose a different modifier under More → Modules → Shortcuts. |
 | Close windows in Mission Control | Hover over a window thumbnail and click × to close it. Requires Accessibility permission. The app handles its own unsaved documents. |
 | System cleanup | Run the default cleanup from an installed Mole CLI. The job continues with the panel closed and reports the space reclaimed. |
 | Xiaomi Remote | Place the built `VorsmateRemote.app` beside `Vorsmate.app` to map RC003 buttons to per-app shortcuts, gestures, and hold-to-repeat, with voice input via MiRemoteV 2ch. |
@@ -98,6 +98,7 @@ Release outputs go to `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md#本地开�
 - [Fan control rules](docs/fan-control.md)
 - [Unattended Authorization](docs/unattended-auth.md)
 - [Xiaomi Remote setup (Chinese)](docs/remote.md)
+- [Local command-line interface (Chinese)](docs/cli.md)
 - [Update mechanism and publishing](docs/updates.md)
 - [Menu bar design notes (Chinese)](DESIGN.md)
 
