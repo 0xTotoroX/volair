@@ -36,7 +36,7 @@ final class SourceRow: NSView {
         state.font = .systemFont(ofSize: 12)
         state.textColor = .secondaryLabelColor
         tick.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "当前使用")
-        tick.contentTintColor = PanelAccent.native
+        tick.contentTintColor = .controlAccentColor
         remove.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "移除离线项目")
         remove.isBordered = false
         remove.target = self
