@@ -209,6 +209,12 @@ struct UnattendedAuthView: View {
             if expanded {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 14) {
+                        if controller.isEnabled, let deadline = controller.deadline {
+                            LabeledContent(
+                                "剩余时间",
+                                value: UnattendedAuthStatusFormatter.remainingText(until: deadline, now: controller.now)
+                            ).monospacedDigit()
+                        }
                         if controller.hasSavedPassword { passwordMenu }
                         if showsPasswordEditor { passwordBar }
                         if !controller.accessibilityTrusted { accessibilityBar }

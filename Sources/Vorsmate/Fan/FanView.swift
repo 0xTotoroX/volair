@@ -94,6 +94,7 @@ struct FanView: View {
             if expanded && hasDetails {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 12) {
+                        Text(reading).monospacedDigit()
                         if !model.helperEnabled {
                             HStack {
                                 Text(model.needsApproval ? "等待系统授权" : "监控中").foregroundStyle(.secondary)

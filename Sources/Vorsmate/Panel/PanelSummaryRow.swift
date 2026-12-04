@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 共用标题、单色线框图标与读数，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
+// [OUTPUT]: 固定的图标与标题行、收起时的统一摘要，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角、弹簧动效与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -10,6 +10,8 @@ private struct PanelRowHorizontalPaddingKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    @Entry var panelModuleExpanded = false
+
     var panelRowHorizontalPadding: CGFloat {
         get { self[PanelRowHorizontalPaddingKey.self] }
         set { self[PanelRowHorizontalPaddingKey.self] = newValue }
@@ -20,23 +22,13 @@ struct PanelSummaryRow: View {
     let title: String
     let symbol: String
     let status: String
-    var statusSymbol: String? = nil
-    var statusColor: Color = .secondary
-    let value: String
-    var pending = false
-    var prominentReadout = false
-    var horizontalPadding: CGFloat? = nil
-    @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
+    @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     var body: some View {
-        PanelRowContent(
-            title: title, symbol: symbol, status: status,
-            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending,
-            prominentReadout: prominentReadout
-        )
-        .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        PanelRowContent(title: title, symbol: symbol, status: status, value: nil, readoutLineLimit: 1)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
     }
 
 }
@@ -49,7 +41,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var statusColor: Color = .secondary
     let value: String?
     var pending = false
-    var prominentReadout = false
+    var readoutLineLimit = 2
     var iconImage: NSImage? = nil
     var horizontalPadding: CGFloat? = nil
     var summaryIdentifier: String? = nil
@@ -59,7 +51,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             summaryButton
             trailing()
                 .buttonStyle(PanelCommandButtonStyle())
@@ -85,7 +77,9 @@ struct PanelActionSummaryRow<Trailing: View>: View {
                 button
             }
         } else {
-            summaryContent.accessibilityElement(children: .combine)
+            summaryContent
+                .environment(\.panelModuleExpanded, false)
+                .accessibilityElement(children: .combine)
         }
     }
 
@@ -93,7 +87,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
         PanelRowContent(
             title: title, symbol: symbol, status: status,
             statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending,
-            prominentReadout: prominentReadout, iconImage: iconImage
+            readoutLineLimit: readoutLineLimit, iconImage: iconImage
         )
         .contentShape(Rectangle())
     }
@@ -111,33 +105,38 @@ struct PanelRowContent: View {
     var statusColor: Color = .secondary
     var value: String? = nil
     var pending = false
-    var prominentReadout = false
+    var readoutLineLimit = 2
     var iconImage: NSImage? = nil
     @Environment(\.panelTitleDrag) private var reorder
+    @Environment(\.panelModuleExpanded) private var expanded
 
     private var readout: String {
         [status, value ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(spacing: Self.columnSpacing) {
+        HStack(alignment: .top, spacing: Self.columnSpacing) {
             PanelModuleIcon(symbol: symbol, image: iconImage, size: 18)
                 .foregroundStyle(.primary)
-                .frame(width: Self.iconWidth)
+                .frame(width: Self.iconWidth, height: PanelControlMetrics.height)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                    .fixedSize(horizontal: true, vertical: false)
-                if pending || !readout.isEmpty {
+                HStack(spacing: 4) {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                        .fixedSize(horizontal: true, vertical: false)
+                    if expanded && pending { ProgressView().controlSize(.mini) }
+                }
+                .frame(minHeight: PanelControlMetrics.height)
+                if !expanded && (pending || !readout.isEmpty) {
                     HStack(spacing: 4) {
                         if pending { ProgressView().controlSize(.mini) }
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
                         if !readout.isEmpty {
                             Text(readout)
-                                .lineLimit(prominentReadout ? 1 : 2)
+                                .lineLimit(readoutLineLimit)
                                 .help(readout)
                         }
                     }
-                    .font(.system(size: prominentReadout ? 14 : 12))
+                    .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(statusColor)
                 }

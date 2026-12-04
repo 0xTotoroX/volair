@@ -27,8 +27,7 @@ struct GitHubContributionsView: View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: PluginID.githubContributions.title, symbol: PluginID.githubContributions.symbol,
-                status: summary, statusColor: stale || feed.value == nil ? .secondary : .primary,
-                value: nil, prominentReadout: true, iconImage: PanelModuleIcon.github,
+                status: summary, value: nil, readoutLineLimit: 1, iconImage: PanelModuleIcon.github,
                 summaryIdentifier: "githubContributions.summary",
                 accessibilityValue: "\(summary)，\(expanded ? "已展开" : "已收起")",
                 open: feed.value == nil ? nil : { expanded.toggle() }
@@ -43,7 +42,10 @@ struct GitHubContributionsView: View {
             }
             if expanded, let calendar = feed.value {
                 PanelInlineCard {
-                    ContributionGrid(calendar: calendar)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if stale { Text("上次数据").font(.callout).foregroundStyle(.secondary) }
+                        ContributionGrid(calendar: calendar)
+                    }
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

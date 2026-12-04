@@ -59,15 +59,14 @@ struct TimeComparisonView: View {
         let date = selectedDate ?? now
         let value = TimeComparison(at: date, localTimeZone: localTimeZone, comparisonZone: comparisonZone)
         let reading = "当地 \(value.local.time) · \(comparisonZone.title) \(value.pacific.time)"
-        let status = isExpanded ? "" : (selectedDate == nil ? reading : "换算 · " + reading)
+        let status = selectedDate == nil ? reading : "换算 · " + reading
         let accessibilityPrefix = selectedDate == nil ? "" : "换算，"
         return VStack(spacing: 0) {
             Button {
                 isExpanded.toggle()
             } label: {
                 PanelSummaryRow(
-                    title: PluginID.time.title, symbol: PluginID.time.symbol, status: status,
-                    statusColor: .primary, value: "", prominentReadout: true)
+                    title: PluginID.time.title, symbol: PluginID.time.symbol, status: status)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.time.title)

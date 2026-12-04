@@ -337,9 +337,13 @@ struct RemoteRow: View {
             }
             if expanded {
                 PanelInlineCard {
-                    RemotePanel(
-                        plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
-                        recording: Binding(get: { recording }, set: setRecording))
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let error = plugin.actionError { PanelInlineNotice(text: error, isError: true) }
+                        if editor != nil, appID != active { Text("编辑 " + editingName).font(.callout) }
+                        RemotePanel(
+                            plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
+                            recording: Binding(get: { recording }, set: setRecording))
+                    }
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

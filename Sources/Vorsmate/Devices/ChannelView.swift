@@ -90,6 +90,7 @@ struct ChannelView: View {
 
     private var sources: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !status.isEmpty { Text(status).font(.callout).foregroundStyle(.secondary) }
             SourceList(controller: controller)
                 .opacity(controller.mode == "off" ? 0.65 : 1)
                 .frame(
