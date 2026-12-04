@@ -130,7 +130,6 @@ struct TypelessRecoveryPanel: View {
                             snapshot.modifiers.isEmpty
                                 ? "未检测到 Control、Option 或 Fn" : snapshot.modifiers.joined(separator: "、"),
                             id: "modifiers")
-                        Divider()
                         diagnosticRow("小米遥控器", snapshot.remoteConnection.title, id: "remote")
                         diagnosticRow("Vorsmate 接管", snapshot.remoteTakeover.title, id: "takeover")
                     }

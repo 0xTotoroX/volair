@@ -212,9 +212,6 @@ struct PanelView: View {
                         }
                         .accessibilityIdentifier("plugins.order")
 
-                        if model.canManageLogin || (!model.preview && !model.development) || model.preview {
-                            Divider()
-                        }
                         if model.canManageLogin {
                             Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
                         }
@@ -229,7 +226,6 @@ struct PanelView: View {
                             }.accessibilityIdentifier("typeless.open")
                         }
 
-                        Divider()
                         Button("关于 Vorsmate") {
                             NSApp.orderFrontStandardAboutPanel(options: [
                                 .applicationName: "Vorsmate",
@@ -295,12 +291,8 @@ struct PanelView: View {
                 .padding(.horizontal, 16)
             } else {
                 let isSystem = category == .system
-                let boundary = isSystem ? systemGroupBoundary(in: categoryPlugins) : nil
                 let rows = VStack(spacing: 0) {
-                    ForEach(Array(categoryPlugins.enumerated()), id: \.element) { index, id in
-                        if isSystem ? id == boundary : index > 0 {
-                            Divider().padding(.horizontal, 14)
-                        }
+                    ForEach(categoryPlugins) { id in
                         pluginView(id).id(id)
                     }
                 }
@@ -315,14 +307,6 @@ struct PanelView: View {
             }
         }
         .padding(.bottom, 12)
-    }
-
-    private func systemGroupBoundary(in plugins: [PluginID]) -> PluginID? {
-        // 手动排序可以交错两组；只有可见模块能分成完整的两组时才画线。
-        let boundaries = zip(plugins, plugins.dropFirst()).filter { previous, next in
-            (previous.channel == nil) != (next.channel == nil)
-        }
-        return boundaries.count == 1 ? boundaries.first?.1 : nil
     }
 
     private func selectCategory(_ category: PluginCategory) {
@@ -343,20 +327,11 @@ struct PanelView: View {
                     selectCategory(category)
                 } label: {
                     Image(systemName: category.symbol)
+                        .symbolVariant(isSelected ? .fill : .none)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(isSelected ? Color.accentColor.opacity(0.11) : Color.clear)
-                        )
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1.5)
-                            }
-                        }
                         .overlay(alignment: .topTrailing) {
                             if indicator != .none {
                                 Circle()

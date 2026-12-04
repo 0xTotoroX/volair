@@ -27,7 +27,6 @@ struct ShutdownSummary: View {
             PanelActionSummaryRow(
                 title: PluginID.quickShutdown.title,
                 symbol: PluginID.quickShutdown.symbol,
-                symbolColor: controller.canCancel ? Color.accentColor : Color.primary,
                 status: status,
                 statusSymbol: forceCloseApps && controller.pendingAction == nil ? "exclamationmark.triangle" : nil,
                 value: nil,
@@ -256,7 +255,6 @@ struct QuickShutdownView: View {
                                 .accessibilityAddTraits(included ? .isSelected : [])
                                 .accessibilityIdentifier("shutdown.app." + app.id)
                             }
-                            if app.id != apps.last?.id { Divider().padding(.leading, 47) }
                         }
                     }
                 }
@@ -271,7 +269,6 @@ struct QuickShutdownView: View {
         PanelSectionCard {
             VStack(alignment: .leading, spacing: 12) {
                 setting("强制退出应用", hint: "应用未能正常退出时强制结束，可能丢失未保存的更改。", key: \.forceCloseApps, id: "force")
-                Divider()
                 setting("下次开机不恢复窗口", hint: "关闭此项时，沿用 macOS 的窗口恢复设置。", key: \.disableReopenWindows, id: "windows")
                 Text("设置即时生效，返回即可使用")
                     .font(.caption)
