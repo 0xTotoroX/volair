@@ -40,7 +40,7 @@ struct ChannelView: View {
                     statusSymbol: controller.mode == "locked" && !controller.recovering && !controller.suspended
                         ? "lock.fill" : nil,
                     value: currentName,
-                    navigation: .disclosure(expanded: expanded),
+                    navigation: .selection(expanded: expanded),
                     pending: controller.pending)
             }
             .buttonStyle(.plain)

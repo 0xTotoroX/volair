@@ -152,7 +152,7 @@ struct FanView: View {
     }
 
     private var modeMenu: some View {
-        Menu(status) {
+        Menu {
             if model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first {
                 modeOptions(for: fan)
             } else {
@@ -160,8 +160,15 @@ struct FanView: View {
                     Menu("风扇 \(fan.id + 1)") { modeOptions(for: fan) }
                 }
             }
+        } label: {
+            HStack(spacing: 5) {
+                Text(status)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .modifier(PanelControlSurface())
         }
-        .menuStyle(.borderedButton)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .controlSize(.small)
         .fixedSize()
         .accessibilityLabel("风扇档位")
@@ -225,6 +232,8 @@ private struct FanModePicker: View {
         .labelsHidden()
         .pickerStyle(.segmented)
         .controlSize(.small)
+        .tint(Color(nsColor: .darkGray))
+        .modifier(PanelControlSurface(horizontalPadding: 2))
         .help("自动由系统调速，增强比均衡更早增加散热，自定义设置固定转速。")
     }
 }

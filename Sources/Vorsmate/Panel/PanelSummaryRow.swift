@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 共用标题和读数、单入口导航及独立的行内主操作，浅底分组卡片、内联展开卡片与内联提示。
+// [OUTPUT]: 共用标题与读数、设备选择入口和行内命令的中性底面，以及分组卡片、展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -32,11 +32,12 @@ struct PanelSummaryRow: View {
 
     enum Navigation {
         case disclosure(expanded: Bool)
+        case selection(expanded: Bool)
         case detail
 
         var symbol: String {
             switch self {
-            case .disclosure(let expanded): expanded ? "chevron.up" : "chevron.down"
+            case .disclosure(let expanded), .selection(let expanded): expanded ? "chevron.up" : "chevron.down"
             case .detail: "chevron.right"
             }
         }
@@ -46,21 +47,40 @@ struct PanelSummaryRow: View {
         HStack(spacing: 12) {
             PanelRowContent(
                 title: title, symbol: symbol, symbolColor: symbolColor, status: status,
-                statusSymbol: statusSymbol, statusColor: statusColor, value: value, valueColor: valueColor)
-            if pending {
-                ProgressView().controlSize(.mini).frame(width: 10)
-            } else if let navigation {
-                Image(systemName: navigation.symbol)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(hovering ? .primary : .secondary)
-                    .frame(width: 10)
-                    .accessibilityHidden(true)
+                statusSymbol: statusSymbol, statusColor: statusColor, value: showsSelection ? nil : value,
+                valueColor: valueColor)
+            if showsSelection {
+                HStack(spacing: 5) {
+                    Text(value).foregroundStyle(valueColor).lineLimit(1).truncationMode(.middle)
+                    indicator
+                }
+                .modifier(PanelControlSurface(highlighted: hovering))
+                .help(value)
+            } else {
+                indicator
             }
         }
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+
+    private var showsSelection: Bool {
+        if case .selection = navigation { return true }
+        return false
+    }
+
+    @ViewBuilder private var indicator: some View {
+        if pending {
+            ProgressView().controlSize(.mini).frame(width: 10)
+        } else if let navigation {
+            Image(systemName: navigation.symbol)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .frame(width: 10)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -90,7 +110,8 @@ struct PanelActionSummaryRow<Trailing: View>: View {
                     ProgressView().controlSize(.mini)
                 }
                 trailing()
-                    .modifier(PanelActionStyle())
+                    .buttonStyle(PanelCommandButtonStyle())
+                    .controlSize(.small)
             }
             if statusBelowControls {
                 Text(status).font(.system(size: 12)).monospacedDigit()
@@ -159,6 +180,7 @@ struct PanelRowContent: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .semibold))
+                    .fixedSize(horizontal: true, vertical: false)
                 if !status.isEmpty {
                     HStack(spacing: 4) {
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
@@ -184,15 +206,45 @@ struct PanelRowContent: View {
     }
 }
 
-private struct PanelActionStyle: ViewModifier {
+struct PanelControlSurface: ViewModifier {
+    var horizontalPadding: CGFloat = 9
+    var highlighted = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), !reduceTransparency {
-            content.buttonStyle(.glass).controlSize(.small)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        content
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, horizontalPadding)
+            .frame(minHeight: 24)
+            .background {
+                if reduceTransparency { shape.fill(Color(nsColor: .controlBackgroundColor)) }
+                shape.fill(Color.primary.opacity(highlighted ? 0.12 : 0.06))
+            }
+            .overlay { shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.10), lineWidth: 1) }
+            .contentShape(shape)
+    }
+}
+
+struct PanelCommandButtonStyle: ButtonStyle {
+    var grouped = false
+    @Environment(\.isEnabled) private var enabled
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
+            .lineLimit(1)
+            .foregroundStyle(enabled ? Color.primary : Color.secondary)
+        if grouped {
+            label
+                .padding(.horizontal, 9)
+                .frame(minHeight: 24)
+                .background(
+                    Color.primary.opacity(configuration.isPressed ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6)
+                )
+                .contentShape(Rectangle())
         } else {
-            content.buttonStyle(.bordered).controlSize(.small)
+            label.modifier(PanelControlSurface(highlighted: configuration.isPressed))
         }
     }
 }
