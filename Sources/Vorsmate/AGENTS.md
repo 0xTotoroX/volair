@@ -18,7 +18,7 @@
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
 - Devices/SourceRow.swift：原生行内容、离线状态 / 移除、辅助动作和可中断弹簧；轻微抬起，系统减少动态效果时停用动画。
-- Panel/PanelSummaryRow.swift：共用交互动效（PanelMotion）、总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、固定的标题与图标、独立行内按钮与收起时统一的 12 点摘要，以及分组卡片（PanelSectionCard）、左框对齐图标列的内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
+- Panel/PanelSummaryRow.swift：共用交互动效（PanelMotion）、总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、固定的标题与图标、独立行内按钮、12 点摘要与详情文字共用的透明度过渡，以及分组卡片（PanelSectionCard）、左框对齐图标列的内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
 - Remote/RemotePanel.swift：在工具页向下展开遥控器的键位矩阵，按格编辑当前方案的单击、双击和长按，连发归入长按格并回显实际动作，机身图片连续放大并移到中央后可按热区选键。
