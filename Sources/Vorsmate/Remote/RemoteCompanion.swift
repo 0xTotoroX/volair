@@ -350,7 +350,7 @@ struct RemoteRow: View {
                         RemotePanel(
                             plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
                             revealsFirstRow: actionError == nil && !showsEditingPreset,
-                            recording: Binding(get: { recording }, set: setRecording))
+                            recording: Binding(get: { recording }, set: { setRecording($0) }))
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
