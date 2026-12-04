@@ -85,7 +85,9 @@ private final class HelperService: NSObject, NSXPCListenerDelegate {
                 guard self.runtime.owned.isEmpty else { throw FanFailure.hardware("系统控制恢复尚未确认，助手继续重试。") }
                 self.owner = nil
             }
-            return try self.runtime.snapshot()
+            var state = try self.runtime.snapshot()
+            state.ownedByRequestingConnection = self.owner == token
+            return state
         }
         connection.exportedInterface = NSXPCInterface(with: FanHelperProtocol.self)
         connection.exportedObject = endpoint

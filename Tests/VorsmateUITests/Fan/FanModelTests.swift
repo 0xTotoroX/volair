@@ -89,12 +89,13 @@ struct FanModelTests {
         second.stop()
         await second.waitForOperations()
     }
-    @Test("冷启动时先等待助手应答，连接恢复才应用已存档位")
-    func coldStart() async {
+    @Test("冷启动时先等待助手应答，连接或硬件读数恢复才应用已存档位", arguments: [true, false])
+    func coldStart(unavailableReading: Bool) async {
         let driver = FanMock()
         let profile = FanCurvePreset.cooling.profile
         let model = FanModel(preview: true, savedProfiles: [0: profile], driver: driver)
         driver.failStatus = true
+        if unavailableReading { driver.statusFailure = .remote("暂时没有读数") }
         model.activate()
         await model.waitForOperations()
         model.refresh()
@@ -115,7 +116,9 @@ struct FanModelTests {
         await model.waitForOperations()
     }
 
-    enum ReconnectScenario: CaseIterable { case automatic, alreadyApplied, externalControl, timesOutAgain, fixed }
+    enum ReconnectScenario: CaseIterable {
+        case automatic, alreadyApplied, staleOwner, expiredLease, externalControl, timesOutAgain, fixed
+    }
 
     @Test("恢复请求断连后核对真实档位，曲线最多补试一次", arguments: ReconnectScenario.allCases)
     func interruptedRestore(_ scenario: ReconnectScenario) async {
@@ -130,16 +133,49 @@ struct FanModelTests {
         await model.waitForOperations()
         #expect(!model.controlConfirmed)
         if scenario == .externalControl { driver.snapshot.fans[0].hardwareMode = 1 }
-        if scenario == .alreadyApplied { driver.snapshot.profiles[0] = profile }
+        if scenario == .alreadyApplied || scenario == .staleOwner {
+            driver.snapshot.profiles[0] = profile
+            driver.snapshot.ownedByRequestingConnection = scenario == .alreadyApplied
+        }
+        if scenario == .staleOwner {
+            model.refresh()
+            await model.waitForOperations()
+            #expect(!model.controlConfirmed)
+            driver.snapshot.profiles = [:]
+        }
+        if scenario == .expiredLease { driver.snapshot.message = FanRuntime.leaseExpiredMessage }
         for _ in 0..<3 {
             model.refresh()
             await model.waitForOperations()
         }
-        let retried = scenario == .automatic || scenario == .timesOutAgain
-        let applied = scenario == .automatic || scenario == .alreadyApplied
+        let retried = [.automatic, .timesOutAgain, .staleOwner, .expiredLease].contains(scenario)
+        let applied = [.automatic, .alreadyApplied, .staleOwner, .expiredLease].contains(scenario)
         #expect(driver.actions.filter { $0 == .configure }.count == (retried ? 2 : 1))
         #expect(model.snapshot.profiles[0] == (applied ? profile : nil))
         #expect((model.error == nil) == applied)
+        model.stop()
+        await model.waitForOperations()
+    }
+
+    @Test("多风扇恢复中断时，已写入固定转速的风扇提示重新确认")
+    func disconnectReleasesOtherFans() async {
+        let driver = FanMock()
+        driver.timeoutID = 1
+        driver.configureTimeouts = 1
+        driver.snapshot.fans = [
+            FanReading(id: 1, actualRPM: 1800, targetRPM: 1800, minimumRPM: 1000, maximumRPM: 5000, hardwareMode: 0)
+        ]
+        let model = FanModel(
+            preview: true, savedProfiles: [0: FanProfile(mode: .fixed), 1: FanCurvePreset.cooling.profile],
+            driver: driver)
+        model.activate()
+        await model.waitForOperations()
+        driver.snapshot.profiles.removeAll()
+        model.refresh()
+        await model.waitForOperations()
+        #expect(model.snapshot.profiles[0] == nil)
+        #expect(model.snapshot.profiles[1] == FanCurvePreset.cooling.profile)
+        #expect(model.error?.contains("风扇 1") == true)
         model.stop()
         await model.waitForOperations()
     }
@@ -449,14 +485,16 @@ private final class FanMock: FanModelDriver {
     var hold = false
     var holdStatus = false
     var failStatus = false
+    var statusFailure = FanFailure.connectionTimeout
     var rejectedID: Int?
     var configureTimeouts = 0
+    var timeoutID: Int?
     private var continuation: CheckedContinuation<Void, Never>?
     private var statusContinuation: CheckedContinuation<Void, Never>?
     func read() throws -> FanSnapshot { snapshot }
     func request(_ command: FanCommand) async throws -> FanSnapshot {
         actions.append(command.action)
-        if command.action == .status, failStatus { throw FanFailure.connectionTimeout }
+        if command.action == .status, failStatus { throw statusFailure }
         if command.action == .status, holdStatus {
             let reading = snapshot
             await withCheckedContinuation { statusContinuation = $0 }
@@ -466,7 +504,7 @@ private final class FanMock: FanModelDriver {
             await withCheckedContinuation { continuation = $0 }
         }
         if command.action == .configure, let id = command.fanID, let profile = command.profile {
-            if configureTimeouts > 0 {
+            if configureTimeouts > 0, timeoutID == nil || timeoutID == id {
                 configureTimeouts -= 1
                 throw FanFailure.connectionTimeout
             }

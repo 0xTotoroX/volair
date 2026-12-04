@@ -98,6 +98,7 @@ public struct FanSnapshot: Codable, Sendable {
     public var temperature: Double?
     public var controlTemperature: Double?
     public var profiles: [Int: FanProfile]
+    public var ownedByRequestingConnection: Bool?
     public var message: String?
     public var safetyPause: FanSafetyPause?
     public var safetyClearedFixedFanIDs: Set<Int>
@@ -117,7 +118,8 @@ public struct FanSnapshot: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fans, temperature, controlTemperature, profiles, message, safetyPause, safetyClearedFixedFanIDs
+        case fans, temperature, controlTemperature, profiles, ownedByRequestingConnection, message, safetyPause,
+            safetyClearedFixedFanIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -125,6 +127,7 @@ public struct FanSnapshot: Codable, Sendable {
         fans = try values.decodeIfPresent([FanReading].self, forKey: .fans) ?? []
         temperature = try values.decodeIfPresent(Double.self, forKey: .temperature)
         controlTemperature = try values.decodeIfPresent(Double.self, forKey: .controlTemperature)
+        ownedByRequestingConnection = try values.decodeIfPresent(Bool.self, forKey: .ownedByRequestingConnection)
         profiles = try values.decodeIfPresent([Int: FanProfile].self, forKey: .profiles) ?? [:]
         message = try values.decodeIfPresent(String.self, forKey: .message)
         safetyPause = try values.decodeIfPresent(FanSafetyPause.self, forKey: .safetyPause)

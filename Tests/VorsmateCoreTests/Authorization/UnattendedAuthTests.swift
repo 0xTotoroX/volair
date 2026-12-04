@@ -1109,6 +1109,22 @@ struct UnattendedAuthTests {
         expired.terminate()
     }
 
+    @Test("退出前刚过截止时按原时刻结案")
+    func expiresWhileTerminating() {
+        let clock = MutableTestClock(Self.baseDate)
+        let controller = UnattendedAuthController(
+            driver: FakeUnattendedAuthDriver(),
+            passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "preview"),
+            passwordVerifier: FixedPasswordVerifier(), historyStore: .inMemory, clock: { clock.now() })
+        controller.activate()
+        #expect(controller.enable(deadlineChoice: .durationMinutes(1)))
+        clock.advance(by: 65)
+        controller.terminate()
+        #expect(controller.history.first?.stopReason == .deadlineReached)
+        #expect(controller.history.first?.endedAt == Self.baseDate.addingTimeInterval(60))
+        #expect(controller.preferences.offerRestoreOnLaunch == false)
+    }
+
     @Test("新会话期限写盘失败时停止监听并提示错误")
     func persistenceFailureStopsMonitoring() {
         let driver = FakeUnattendedAuthDriver()
