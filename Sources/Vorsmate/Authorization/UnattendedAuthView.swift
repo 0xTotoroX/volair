@@ -58,14 +58,13 @@ struct UnattendedAuthSummary: View {
                 summaryIdentifier: "unattendedAuth.summary",
                 accessibilityLabel: PluginID.unattendedAuth.title,
                 accessibilityValue: controller.isEnabled ? controller.fullStatusText : statusText,
+                showsDetailIndicator: !controller.isEnabled,
                 open: open
             ) {
                 if controller.isEnabled {
                     Button("关闭") {
                         controller.disable(reason: .manual)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                     .accessibilityLabel("关闭无人值守授权")
                     .accessibilityIdentifier("unattendedAuth.summary.disable")
                 }

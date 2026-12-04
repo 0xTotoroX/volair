@@ -18,25 +18,20 @@ extension MissionControlCloseMonitor {
 
 private struct MissionControlCloseSection: View {
     @ObservedObject var monitor: MissionControlCloseMonitor
-    @Environment(\.panelRowHorizontalPadding) private var padding
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: PluginID.missionControlClose.symbol)
-                .font(.system(size: 18)).frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(PluginID.missionControlClose.title).font(.system(size: 14, weight: .semibold))
-                Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
+        PanelActionSummaryRow(
+            title: PluginID.missionControlClose.title, symbol: PluginID.missionControlClose.symbol,
+            status: subtitle,
+            statusColor: monitor.status == .permissionRequired || monitor.status == .unavailable ? .red : .secondary,
+            value: nil
+        ) {
             if monitor.status == .permissionRequired {
                 Button("授权") { monitor.openSettings() }
             } else if monitor.status == .unavailable {
                 Button("重试") { monitor.refresh() }
             }
         }
-        .padding(.horizontal, padding)
-        .padding(.vertical, 12)
     }
 
     private var subtitle: String {

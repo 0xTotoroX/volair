@@ -1,5 +1,5 @@
 // [INPUT]: 面板生命周期、用户触发的收藏和可替换的封面服务。
-// [OUTPUT]: 工具页内的收藏入口及进行中、成功、有重复或失败状态。
+// [OUTPUT]: 收起行直接收藏当前音乐封面的入口及进行中、成功、有重复或失败状态。
 // [POS]: 独立的收藏封面模块，启用和展开都不会访问 Music 或 Eagle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -84,38 +84,32 @@ struct CoverArchiveSection: View {
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
+    private var detail: String? {
+        switch model.phase {
+        case .saved(let name), .duplicate(let name): name
+        case .failed(let message): message
+        case .idle, .saving: nil
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: model.id.title, symbol: model.id.symbol, status: model.phase.status,
-                    statusColor: model.phase.indicator == .error ? .red : .secondary, value: "",
-                    navigation: .disclosure(expanded: expanded), pending: model.phase == .saving)
+            PanelActionSummaryRow(
+                title: model.id.title, symbol: model.id.symbol, status: model.phase.status,
+                statusColor: model.phase.indicator == .error ? .red : .secondary, value: nil,
+                pending: model.phase == .saving, summaryIdentifier: "coverArchive.expand",
+                accessibilityValue: "\(model.phase.status)，\(expanded ? "已展开" : "已收起")",
+                open: detail == nil ? nil : { expanded.toggle() }
+            ) {
+                Button("收藏当前封面") { model.save() }
+                    .disabled(model.phase == .saving)
+                    .accessibilityIdentifier("coverArchive.save")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.id.title)
-            .accessibilityValue("\(model.phase.status)，\(expanded ? "已展开" : "已收起")")
-            .accessibilityIdentifier("coverArchive.expand")
 
-            if expanded {
+            if expanded, let detail {
                 PanelInlineCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("收藏当前封面") { model.save() }
-                            .disabled(model.phase == .saving)
-                            .accessibilityIdentifier("coverArchive.save")
-
-                        switch model.phase {
-                        case .saved(let name), .duplicate(let name):
-                            Text(name).font(.callout).foregroundStyle(.secondary)
-                        case .failed(let message):
-                            PanelInlineNotice(text: message, isError: true)
-                        case .idle, .saving:
-                            EmptyView()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    PanelInlineNotice(text: detail, isError: model.phase.indicator == .error)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

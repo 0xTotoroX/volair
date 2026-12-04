@@ -12,20 +12,10 @@ struct KeepAwakeView: View {
 
     var body: some View {
         Toggle(isOn: Binding(get: { controller.isEnabled }, set: { controller.setEnabled($0) })) {
-            HStack(spacing: 12) {
-                Image(systemName: PluginID.keepAwake.symbol)
-                    .font(.system(size: 18))
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(PluginID.keepAwake.title).font(.system(size: 14, weight: .semibold))
-                    Text(controller.error ?? "空闲时保持屏幕唤醒")
-                        .font(.system(size: 12))
-                        .foregroundStyle(controller.error == nil ? Color.secondary : Color.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-            }
+            PanelRowContent(
+                title: PluginID.keepAwake.title, symbol: PluginID.keepAwake.symbol,
+                status: controller.error ?? "空闲时保持屏幕唤醒",
+                statusColor: controller.error == nil ? .secondary : .red)
         }
         .toggleStyle(.switch)
         .controlSize(.small)
