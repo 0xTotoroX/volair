@@ -1,8 +1,10 @@
-# Vorsmate — 原生 Mac 选择管理
+# Volair — 原生 Mac 选择管理
 
 Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio + IOKit / SMC。最低 macOS 14。
 
 ## 产品约定
+
+- 产品显示名为 Volair，仓库和命令行为 `volair`。1.0.0 起使用新分发名。应用、配置、钥匙串、遥控器和风扇助手旧标识留作升级兼容，历史版本保留原记录。
 
 - 简体中文界面；输入法、麦克风、播放设备分别管理。默认关闭，手动选择即锁定，自动模式按顺序选择可用项。
 - 三个通道复用确定性的规则；不让新设备抢占既有顺序。锁定离线时回退，重连恢复；界面展示系统回读的真实状态。
@@ -31,7 +33,7 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 - 截图是默认关闭的可选插件，支持全屏窗口吸附与聚焦框选、矩形 / 箭头 / 画笔矢量标注、Apple Vision 文字识别复制、按需原场景译文回填（支持原图对照与复制译文）、图片保存以及可缩放调透明度的纯图标桌面贴图；默认采用 macOS 系统离线翻译，并可选配置自定义 OpenAI 兼容模型接口（内置 DeepSeek / OpenAI / Ollama 预设，密钥仅存本机非同步钥匙串，不写配置或日志）；停用立即注销热键并销毁叠层与贴图窗口。
 - 调度中心关闭窗口位于工具分类，默认关闭。移到窗口缩略图后可点左上角 ×，按窗口编号执行该窗口原生关闭动作。不可确认时隐藏按钮，应用自行处理未保存文稿。
 - 窗口拖动是工具分类下默认关闭的可选插件。获得辅助功能授权后，按住所选修饰键（默认 ⌥ Option）可以用左键从可移动窗口内部拖动。固定按下时的窗口和指针偏移，确认标题栏空白区域后由系统原生拖动。没有安全落点的可移动窗口使用有界的辅助功能位置写入，暂忙后继续跟随最新位置。松键即停止，保留修饰键单击及不可移动窗口的原始输入。预览使用内存状态，停用释放监听。
-- 待办是一级分类，模块默认关闭，启用后显示分类入口。它通过共享的本机提醒事项连接器读取 Apple 提醒事项。分类页按项目直接展示未完成事项，点项目名旁的加号新增，点标题编辑，点圆圈勾选并划线，写入确认后收起该行。面板可见时刷新，停用即停止请求。
+- 待办是一级分类，模块默认关闭，启用后显示分类入口。它与 Palboo 共用独立的 [Apple 提醒事项连接器](connector/AGENTS.md)。分类页按项目直接展示未完成事项，点项目名旁的加号新增，点标题编辑，点圆圈勾选并划线，写入确认后收起该行。面板可见时刷新，停用即停止请求。
 
 信息页的天气、行情和 GitHub 贡献分别启停。只有在信息页显示相应模块时才请求外部数据。GitHub 贡献默认关闭，复用本机 GitHub CLI 登录，近一年日历仅在内存缓存，配置单独保存启停与排序。总览按可见分类顺序处理水平滚动，每次手势切换一页，边界停止，纵向滚动沿用原控件。
 
@@ -50,6 +52,8 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 | [Resources](Resources/AGENTS.md) | 应用身份、素材与风扇助手注册描述 |
 | [scripts](scripts/AGENTS.md) | 开发构建、签名、打包、配置导入和更新 |
 | [website](website/AGENTS.md) | 双语静态官网、功能演示和站点构建 |
+| [air](air/AGENTS.md) | Air 浏览器扩展和 Obsidian 插件及对应的本机迁移 |
+| [connector](connector/AGENTS.md) | Volair 和 Palboo 共用的提醒事项服务、本机安装与 rem 命令 |
 | [Sources/VorsmateRemote](Sources/VorsmateRemote/AGENTS.md) | 可选 RC003 插件、后台设备接入、配置写入与听写输出 |
 | [Sources/VorsmateRemoteUI](Sources/VorsmateRemoteUI/AGENTS.md) | 菜单栏和独立验收共用的模型、按键名称与快捷键录入 |
 | [Sources/VorsmateCore](Sources/VorsmateCore/AGENTS.md) | 数据、优先级、锁定、配置、重试预算与时间换算 |

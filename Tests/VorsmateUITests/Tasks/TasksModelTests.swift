@@ -111,6 +111,8 @@ struct TasksModelTests {
         model.addItem(title: "编写单元测试", listID: "list-vorsmate") { saved += 1 }
         await waitUntil { !model.mutating }
         #expect(saved == 0)
+        model.addItem(title: "另一条待办", listID: "list-vorsmate")
+        await waitUntil { !model.mutating }
         await mock.setFailure(nil)
         model.addItem(title: "  编写单元测试  ", listID: "list-vorsmate") { saved += 1 }
         await waitUntil { model.projection.totalIncompleteCount == 2 }
@@ -119,6 +121,10 @@ struct TasksModelTests {
         #expect(created.count == 1)
         #expect(created.first?.title == "编写单元测试")
         #expect(created.first?.listID == "list-vorsmate")
+        let creationRequests = await mock.creationRequests
+        try #require(creationRequests.count == 3)
+        #expect(creationRequests[0] == creationRequests[2])
+        #expect(creationRequests[0] != creationRequests[1])
 
         model.renameItem(initialItem, to: "新标题") { saved += 1 }
         await waitUntil { !model.mutating }
@@ -178,6 +184,7 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
     }
     var fetchCount = 0
     var createdItems: [CreatedItem] = []
+    var creationRequests: [UUID] = []
     var completedIDs: [String] = []
     private var delay: Duration = .zero
     private var failure: TasksHubError?
@@ -240,7 +247,8 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
         items[index].title = title
     }
 
-    func createItem(title: String, listID: String) async throws {
+    func createItem(title: String, listID: String, requestID: UUID) async throws {
+        creationRequests.append(requestID)
         if let failure { throw failure }
         createdItems.append(CreatedItem(title: title, listID: listID))
         items.append(ReminderItem(id: "new-\(createdItems.count)", title: title, completed: false, listID: listID))

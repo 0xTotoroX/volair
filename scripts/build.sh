@@ -33,6 +33,7 @@ trap 'rm -rf "$STAGING_ROOT"' EXIT
 STAGED_APP="$STAGING_ROOT/Vorsmate.app"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources/License/LICENSES" "$STAGED_APP/Contents/Library/LaunchDaemons" "$STAGED_APP/Contents/Frameworks"
 cp "$BIN_PATH/Vorsmate" "$STAGED_APP/Contents/MacOS/Vorsmate"
+ln -s Vorsmate "$STAGED_APP/Contents/MacOS/volair"
 cp "$BIN_PATH/VorsmateFanHelper" "$STAGED_APP/Contents/MacOS/VorsmateFanHelper"
 cp "$PROJECT_ROOT/Resources/Info.plist" "$STAGED_APP/Contents/Info.plist"
 if "$DEVELOPMENT"; then

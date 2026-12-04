@@ -8,6 +8,21 @@ import VorsmateCore
 
 @Suite("更新来源")
 struct UpdateTests {
+    @Test("Volair 安装包走新仓库与新名称，并拒绝混用地址")
+    func renamedPackage() {
+        let root = "https://github.com/0xTotoroX"
+        let url = URL(string: "\(root)/volair/releases/download/v1.0.0/Volair-1.0.0.dmg")!
+        #expect(UpdatePolicy.accepts(downloadURL: url, version: "1.0.0"))
+        #expect(!UpdatePolicy.accepts(downloadURL: url, version: "1.0.1"))
+        for address in [
+            "\(root)/volair/releases/download/v1.0.0/Vorsmate-1.0.0.dmg",
+            "\(root)/vorsmate/releases/download/v1.0.0/Volair-1.0.0.dmg",
+            "\(url.absoluteString)?redirect=elsewhere",
+        ] {
+            #expect(!UpdatePolicy.accepts(downloadURL: URL(string: address), version: "1.0.0"))
+        }
+    }
+
     @Test("正式与预发布版本接受官方新旧安装包命名", arguments: ["0.3.1", "0.3.2-beta.1"])
     func officialPackage(version: String) {
         for suffix in ["", "-universal"] {

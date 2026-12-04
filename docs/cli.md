@@ -1,14 +1,16 @@
 # 本机命令行
 
-先打开 Vorsmate，再用同一个 `.app` 包内的可执行文件运行命令。以下以仓库根目录下的开发版为例。
+先打开 Volair，再用同一个应用包内的 `volair` 执行命令。新装的入口是 `/Applications/Volair.app/Contents/MacOS/volair`。从旧版更新时，沿用原应用位置，包内原有的 `Vorsmate` 可执行文件继续接受同样的命令。
+
+以仓库根目录的开发版为例。
 
 ```sh
-vorsmate="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/Vorsmate"
-"$vorsmate" --help
-"$vorsmate" actions
-"$vorsmate" modules
-"$vorsmate" status
-"$vorsmate" shortcut window-drag set option
+volair="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/volair"
+"$volair" --help
+"$volair" actions
+"$volair" modules
+"$volair" status
+"$volair" shortcut window-drag set option
 ```
 
 | 命令 | 用途 |
@@ -25,8 +27,8 @@ vorsmate="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/Vorsmate"
 | `action open-list <open\|close>` | 挂载网盘或停止挂载 |
 | `action fan <风扇 ID> <auto\|balanced\|enhanced>` | 从 `status` 查到风扇 ID 后切换自动、均衡、增强档位。需要已授权且当前可用的风扇助手 |
 
-`--help` 和 `actions` 输出纯文本，其余命令返回 JSON。退出状态 0 表示命令已处理，`accepted` 表示异步动作已提交，可再次查询 `status` 或 `devices` 确认结果。失败返回非零退出状态，原因位于 JSON 的 `error` 或标准错误输出。同一登录用户下的脚本可以调用，动作沿用面板的模块开关、设备校验和系统权限。原有 `--inspect` 可直接读取设备和风扇，无需打开 Vorsmate。
+`--help` 和 `actions` 输出纯文本，其余命令返回 JSON。退出状态 0 表示命令已处理，`accepted` 表示异步动作已提交，可再次查询 `status` 或 `devices` 确认结果。失败返回非零退出状态，原因位于 JSON 的 `error` 或标准错误输出。同一登录用户下的脚本可以调用，动作沿用面板的模块开关、设备校验和系统权限。原有 `--inspect` 可直接读取设备和风扇，无需先打开 Volair。
 
 使用独立构建包的 `--preview` 可测试同一套命令。命令需通过该测试包的可执行文件调用，操作只影响测试模式中的模拟设备和内存偏好。
 
-实体按键可在动作菜单中直接绑定 Vorsmate 功能，完整列表与权限说明见[小米遥控器配置](remote.md)。
+实体按键可在动作菜单中直接绑定 Volair 功能，完整列表与权限说明见[小米遥控器配置](remote.md)。
