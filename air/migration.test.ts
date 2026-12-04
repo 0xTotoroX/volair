@@ -25,7 +25,7 @@ test("browser upgrade retains manual order and fresh data replaces the default l
   ]);
 });
 
-test("Obsidian migration restores settings and open tabs once, with other plugins intact", () => {
+test("Obsidian migration restores settings, shortcuts and open tabs once, with other plugins intact", () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "air-obsidian-test-"));
   try {
     const old = path.join(scratch, "plugins/totoro-dashboard");
@@ -34,16 +34,30 @@ test("Obsidian migration restores settings and open tabs once, with other plugin
     fs.mkdirSync(next, { recursive: true });
     fs.writeFileSync(path.join(old, "data.json"), JSON.stringify({ roomOrder: ["B", "A"], unrelated: true }));
     fs.writeFileSync(path.join(scratch, "community-plugins.json"), JSON.stringify(["calendar", "totoro-dashboard"]));
+    const hotkeys = path.join(scratch, "hotkeys.json");
+    const open = [{ modifiers: ["Alt", "Shift"], key: "L" }];
+    const calendar = [{ modifiers: ["Mod", "Shift"], key: "C" }];
+    fs.writeFileSync(hotkeys, JSON.stringify({
+      "totoro-dashboard:open-totoro-dashboard": open,
+      "totoro-dashboard:toggle-drag-mode": [{ modifiers: ["Alt"], key: "D" }],
+      "air-library:toggle-drag-mode": [],
+      "calendar:open": calendar,
+    }));
     const existing = { main: { children: [
       { type: "leaf", state: { type: "totoro-dashboard", state: { folder: "B" } } },
       { type: "leaf", state: { type: "markdown", state: { file: "totoro-dashboard" } } },
     ] } };
     fs.writeFileSync(path.join(scratch, "workspace.json"), JSON.stringify(existing));
     const changes = obsidianMigration(scratch);
-    expect(changes.size).toBe(3);
+    expect(changes.size).toBe(4);
     for (const [file, contents] of changes) fs.writeFileSync(file, contents);
     expect(JSON.parse(fs.readFileSync(path.join(next, "data.json"), "utf8")).roomOrder).toEqual(["B", "A"]);
     expect(JSON.parse(fs.readFileSync(path.join(scratch, "community-plugins.json"), "utf8"))).toEqual(["calendar", "air-library"]);
+    expect(JSON.parse(fs.readFileSync(hotkeys, "utf8"))).toEqual({
+      "air-library:open-library": open,
+      "air-library:toggle-drag-mode": [],
+      "calendar:open": calendar,
+    });
     const workspace = JSON.parse(fs.readFileSync(path.join(scratch, "workspace.json"), "utf8"));
     expect(workspace.main.children[0].state).toEqual({ type: "air-library", state: { folder: "B" } });
     expect(workspace.main.children[1]).toEqual(existing.main.children[1]);
