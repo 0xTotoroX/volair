@@ -318,15 +318,17 @@ struct UnattendedAuthView: View {
                 Button(action: back) {
                     Label("Vorsmate", systemImage: "chevron.left")
                 }
-                .buttonStyle(.plain)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .buttonStyle(PanelBorderlessButtonStyle())
                 .accessibilityIdentifier("unattendedAuth.back")
 
                 Spacer()
 
                 if controller.hasSavedPassword {
-                    Menu {
+                    PanelChoiceMenu(
+                        title: "管理员密码管理",
+                        current: controller.passwordInvalidated ? "密码失效" : "密码",
+                        tint: controller.passwordInvalidated ? .red : nil
+                    ) {
                         Button("更换密码") {
                             passwordInput = ""
                             editingPassword = true
@@ -338,18 +340,8 @@ struct UnattendedAuthView: View {
                             controller.deletePassword()
                         }
                         .accessibilityIdentifier("unattendedAuth.deletePassword")
-                    } label: {
-                        Label(
-                            controller.passwordInvalidated ? "密码失效" : "密码",
-                            systemImage: controller.passwordInvalidated ? "key.slash.fill" : "key.fill"
-                        )
-                        .font(.callout)
-                        .foregroundStyle(controller.passwordInvalidated ? Color.red : Color.secondary)
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
                     .help(controller.passwordInvalidated ? "密码已失效，点击更新" : "管理员密码已存本机钥匙串")
-                    .accessibilityLabel("管理员密码管理")
                     .accessibilityIdentifier("unattendedAuth.passwordMenu")
                 }
             }
@@ -401,7 +393,7 @@ struct UnattendedAuthView: View {
 
                 if controller.isStarting {
                     Button("取消开启") { controller.cancelStart() }
-                        .controlSize(.small)
+                        .buttonStyle(PanelCommandButtonStyle())
                 } else if controller.offersSessionRestore {
                     HStack(spacing: 6) {
                         Button("保持关闭") { controller.keepSessionClosed() }
@@ -412,7 +404,7 @@ struct UnattendedAuthView: View {
                             )
                             .accessibilityLabel("恢复无人值守授权")
                     }
-                    .controlSize(.small)
+                    .buttonStyle(PanelCommandButtonStyle())
                 } else {
                     Toggle("", isOn: enabledBinding)
                         .labelsHidden()
@@ -447,8 +439,7 @@ struct UnattendedAuthView: View {
             .accessibilityIdentifier("unattendedAuth.passwordField")
 
             Button("保存", action: submitPassword)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(PanelCommandButtonStyle(tint: .accentColor))
                 .disabled(passwordInput.isEmpty)
                 .accessibilityIdentifier("unattendedAuth.savePassword")
 
@@ -459,10 +450,8 @@ struct UnattendedAuthView: View {
                     focusedField = nil
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
                 .accessibilityLabel("取消")
                 .accessibilityIdentifier("unattendedAuth.cancelReplacePassword")
             }
@@ -481,15 +470,13 @@ struct UnattendedAuthView: View {
             Button("授权") {
                 controller.requestAccessibilityTrust()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PanelCommandButtonStyle())
             .accessibilityIdentifier("unattendedAuth.requestAccessibility")
 
             Button("系统设置") {
                 controller.openAccessibilitySettings()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PanelCommandButtonStyle())
             .accessibilityIdentifier("unattendedAuth.openAccessibility")
         }
     }
@@ -566,16 +553,10 @@ struct UnattendedAuthView: View {
             if preset == .custom { focusedField = .customMinutes }
         } label: {
             Text(preset.title)
-                .font(.caption.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.accentColor : Color.primary)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .background(
-                    selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
-                    in: Capsule()
-                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelCommandButtonStyle(tint: selected ? .accentColor : nil))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var approvalOptionsSection: some View {
@@ -683,10 +664,8 @@ struct UnattendedAuthView: View {
                         controller.clearHistory()
                     } label: {
                         Image(systemName: "trash")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
                     .help("清空记录")
                     .accessibilityLabel("清空记录")
                     .accessibilityIdentifier("unattendedAuth.clearHistory")

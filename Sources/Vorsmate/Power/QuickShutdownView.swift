@@ -137,7 +137,7 @@ struct QuickShutdownView: View {
                     if options { options = false } else { back() }
                 } label: {
                     Label(options ? PluginID.quickShutdown.title : "Vorsmate", systemImage: "chevron.left")
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityIdentifier("shutdown.back")
+                }.buttonStyle(PanelBorderlessButtonStyle()).accessibilityIdentifier("shutdown.back")
                 Spacer()
                 if !options && !busy {
                     Button {
@@ -145,7 +145,7 @@ struct QuickShutdownView: View {
                     } label: {
                         Label("选项", systemImage: "slider.horizontal.3")
                     }
-                    .buttonStyle(.plain).accessibilityIdentifier("shutdown.options")
+                    .buttonStyle(PanelCommandButtonStyle()).accessibilityIdentifier("shutdown.options")
                 }
             }.font(.callout)
             HStack {
@@ -189,8 +189,7 @@ struct QuickShutdownView: View {
                     Button(search.isEmpty ? (allSelected ? "取消全选" : "全选") : (allSelected ? "取消选中结果" : "选中结果")) {
                         controller.setIncluded(!allSelected, ids: Set(apps.map(\.id)))
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(PanelCommandButtonStyle())
                     .disabled(busy)
                     .accessibilityIdentifier("shutdown.selectAll")
                 }
@@ -208,7 +207,7 @@ struct QuickShutdownView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                         }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("清除搜索")
+                        .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true)).accessibilityLabel("清除搜索")
                     }
                 }
                 .padding(7)
@@ -321,8 +320,9 @@ struct QuickShutdownView: View {
                             controller.cancel()
                         } label: {
                             Text("取消" + action.title).frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent).keyboardShortcut(.cancelAction).accessibilityIdentifier(
-                            "shutdown.cancel")
+                        }.buttonStyle(PanelCommandButtonStyle(tint: .accentColor)).keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier(
+                                "shutdown.cancel")
                     }
                 } else {
                     HStack(spacing: 8) {
@@ -331,20 +331,22 @@ struct QuickShutdownView: View {
                         } label: {
                             Label("关机", systemImage: "power").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(controller.policy.forceCloseApps && controller.appCount > 0 ? .red : nil)
+                        .buttonStyle(
+                            PanelCommandButtonStyle(
+                                tint: controller.policy.forceCloseApps && controller.appCount > 0 ? .red : .accentColor)
+                        )
                         .accessibilityIdentifier("shutdown.start")
                         Button {
                             controller.start(.restart)
                         } label: {
-                            Label("重启", systemImage: "arrow.clockwise").padding(.horizontal, 6)
-                        }.buttonStyle(.bordered).accessibilityIdentifier("shutdown.restart")
+                            Text("重启")
+                        }.buttonStyle(PanelCommandButtonStyle()).accessibilityIdentifier("shutdown.restart")
                     }
                 }
             }
-        }.controlSize(.large).buttonBorderShape(.roundedRectangle(radius: 9))
-            .padding(.horizontal, 20).padding(.top, searchable && !options ? 10 : 0)
-            .padding(.bottom, options ? 4 : 16)
+        }
+        .padding(.horizontal, 20).padding(.top, searchable && !options ? 10 : 0)
+        .padding(.bottom, options ? 4 : 16)
     }
 }
 

@@ -40,7 +40,7 @@ struct RemotePanel: View {
                 page = page == .overview ? .home : .overview
             } label: {
                 Label(page == .overview ? "Vorsmate" : "遥控器", systemImage: "chevron.left")
-            }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("remote.back")
+            }.buttonStyle(PanelBorderlessButtonStyle()).accessibilityIdentifier("remote.back")
 
             if let state = plugin.editor {
                 switch page {
@@ -51,11 +51,18 @@ struct RemotePanel: View {
                 if let problem = plugin.editorError ?? state.problem ?? state.feedback {
                     Text(problem).foregroundStyle(.red).font(.callout)
                 }
-                if state.needsInput { Button("打开输入监控设置") { plugin.requestPermission(input: true) } }
-                if state.needsPost { Button("允许发送系统按键") { plugin.requestPermission(input: false) } }
+                if state.needsInput {
+                    Button("打开输入监控设置") { plugin.requestPermission(input: true) }
+                        .buttonStyle(PanelCommandButtonStyle())
+                }
+                if state.needsPost {
+                    Button("允许发送系统按键") { plugin.requestPermission(input: false) }
+                        .buttonStyle(PanelCommandButtonStyle())
+                }
             } else if let issue = plugin.editorError {
                 Text(issue).font(.callout)
                 Button("重新连接") { plugin.beginEditing() }
+                    .buttonStyle(PanelCommandButtonStyle())
             } else {
                 ProgressView("正在读取按键配置").controlSize(.small)
             }
@@ -206,11 +213,9 @@ struct RemotePanel: View {
                 page = .detail(button)
             })
         scopePicker(state)
-        Menu {
+        PanelChoiceMenu(title: "选择实体键", current: key.name) {
             ForEach(buttons) { button in Button(button.name) { selection.wrappedValue = button } }
-        } label: {
-            Text(key.name).font(.title2.weight(.semibold))
-        }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("选择实体键，\(key.name)")
+        }
         RemoteFace(
             selected: selection, image: plugin.face, scale: 0.22, highlighted: Set(state.highlightedButtons ?? [])
         )
@@ -230,8 +235,9 @@ struct RemotePanel: View {
                     HStack {
                         Text("动作")
                         Spacer()
-                        Menu(
-                            appID != nil && override?.actions[gesture.rawValue] == nil
+                        PanelChoiceMenu(
+                            title: "按键动作",
+                            current: appID != nil && override?.actions[gesture.rawValue] == nil
                                 ? "沿用默认 · " + action.kind.title : action.kind.title
                         ) {
                             if appID != nil {
@@ -240,7 +246,7 @@ struct RemotePanel: View {
                             ForEach(RemoteAction.Kind.choices, id: \.self) { kind in
                                 Button(kind.title) { choose(kind, key: key, revision: state.revision) }
                             }
-                        }.fixedSize().accessibilityIdentifier("remote.action")
+                        }.accessibilityIdentifier("remote.action")
                     }
                     if let revision = recording {
                         HStack {
@@ -250,6 +256,7 @@ struct RemotePanel: View {
                                 setAction(captured, key: key, revision: revision)
                             }.frame(height: 24)
                             Button("取消") { cancelCapture() }
+                                .buttonStyle(PanelCommandButtonStyle())
                         }
                     } else if action.kind == .shortcut {
                         HStack {
@@ -264,15 +271,14 @@ struct RemotePanel: View {
                     } else if action.kind == .openApplication {
                         LabeledContent("应用", value: action.title)
                         Button("更换应用…") { choose(.openApplication, key: key, revision: state.revision) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .buttonStyle(PanelCommandButtonStyle())
                     }
                     HStack {
                         Text("按住时")
                         Spacer()
                         let mode = binding.hold ?? .once
                         let inherited = appID != nil && override?.hold == nil
-                        Menu((inherited ? "沿用默认 · " : "") + mode.title) {
+                        PanelChoiceMenu(title: "按住时", current: (inherited ? "沿用默认 · " : "") + mode.title) {
                             if appID != nil {
                                 Button("沿用默认方式") {
                                     plugin.configure(
@@ -287,7 +293,7 @@ struct RemotePanel: View {
                                     (mode == .repeatSingle && binding.single.kind == .none)
                                         || (mode == .repeatLong && binding.long.kind == .none))
                             }
-                        }.fixedSize().accessibilityIdentifier("remote.hold")
+                        }.accessibilityIdentifier("remote.hold")
                     }
                     if let mode = binding.hold, mode != .once {
                         let repeated = mode == .repeatSingle ? binding.single : binding.long
@@ -323,7 +329,7 @@ struct RemotePanel: View {
             HStack {
                 Text("键位方案")
                 Spacer()
-                Menu(appID.flatMap { maps[$0]?.name } ?? "默认") {
+                PanelChoiceMenu(title: "键位方案", current: appID.flatMap { maps[$0]?.name } ?? "默认") {
                     Button("默认") { appID = nil }
                     ForEach(maps.keys.sorted(), id: \.self) { id in
                         Button(maps[id]?.name ?? id) { appID = id }
@@ -344,7 +350,7 @@ struct RemotePanel: View {
                             deleting = (appID, revision)
                         }
                     }
-                }.fixedSize().disabled(plugin.pending != nil).accessibilityIdentifier("remote.scope")
+                }.disabled(plugin.pending != nil).accessibilityIdentifier("remote.scope")
             }
             if state.frontApp.flatMap({ maps[$0] == nil ? nil : $0 }) != appID {
                 Text("当前生效 · " + active).font(.caption).foregroundStyle(.secondary)

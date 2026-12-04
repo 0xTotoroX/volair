@@ -87,9 +87,7 @@ struct TasksDetailView: View {
                 Button(action: back) {
                     Label("Vorsmate", systemImage: "chevron.left")
                 }
-                .buttonStyle(.plain)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .buttonStyle(PanelBorderlessButtonStyle())
                 .accessibilityIdentifier("tasks.back")
 
                 HStack(spacing: 8) {
@@ -131,8 +129,7 @@ struct TasksDetailView: View {
                     Button("重试") { model.refresh() }
                         .accessibilityIdentifier("tasks.reconnect")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(PanelCommandButtonStyle())
             }
             .padding(.vertical, 6)
         } else if model.connectionState == .connecting && model.projection.buckets.isEmpty {
@@ -159,11 +156,8 @@ struct TasksDetailView: View {
                                 begin(target)
                             } label: {
                                 Image(systemName: "plus")
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
+                            .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
                             .accessibilityLabel("在\(list.title)添加待办")
                             .accessibilityIdentifier("tasks.add.\(list.id)")
                         }
@@ -184,12 +178,8 @@ struct TasksDetailView: View {
                 model.completeItem(item)
             } label: {
                 Image(systemName: "circle")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 26)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
             .disabled(model.mutating || drafts[target] != nil)
             .accessibilityLabel("完成 \(item.displayTitle)")
             .accessibilityIdentifier("tasks.complete.\(item.id)")
@@ -247,7 +237,7 @@ struct TasksDetailView: View {
                 Button {
                     submit(target, current: current)
                 } label: {
-                    Image(systemName: "checkmark").frame(width: 24, height: 26)
+                    Image(systemName: "checkmark")
                 }
                 .accessibilityLabel("保存")
                 .accessibilityIdentifier("tasks.save")
@@ -257,13 +247,13 @@ struct TasksDetailView: View {
                 Button {
                     cancel(target)
                 } label: {
-                    Image(systemName: "xmark").frame(width: 22, height: 26)
+                    Image(systemName: "xmark")
                 }
                 .accessibilityLabel("取消")
                 .accessibilityIdentifier("tasks.cancel")
                 .disabled(model.mutating)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
             if let notice = drafts[target]?.notice {
                 Text(notice).font(.caption).foregroundStyle(.secondary)
             }

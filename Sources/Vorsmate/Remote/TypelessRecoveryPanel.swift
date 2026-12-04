@@ -114,7 +114,7 @@ struct TypelessRecoveryPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
-                    .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                    .buttonStyle(PanelBorderlessButtonStyle())
                     .accessibilityIdentifier("typeless.back")
                 Text("Typeless 诊断与恢复").font(.title2.weight(.semibold))
             }
@@ -157,10 +157,12 @@ struct TypelessRecoveryPanel: View {
                 .font(.callout)
             HStack {
                 Button("取消", action: model.cancelConfirmation)
+                    .buttonStyle(PanelCommandButtonStyle())
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("typeless.cancel")
                 Spacer()
                 Button("确认重新打开") { Task { await model.confirm() } }
-                    .buttonStyle(.borderedProminent).accessibilityIdentifier("typeless.confirm")
+                    .buttonStyle(PanelCommandButtonStyle(tint: .accentColor)).accessibilityIdentifier(
+                        "typeless.confirm")
             }
         case .exiting, .opening:
             ProgressView(model.phase == .exiting ? "正在等待 Typeless 退出" : "正在打开 Typeless")
@@ -175,10 +177,13 @@ struct TypelessRecoveryPanel: View {
                     .accessibilityIdentifier("typeless.error")
             }
             HStack {
-                Button("重新检查", action: model.refresh).accessibilityIdentifier("typeless.refresh")
+                Button("重新检查", action: model.refresh)
+                    .buttonStyle(PanelCommandButtonStyle())
+                    .accessibilityIdentifier("typeless.refresh")
                 Spacer()
                 Button("重新打开 Typeless…", action: model.prepare)
-                    .buttonStyle(.borderedProminent).accessibilityIdentifier("typeless.prepare")
+                    .buttonStyle(PanelCommandButtonStyle(tint: .accentColor)).accessibilityIdentifier(
+                        "typeless.prepare")
             }
         }
     }

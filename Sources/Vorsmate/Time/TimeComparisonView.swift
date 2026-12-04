@@ -108,7 +108,7 @@ struct TimeComparisonView: View {
                         selectedDate = nil
                         isExpanded = false
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(PanelCommandButtonStyle())
                     .accessibilityIdentifier("time.now")
                 }
             }
@@ -180,15 +180,15 @@ struct TimeComparisonView: View {
                 if region == .local {
                     Text("当地").font(.callout)
                 } else {
-                    Picker("切换对比时区", selection: $comparisonZoneRaw) {
-                        ForEach(ComparisonZone.allCases) { option in
-                            Text(option.title).tag(option.rawValue)
+                    PanelChoiceMenu(title: "切换对比时区", current: comparisonZone.title) {
+                        Picker("对比时区", selection: $comparisonZoneRaw) {
+                            ForEach(ComparisonZone.allCases) { option in
+                                Text(option.title).tag(option.rawValue)
+                            }
                         }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityLabel("切换对比时区")
                     .accessibilityIdentifier("time.zone")
                 }
 
@@ -212,6 +212,7 @@ struct TimeComparisonView: View {
                 Spacer()
                 Button("完成") { isExpanded = false }.accessibilityIdentifier("time.done")
             }
+            .buttonStyle(PanelCommandButtonStyle())
         }
     }
 

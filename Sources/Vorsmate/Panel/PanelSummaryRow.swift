@@ -72,7 +72,6 @@ struct PanelActionSummaryRow<Trailing: View>: View {
             summaryButton
             trailing()
                 .buttonStyle(PanelCommandButtonStyle())
-                .controlSize(.small)
         }
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
@@ -179,25 +178,44 @@ struct PanelRowContent: View {
 struct PanelChoiceMenu<Choices: View>: View {
     let title: String
     let current: String
+    var tint: Color? = nil
     @ViewBuilder let choices: () -> Choices
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        let labelColor: Color = enabled ? .primary : .secondary
+        let labelColor: Color = enabled ? (tint ?? .primary) : .secondary
         Menu(content: choices) {
             Text("\(current)  \(Image(systemName: "chevron.down"))")
-                .fontWeight(.medium)
-                .foregroundStyle(labelColor)
+                .font(PanelControlMetrics.font)
+                .foregroundStyle(.clear)
         }
-        .tint(labelColor)
+        .tint(.clear)
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .controlSize(.regular)
         .fixedSize()
+        .overlay {
+            // 原生下拉负责菜单追踪和焦点。可见标签与普通按钮使用同一套文字绘制。
+            HStack(spacing: 6) {
+                Text(current).font(PanelControlMetrics.font)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(labelColor)
+            .fixedSize()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .modifier(PanelControlSurface(horizontalPadding: 4))
         .accessibilityLabel(title)
         .accessibilityValue(current)
     }
+}
+
+enum PanelControlMetrics {
+    static let fontSize: CGFloat = 13
+    static let height: CGFloat = 24
+    static let font = Font.system(size: fontSize, weight: .medium)
 }
 
 struct PanelControlSurface: ViewModifier {
@@ -211,9 +229,9 @@ struct PanelControlSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let label =
             content
-            .font(.system(size: 13, weight: .medium))
+            .font(PanelControlMetrics.font)
             .padding(.horizontal, horizontalPadding)
-            .frame(minHeight: 24)
+            .frame(height: PanelControlMetrics.height)
             .background {
                 if highlighted && enabled { shape.fill(Color.primary.opacity(0.06)) }
             }
@@ -240,13 +258,29 @@ struct PanelControlSurface: ViewModifier {
 }
 
 struct PanelCommandButtonStyle: ButtonStyle {
+    var tint: Color? = nil
     @Environment(\.isEnabled) private var enabled
 
-    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
-        let label = configuration.label
+    func makeBody(configuration: Configuration) -> some View {
+        let color: Color = tint ?? (configuration.role == .destructive ? .red : .primary)
+        return configuration.label
             .lineLimit(1)
-            .foregroundStyle(enabled ? Color.primary : Color.secondary)
-        label.modifier(PanelControlSurface(highlighted: configuration.isPressed))
+            .foregroundStyle(enabled ? color : .secondary)
+            .modifier(PanelControlSurface(highlighted: configuration.isPressed))
+    }
+}
+
+struct PanelBorderlessButtonStyle: ButtonStyle {
+    var iconOnly = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(PanelControlMetrics.font)
+            .foregroundStyle(enabled ? .secondary : .tertiary)
+            .frame(width: iconOnly ? PanelControlMetrics.height : nil, height: PanelControlMetrics.height)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
 
