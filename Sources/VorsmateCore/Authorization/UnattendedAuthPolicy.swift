@@ -17,9 +17,11 @@ public enum UnattendedAuthDialogCategory: String, Codable, Equatable, Sendable {
 
 /// 已开启会话的真实截止时间。旧设置缺少此记录，deadline 为空表示本人选了不设截止。
 public struct UnattendedAuthSessionLimit: Codable, Equatable, Sendable {
+    public let sessionID: UUID?
     public let deadline: Date?
 
-    public init(deadline: Date?) {
+    public init(sessionID: UUID? = nil, deadline: Date?) {
+        self.sessionID = sessionID
         self.deadline = deadline
     }
 }

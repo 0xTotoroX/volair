@@ -25,7 +25,10 @@ final class FanModel: ObservableObject {
     private let persist: ([Int: FanProfile]) throws -> Void
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
-    private enum RestoreAttempt { case initial, afterDisconnect }
+    private enum RestoreAttempt: Equatable {
+        case initial
+        case afterDisconnect(checksRemaining: Int)
+    }
     private var pendingRestores: [Int: RestoreAttempt] = [:]
     private var operation: Task<Void, Never>?
     private var revision = 0
@@ -283,7 +286,7 @@ final class FanModel: ObservableObject {
                 }
             } catch {
                 guard self.revision == token, !self.releasingForShutdown else { return }
-                if !Self.connectionFailed(error) { self.pendingRestores.removeAll() }
+                if case FanFailure.competingTool = error { self.pendingRestores.removeAll() }
                 self.setReadFailure(error)
                 self.controlConfirmed = false
                 self.readLocal()
@@ -297,9 +300,19 @@ final class FanModel: ObservableObject {
             pendingRestores.removeValue(forKey: id)
             guard let profile = savedProfiles[id] else { continue }
             guard competingApp == nil else { throw FanFailure.competingTool }
-            if attempt == .afterDisconnect {
-                if snapshot.profiles[id] == profile { continue }
-                guard snapshot.profiles[id] == nil, snapshot.safetyPause == nil, snapshot.message == nil,
+            if case .afterDisconnect(let checksRemaining) = attempt {
+                if snapshot.profiles[id] == profile {
+                    if snapshot.ownedByRequestingConnection == true { continue }
+                    // 助手可能仍在清理旧连接。仅等待，不接管已有的控制者。
+                    if checksRemaining > 0 {
+                        pendingRestores[id] = .afterDisconnect(checksRemaining: checksRemaining - 1)
+                    } else {
+                        failures.append("风扇 \(id + 1)：当前连接未确认拥有该曲线。")
+                    }
+                    continue
+                }
+                guard snapshot.profiles[id] == nil, snapshot.safetyPause == nil,
+                    snapshot.message == nil || snapshot.message == FanRuntime.leaseExpiredMessage,
                     snapshot.fans.first(where: { $0.id == id })?.hardwareMode == 0
                 else {
                     failures.append("风扇 \(id + 1)：未恢复已保存的曲线，请检查当前控制状态。")
@@ -315,7 +328,13 @@ final class FanModel: ObservableObject {
                 guard revision == token else { break }
                 if Self.connectionFailed(error) {
                     // 断连会释放同一连接已接管的其他风扇。仅复查本轮首次提交的曲线。
-                    for curveID in firstAttemptCurves { pendingRestores[curveID] = .afterDisconnect }
+                    for curveID in firstAttemptCurves {
+                        pendingRestores[curveID] = .afterDisconnect(checksRemaining: 5)
+                    }
+                    for affected in snapshot.profiles.keys.sorted()
+                    where affected != id && savedProfiles[affected] != nil && pendingRestores[affected] == nil {
+                        failures.append("风扇 \(affected + 1)：连接中断，请重新确认档位。")
+                    }
                     if pendingRestores[id] == nil { failures.append("风扇 \(id + 1)：\(commandErrorMessage(error))") }
                     return (failures, true)
                 }
@@ -323,7 +342,7 @@ final class FanModel: ObservableObject {
                 failures.append("风扇 \(id + 1)：\(commandErrorMessage(error))")
             }
         }
-        return (failures, false)
+        return (failures, !pendingRestores.isEmpty)
     }
 
     private static func connectionFailed(_ error: Error) -> Bool {

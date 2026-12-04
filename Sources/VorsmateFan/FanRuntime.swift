@@ -7,6 +7,7 @@ import VorsmateCore
 
 @MainActor
 public final class FanRuntime {
+    public static let leaseExpiredMessage = "控制连接已结束，已请求交回系统控制。"
     public private(set) var profiles: [Int: FanProfile] = [:]
     public private(set) var owned: Set<Int>
     public private(set) var message: String?
@@ -145,7 +146,7 @@ public final class FanRuntime {
     public func tick(at time: TimeInterval, thermalState: ProcessInfo.ThermalState = .nominal) {
         guard !owned.isEmpty || !profiles.isEmpty else { return }
         guard time.isFinite, let heartbeat, time >= heartbeat, time - heartbeat <= 12 else {
-            message = "控制连接已结束，已请求交回系统控制。"
+            message = Self.leaseExpiredMessage
             releaseAll()
             return
         }

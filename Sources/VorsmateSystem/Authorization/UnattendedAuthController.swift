@@ -43,7 +43,15 @@ public final class UnattendedAuthController: ObservableObject {
 
     private var pendingSessionLimit: UnattendedAuthSessionLimit? {
         guard !isEnabled, preferences.offerRestoreOnLaunch != false else { return nil }
-        if let limit = preferences.lastSessionLimit { return limit }
+        if let limit = preferences.lastSessionLimit {
+            // 停用时偏好文件可能写入失败，已落盘的同一会话结束记录仍有效。
+            if let id = limit.sessionID, let previous = history.first, previous.id == id,
+                previous.stopReason != .appTerminated
+            {
+                return nil
+            }
+            return limit
+        }
         // 早期版本只在正常退出时写历史。新版开启标记可能来自另一次异常退出。
         if preferences.offerRestoreOnLaunch == nil {
             guard let previous = history.first, previous.stopReason == .appTerminated else { return nil }
@@ -57,7 +65,7 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public var offersSessionRestore: Bool {
-        guard !isStarting, let limit = pendingSessionLimit else { return false }
+        guard !isStarting, hasSavedPassword, !passwordInvalidated, let limit = pendingSessionLimit else { return false }
         return limit.deadline.map { $0 > now } ?? true
     }
 
@@ -175,6 +183,7 @@ public final class UnattendedAuthController: ObservableObject {
 
     public func terminate() {
         cancelStart()
+        if isEnabled { reconcileDeadlineAndHealth() }
         if isEnabled {
             disable(reason: .appTerminated)
         }
@@ -375,10 +384,11 @@ public final class UnattendedAuthController: ObservableObject {
             return false
         }
 
+        let session = UnattendedAuthSessionRecord(startedAt: now, deadline: resolvedDeadline)
         guard
             updatePreferences({
                 $0.offerRestoreOnLaunch = true
-                $0.lastSessionLimit = .init(deadline: resolvedDeadline)
+                $0.lastSessionLimit = .init(sessionID: session.id, deadline: resolvedDeadline)
                 $0.deadlineChoice = preference ?? deadlineChoice
             })
         else {
@@ -389,7 +399,7 @@ public final class UnattendedAuthController: ObservableObject {
         isEnabled = true
         deadline = resolvedDeadline
         isScreenLocked = driver.isScreenCurrentlyLocked()
-        currentSession = UnattendedAuthSessionRecord(startedAt: now, deadline: resolvedDeadline)
+        currentSession = session
         startTicker(token: generation)
         logger.info("Unattended authorization enabled. hasDeadline=\(resolvedDeadline != nil, privacy: .public)")
         driver.checkExistingDialogs()
