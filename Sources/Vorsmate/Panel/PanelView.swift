@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 顶部分类切换栏、浅底分组卡片、单项展开、模块顺序管理与原生面板。
+// [OUTPUT]: 顶部分类切换栏、按分类呈现的模块列表、单项展开与模块顺序管理。
 // [POS]: 日常管理主界面，按信息／工具／系统组织模块并协调详情导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -294,19 +294,35 @@ struct PanelView: View {
                 }
                 .padding(.horizontal, 16)
             } else {
-                PanelSectionCard {
-                    VStack(spacing: 0) {
-                        ForEach(Array(categoryPlugins.enumerated()), id: \.element) { index, id in
-                            if index > 0 { Divider().padding(.horizontal, 14) }
-                            pluginView(id)
-                                .id(id)
+                let isSystem = category == .system
+                let boundary = isSystem ? systemGroupBoundary(in: categoryPlugins) : nil
+                let rows = VStack(spacing: 0) {
+                    ForEach(Array(categoryPlugins.enumerated()), id: \.element) { index, id in
+                        if isSystem ? id == boundary : index > 0 {
+                            Divider().padding(.horizontal, 14)
                         }
+                        pluginView(id).id(id)
+                    }
+                }
+                Group {
+                    if isSystem {
+                        rows.environment(\.panelRowHorizontalPadding, 14)
+                    } else {
+                        PanelSectionCard { rows }
                     }
                 }
                 .padding(.horizontal, 16)
             }
         }
         .padding(.bottom, 12)
+    }
+
+    private func systemGroupBoundary(in plugins: [PluginID]) -> PluginID? {
+        // 手动排序可以交错两组；只有可见模块能分成完整的两组时才画线。
+        let boundaries = zip(plugins, plugins.dropFirst()).filter { previous, next in
+            (previous.channel == nil) != (next.channel == nil)
+        }
+        return boundaries.count == 1 ? boundaries.first?.1 : nil
     }
 
     private func selectCategory(_ category: PluginCategory) {
