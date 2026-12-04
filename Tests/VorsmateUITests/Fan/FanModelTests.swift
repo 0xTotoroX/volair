@@ -89,6 +89,61 @@ struct FanModelTests {
         second.stop()
         await second.waitForOperations()
     }
+    @Test("冷启动时先等待助手应答，连接恢复才应用已存档位")
+    func coldStart() async {
+        let driver = FanMock()
+        let profile = FanCurvePreset.cooling.profile
+        let model = FanModel(preview: true, savedProfiles: [0: profile], driver: driver)
+        driver.failStatus = true
+        model.activate()
+        await model.waitForOperations()
+        model.refresh()
+        await model.waitForOperations()
+        #expect(driver.actions == [.status, .status])
+        #expect(model.savedProfiles[0] == profile)
+        #expect(!model.controlConfirmed)
+        driver.failStatus = false
+        model.refresh()
+        await model.waitForOperations()
+        model.refresh()
+        await model.waitForOperations()
+        #expect(driver.actions.suffix(3) == [.status, .configure, .status])
+        #expect(model.controlConfirmed)
+        #expect(model.error == nil)
+        #expect(model.snapshot.profiles[0] == profile)
+        model.stop()
+        await model.waitForOperations()
+    }
+
+    enum ReconnectScenario: CaseIterable { case automatic, alreadyApplied, externalControl, timesOutAgain, fixed }
+
+    @Test("恢复请求断连后核对真实档位，曲线最多补试一次", arguments: ReconnectScenario.allCases)
+    func interruptedRestore(_ scenario: ReconnectScenario) async {
+        let driver = FanMock()
+        driver.snapshot.fans = [
+            FanReading(id: 0, actualRPM: 1800, targetRPM: 1800, minimumRPM: 1000, maximumRPM: 5000, hardwareMode: 0)
+        ]
+        driver.configureTimeouts = scenario == .timesOutAgain ? 2 : 1
+        let profile = scenario == .fixed ? FanProfile(mode: .fixed) : FanCurvePreset.cooling.profile
+        let model = FanModel(preview: true, savedProfiles: [0: profile], driver: driver)
+        model.activate()
+        await model.waitForOperations()
+        #expect(!model.controlConfirmed)
+        if scenario == .externalControl { driver.snapshot.fans[0].hardwareMode = 1 }
+        if scenario == .alreadyApplied { driver.snapshot.profiles[0] = profile }
+        for _ in 0..<3 {
+            model.refresh()
+            await model.waitForOperations()
+        }
+        let retried = scenario == .automatic || scenario == .timesOutAgain
+        let applied = scenario == .automatic || scenario == .alreadyApplied
+        #expect(driver.actions.filter { $0 == .configure }.count == (retried ? 2 : 1))
+        #expect(model.snapshot.profiles[0] == (applied ? profile : nil))
+        #expect((model.error == nil) == applied)
+        model.stop()
+        await model.waitForOperations()
+    }
+
     @Test("自动隐藏停轮询，显示立即刷新，停用不受唤醒影响")
     func idle() async {
         let driver = FanMock()
@@ -141,7 +196,7 @@ struct FanModelTests {
         model.activate()
         driver.resume()
         await model.waitForOperations()
-        #expect(driver.actions.suffix(4) == [.configure, .release, .configure, .status])
+        #expect(driver.actions.suffix(4) == [.configure, .release, .status, .configure])
         #expect(model.snapshot.profiles[0]?.mode == .fixed)
         model.stop()
         await model.waitForOperations()
@@ -395,6 +450,7 @@ private final class FanMock: FanModelDriver {
     var holdStatus = false
     var failStatus = false
     var rejectedID: Int?
+    var configureTimeouts = 0
     private var continuation: CheckedContinuation<Void, Never>?
     private var statusContinuation: CheckedContinuation<Void, Never>?
     func read() throws -> FanSnapshot { snapshot }
@@ -410,6 +466,10 @@ private final class FanMock: FanModelDriver {
             await withCheckedContinuation { continuation = $0 }
         }
         if command.action == .configure, let id = command.fanID, let profile = command.profile {
+            if configureTimeouts > 0 {
+                configureTimeouts -= 1
+                throw FanFailure.connectionTimeout
+            }
             if rejectedID == id { throw FanFailure.unavailable }
             if profile.mode == .system {
                 snapshot.profiles.removeValue(forKey: id)
