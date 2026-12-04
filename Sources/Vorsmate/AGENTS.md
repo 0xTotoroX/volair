@@ -11,6 +11,7 @@
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
 - Panel/PanelView.swift：总览页的三分类导航、动态分组、原地展开与详情切换；内容超过屏幕适配上限后滚动。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
+- Panel/PluginReorderList.swift：总览的拖动手柄与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，跟随总览的分类和组内排序，待办固定在信息末项。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
@@ -39,8 +40,8 @@
 - Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
 - Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，详情的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。
-- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权详情页，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 已弹出的请求）、退出时的开关选择与截止选项、恢复或保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
-- Fan/FanView.swift：摘要并列显示单风扇档位，多风扇按目标选档，转速与温度独立排版；展开可看范围或逐台控制，自定义显示固定转速滑杆，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
+- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权详情页，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 系统与应用保护覆盖 / 已弹出的请求）、截止选项、自动续用状态（正在恢复 / 等待恢复）与保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
+- Fan/FanView.swift：摘要显示档位下拉菜单，多风扇按目标选档，转速与温度独立排版；展开可看范围或逐台控制，自定义显示固定转速滑杆，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
 - Time/TimeComparisonView.swift：收起时显示两地时间，原地展开双时钟、日期编辑与当天滑杆；完成保留换算，现在 / 关闭面板复位，仅可见时定时更新。
 
 - Updates/UpdateModel.swift：固定签名 feed 的定时 / 手动检查、独立 Sparkle 会话、来源校验和安全重试；不调用 GitHub API，不改配置或助手注册。

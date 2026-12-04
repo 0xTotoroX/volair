@@ -96,27 +96,18 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var accessibilityLabel: String? = nil
     var accessibilityValue: String? = nil
     var showsDetailIndicator = false
-    var statusBelowControls = false
     var open: (() -> Void)? = nil
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                summaryButton
-                if pending {
-                    ProgressView().controlSize(.mini)
-                }
-                trailing()
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .controlSize(.small)
+        HStack(spacing: 8) {
+            summaryButton
+            if pending {
+                ProgressView().controlSize(.mini)
             }
-            if statusBelowControls {
-                Text(status).font(.system(size: 12)).monospacedDigit()
-                    .foregroundStyle(statusColor)
-                    .padding(.leading, 36)
-                    .accessibilityHidden(accessibilityValue != nil)
-            }
+            trailing()
+                .buttonStyle(PanelCommandButtonStyle())
+                .controlSize(.small)
         }
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
@@ -146,7 +137,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     private var summaryContent: some View {
         HStack(spacing: 8) {
             PanelRowContent(
-                title: title, symbol: symbol, status: statusBelowControls ? "" : status,
+                title: title, symbol: symbol, status: status,
                 statusSymbol: statusSymbol, statusColor: statusColor, value: value)
             if showsDetailIndicator {
                 Image(systemName: "chevron.right")
@@ -160,6 +151,10 @@ struct PanelActionSummaryRow<Trailing: View>: View {
 }
 
 struct PanelRowContent: View {
+    static let iconWidth: CGFloat = 24
+    static let columnSpacing: CGFloat = 12
+    static let titleInset = iconWidth + columnSpacing
+
     let title: String
     let symbol: String
     let status: String
@@ -169,11 +164,11 @@ struct PanelRowContent: View {
     var valueColor: Color = .primary
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Self.columnSpacing) {
             Image(systemName: symbol)
                 .font(.system(size: 18))
                 .foregroundStyle(.primary)
-                .frame(width: 24)
+                .frame(width: Self.iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .semibold))
@@ -200,6 +195,25 @@ struct PanelRowContent: View {
                     .help(value)
             }
         }
+    }
+}
+
+struct PanelChoiceMenu<Choices: View>: View {
+    let title: String
+    let current: String
+    @ViewBuilder let choices: () -> Choices
+
+    var body: some View {
+        Menu(content: choices) {
+            Text("\(current)  \(Image(systemName: "chevron.down"))")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .controlSize(.small)
+        .fixedSize()
+        .modifier(PanelControlSurface(horizontalPadding: 4))
+        .accessibilityLabel(title)
+        .accessibilityValue(current)
     }
 }
 

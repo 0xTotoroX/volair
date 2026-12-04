@@ -110,6 +110,14 @@ struct UnattendedAuthView: View {
 
     private enum DeadlineMode: Hashable {
         case none, duration, specificDate
+
+        var title: String {
+            switch self {
+            case .none: "不设截止"
+            case .duration: "按时长"
+            case .specificDate: "指定时刻"
+            }
+        }
     }
 
     private enum DurationPreset: Hashable {
@@ -493,14 +501,20 @@ struct UnattendedAuthView: View {
 
     private var deadlineBar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("截止", selection: $deadlineMode) {
-                Text("不设截止").tag(DeadlineMode.none)
-                Text("按时长").tag(DeadlineMode.duration)
-                Text("指定时刻").tag(DeadlineMode.specificDate)
+            HStack {
+                Text("截止").font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                PanelChoiceMenu(title: "截止方式", current: deadlineMode.title) {
+                    Picker("截止方式", selection: $deadlineMode) {
+                        Text(DeadlineMode.none.title).tag(DeadlineMode.none)
+                        Text(DeadlineMode.duration.title).tag(DeadlineMode.duration)
+                        Text(DeadlineMode.specificDate.title).tag(DeadlineMode.specificDate)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                .accessibilityIdentifier("unattendedAuth.deadlineMode")
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("unattendedAuth.deadlineMode")
 
             if deadlineMode == .duration {
                 HStack(spacing: 6) {

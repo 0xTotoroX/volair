@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 顶部分类切换栏、按分类呈现的模块列表、单项展开与模块顺序管理。
+// [OUTPUT]: 顶部分类切换栏、可直接拖动的模块列表、单项展开与模块顺序管理。
 // [POS]: 日常管理主界面，按信息／工具／系统组织模块并协调详情导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -291,11 +291,14 @@ struct PanelView: View {
                 .padding(.horizontal, 16)
             } else {
                 let isSystem = category == .system
-                let rows = VStack(spacing: 0) {
-                    ForEach(categoryPlugins) { id in
-                        pluginView(id).id(id)
-                    }
+                let movable = categoryPlugins.filter(category.canReorder)
+                let rows = PluginReorderList(plugins: categoryPlugins, movable: movable) { source, offset in
+                    guard model.panelVisible, model.orderedEnabledPlugins == order else { return }
+                    model.movePlugin(source, in: category, by: offset, visibleOnly: true)
+                } row: { id in
+                    pluginView(id)
                 }
+                .id(category)
                 Group {
                     if isSystem {
                         rows.environment(\.panelRowHorizontalPadding, 14)
@@ -323,6 +326,12 @@ struct PanelView: View {
             ForEach(visibleCategories) { category in
                 let isSelected = category == selected
                 let indicator = isSelected ? .none : model.categoryIndicator(for: category)
+                let status =
+                    switch indicator {
+                    case .active: "有功能正在运行"
+                    case .error: "有功能需要处理"
+                    case .none: ""
+                    }
                 Button {
                     selectCategory(category)
                 } label: {
@@ -344,8 +353,9 @@ struct PanelView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(category.title)
+                .help(status.isEmpty ? category.title : "\(category.title) · \(status)")
                 .accessibilityLabel(category.title)
+                .accessibilityValue(status)
                 .accessibilityIdentifier("panel.category.\(category.rawValue)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
