@@ -11,7 +11,7 @@
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
 - Panel/PanelView.swift：总览页的三分类导航、动态分组、原地展开与详情切换；内容超过屏幕适配上限后滚动。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
-- Panel/PluginReorderList.swift：总览的拖动手柄与目标反馈，同分类移动通过现有顺序保存。
+- Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，跟随总览的分类和组内排序，待办固定在信息末项。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。

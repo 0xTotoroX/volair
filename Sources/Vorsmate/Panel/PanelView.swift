@@ -107,6 +107,8 @@ struct PanelView: View {
             }
         }
         .frame(width: 386)
+        .tint(PanelAccent.color)
+        .accentColor(PanelAccent.color)
         .modifier(PanelMaterial())
         .onPreferenceChange(PanelHeightKey.self) { measured in
             guard measured > 0 else { return }
@@ -127,9 +129,6 @@ struct PanelView: View {
                 showingPluginManager = false
                 remoteAppID = nil
             }
-        }
-        .onChange(of: remotePage == .home) { _, home in
-            if home { model.remote.endEditing() } else { model.remote.beginEditing() }
         }
     }
 
@@ -290,7 +289,6 @@ struct PanelView: View {
                 }
                 .padding(.horizontal, 16)
             } else {
-                let isSystem = category == .system
                 let movable = categoryPlugins.filter(category.canReorder)
                 let rows = PluginReorderList(plugins: categoryPlugins, movable: movable) { source, offset in
                     guard model.panelVisible, model.orderedEnabledPlugins == order else { return }
@@ -300,10 +298,10 @@ struct PanelView: View {
                 }
                 .id(category)
                 Group {
-                    if isSystem {
-                        rows.environment(\.panelRowHorizontalPadding, 14)
-                    } else {
+                    if category == .tools {
                         PanelSectionCard { rows }
+                    } else {
+                        rows.environment(\.panelRowHorizontalPadding, 14)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -325,26 +323,20 @@ struct PanelView: View {
         HStack(spacing: 3) {
             ForEach(visibleCategories) { category in
                 let isSelected = category == selected
-                let indicator = isSelected ? .none : model.categoryIndicator(for: category)
-                let status =
-                    switch indicator {
-                    case .active: "有功能正在运行"
-                    case .error: "有功能需要处理"
-                    case .none: ""
-                    }
+                let hasError = !isSelected && model.categoryIndicator(for: category) == .error
+                let status = hasError ? "有功能需要处理" : ""
                 Button {
                     selectCategory(category)
                 } label: {
                     Image(systemName: category.symbol)
-                        .symbolVariant(isSelected ? .fill : .none)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? PanelAccent.color : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .overlay(alignment: .topTrailing) {
-                            if indicator != .none {
+                            if hasError {
                                 Circle()
-                                    .fill(indicator == .error ? Color.red : Color.accentColor)
+                                    .fill(Color.red)
                                     .frame(width: 5, height: 5)
                                     .padding(.top, 5)
                                     .padding(.trailing, 8)
@@ -379,13 +371,11 @@ struct PanelView: View {
                 expanded: expansion(for: id), panelVisible: model.panelVisible,
                 configurationAvailable: model.configurationError == nil,
                 protectInteraction: protectInteraction,
-                openDetail: {
-                    if id == .remote {
-                        expandedSection = nil
-                        remotePage = .overview
-                    } else {
-                        expandedSection = id
-                    }
+                openDetail: { expandedSection = id },
+                openRemotePreset: { appID in
+                    expandedSection = nil
+                    remoteAppID = appID
+                    remotePage = .overview
                 }))
     }
 

@@ -23,6 +23,7 @@ struct PanelPluginRegistration {
         let configurationAvailable: Bool
         let protectInteraction: (Bool) -> Void
         let openDetail: () -> Void
+        let openRemotePreset: (String?) -> Void
     }
 
     let plugin: any VorsmatePlugin
@@ -138,7 +139,7 @@ extension AppModel {
             PanelPluginRegistration(
                 plugin: remote, changes: remote.objectWillChange, available: { remote.available },
                 row: { context in
-                    RemoteRow(plugin: remote, open: context.openDetail)
+                    RemoteRow(plugin: remote, open: context.openRemotePreset)
                 }),
             PanelPluginRegistration(
                 plugin: translation, changes: translation.objectWillChange,

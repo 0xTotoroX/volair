@@ -29,20 +29,23 @@ struct WindowDragSectionView: View {
                 PanelSummaryRow(
                     title: PluginID.windowDrag.title, symbol: PluginID.windowDrag.symbol, status: statusText,
                     statusColor: monitor.status.needsAttention ? .red : .secondary,
-                    value: monitor.modifier.summaryTitle, navigation: .selection(expanded: expanded))
+                    value: "", navigation: .disclosure(expanded: expanded))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.windowDrag.title)
-            .accessibilityValue("\(statusText)，\(monitor.modifier.title)，\(expanded ? "已展开" : "已收起")")
+            .accessibilityValue("\(statusText)，\(expanded ? "已展开" : "已收起")")
             .accessibilityIdentifier("windowDrag.expand")
 
             if expanded {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        Picker("修饰键", selection: Binding(get: { monitor.modifier }, set: { setModifier($0) })) {
-                            ForEach(WindowDragModifier.allCases, id: \.self) { Text($0.title).tag($0) }
+                        PanelChoiceMenu(title: "窗口拖动修饰键", current: "选择修饰键") {
+                            Picker("修饰键", selection: Binding(get: { monitor.modifier }, set: { setModifier($0) })) {
+                                ForEach(WindowDragModifier.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
                         }
-                        .pickerStyle(.menu)
                         .accessibilityIdentifier("windowDrag.modifier")
                         if monitor.status == .permissionRequired {
                             Button("打开辅助功能设置") { monitor.openAccessibilitySettings() }

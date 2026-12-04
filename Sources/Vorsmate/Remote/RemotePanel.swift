@@ -146,7 +146,8 @@ struct RemotePanel: View {
             PanelSectionCard {
                 VStack(spacing: 0) {
                     ForEach(buttons) { key in
-                        let value = key == .voice ? "按住说话" : mapping.action(for: key, gesture: gesture).title
+                        let action = mapping.action(for: key, gesture: gesture).editableAction
+                        let value = key == .voice ? "按住说话" : action.kind == .shortcut ? "快捷键" : action.title
                         Button {
                             page = .detail(key)
                         } label: {
@@ -254,21 +255,10 @@ struct RemotePanel: View {
                         HStack {
                             Text("快捷键")
                             Spacer()
-                            Button {
-                                beginCapture(state.revision)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    ForEach(Array(action.keycaps.enumerated()), id: \.offset) { _, label in
-                                        Text(label).font(.callout.weight(.medium))
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.primary.opacity(0.07), in: Capsule())
-                                    }
-                                }
+                            PanelChoiceMenu(title: "按键快捷键", current: "设置") {
+                                Text(action.keycaps.joined(separator: " "))
+                                Button("重新录入快捷键") { beginCapture(state.revision) }
                             }
-                            .buttonStyle(.plain)
-                            .help("点击重新录入快捷键")
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(action.title)
                             .accessibilityIdentifier("remote.record")
                         }
                     } else if action.kind == .openApplication {
