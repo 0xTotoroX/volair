@@ -10,13 +10,16 @@ struct TasksSummaryRow: View {
     let open: () -> Void
 
     var body: some View {
+        let count = model.summaryValue
         Button(action: open) {
             PanelSummaryRow(
                 title: PluginID.tasks.title,
                 symbol: PluginID.tasks.symbol,
-                status: model.summaryStatus,
-                value: model.summaryValue ?? "",
-                pending: model.loading && model.connectionState == .connecting
+                status: count == nil ? model.summaryStatus : "",
+                statusColor: count == nil ? .secondary : .primary,
+                value: count ?? "",
+                pending: model.loading && model.connectionState == .connecting,
+                prominentReadout: true
             )
         }
         .buttonStyle(.plain)
@@ -95,7 +98,7 @@ struct TasksDetailView: View {
                     Spacer(minLength: 8)
                     if model.connectionState == .connected {
                         Text("\(model.projection.totalIncompleteCount) 项未完成")
-                            .font(.system(size: 12))
+                            .font(.system(size: 13))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     } else if model.loading {
@@ -148,7 +151,7 @@ struct TasksDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(list.title)
-                                .font(.caption.weight(.medium))
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .accessibilityAddTraits(.isHeader)
                             Button {
@@ -254,7 +257,7 @@ struct TasksDetailView: View {
             }
             .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
             if let notice = drafts[target]?.notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary)
+                Text(notice).font(.callout).foregroundStyle(.secondary)
             }
         }
     }

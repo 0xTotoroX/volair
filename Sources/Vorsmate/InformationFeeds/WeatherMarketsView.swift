@@ -18,9 +18,9 @@ struct WeatherSection: View {
     @State private var changingCity = false
 
     private var summary: String {
-        guard let city else { return "未设城市" }
-        if feed.failed { return city.name + (feed.value == nil ? " · 暂不可用" : " · 上次数据") }
-        return city.name + (feed.value.map { " · " + $0.condition } ?? " · 正在获取")
+        guard city != nil else { return "未设城市" }
+        guard let reading = feed.value else { return feed.failed ? "暂不可用" : "正在获取" }
+        return degrees(reading.temperature) + "C · " + (feed.failed ? "上次数据" : reading.condition)
     }
 
     private func degrees(_ value: Double) -> String {
@@ -34,43 +34,50 @@ struct WeatherSection: View {
             } label: {
                 PanelSummaryRow(
                     title: "天气", symbol: PluginID.weather.symbol, status: summary,
-                    value: feed.value.map { degrees($0.temperature) + "C" } ?? "")
+                    statusColor: feed.value != nil && !feed.failed ? .primary : .secondary,
+                    value: "", prominentReadout: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("weather.summary")
             .accessibilityLabel("天气")
             .accessibilityValue(
-                [summary, feed.value.map { degrees($0.temperature) }, expanded ? "已展开" : "已收起"].compactMap { $0 }
+                [city?.name, summary, expanded ? "已展开" : "已收起"].compactMap { $0 }
                     .joined(separator: "，"))
             if expanded {
                 PanelInlineCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let reading = feed.value {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let city, !changingCity {
                             HStack {
-                                if let low = reading.low, let high = reading.high {
-                                    Text("今日 \(degrees(low)) – \(degrees(high))")
+                                Text(city.name)
+                                    .fontWeight(.medium)
+                                    .lineLimit(1)
+                                    .help(city.name)
+                                Spacer(minLength: 8)
+                                PanelChoiceMenu(title: "天气来源", current: "来源") {
+                                    if let reading = feed.value {
+                                        Text(
+                                            "观测 \(reading.observedAt.formatted(.dateTime.month().day().hour().minute()))"
+                                        )
+                                    }
+                                    Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                                 }
-                                Spacer()
-                                Text(reading.observedAt.formatted(.dateTime.month().day().hour().minute()))
-                                    .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("weather.source")
+                                Button("换城") { changingCity = true }
+                                    .buttonStyle(PanelCommandButtonStyle())
+                                    .accessibilityIdentifier("weather.changeCity")
                             }
-                            .font(.callout)
-                        }
-                        if city == nil || changingCity {
+                            if let reading = feed.value, let low = reading.low, let high = reading.high {
+                                Text("今日 \(degrees(low)) – \(degrees(high))")
+                                    .monospacedDigit()
+                            }
+                        } else {
                             WeatherCityPicker(client: client, protectInteraction: protectInteraction) { location in
                                 selectCity(location)
                                 changingCity = false
                             }
-                        } else {
-                            HStack {
-                                Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-                                Spacer()
-                                Button("换城") { changingCity = true }
-                                    .buttonStyle(PanelCommandButtonStyle())
-                            }
-                            .font(.caption)
                         }
                     }
+                    .font(.system(size: 13))
                 }
                 .padding(.horizontal, horizontalPadding).padding(.bottom, 12)
             }
@@ -95,7 +102,7 @@ private struct WeatherCityPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("搜索城市", text: $query).textFieldStyle(.roundedBorder).focused($focused)
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
             ForEach(options, id: \.self) { location in
                 Button {
                     select(location)
@@ -104,7 +111,7 @@ private struct WeatherCityPicker: View {
                         Text(location.name)
                         Spacer()
                         Text([location.admin1, location.country].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
@@ -138,20 +145,26 @@ struct MarketsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: PluginID.markets.title, symbol: PluginID.markets.symbol,
-                    status: "", value: "")
+            PanelActionSummaryRow(
+                title: PluginID.markets.title, symbol: PluginID.markets.symbol, status: "", value: nil,
+                summaryIdentifier: "markets.summary", accessibilityLabel: PluginID.markets.title,
+                accessibilityValue: expanded ? "已展开" : "已收起",
+                open: { expanded.toggle() }
+            ) {
+                if expanded {
+                    PanelChoiceMenu(title: "行情来源", current: "来源") {
+                        ForEach(MarketInstrument.allCases, id: \.self) { instrument in
+                            if let feed = feeds[instrument] {
+                                MarketQuoteSource(instrument: instrument, feed: feed)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("markets.source")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("markets.summary")
-            .accessibilityLabel(PluginID.markets.title)
-            .accessibilityValue(expanded ? "已展开" : "已收起")
             if expanded {
                 PanelInlineCard {
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(MarketInstrument.allCases, id: \.self) { instrument in
                             if let feed = feeds[instrument] {
                                 MarketPriceRow(instrument: instrument, feed: feed)
@@ -175,30 +188,42 @@ private struct MarketPriceRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(instrument.title)
-                Link(instrument.source.name, destination: instrument.source.url)
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
+            Text(instrument.title)
             Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 1) {
-                if let quote = feed.value {
-                    HStack(spacing: 6) {
-                        Text(
-                            quote.value.formatted(.number.precision(.fractionLength(instrument == .dollarYuan ? 4 : 2)))
-                        )
-                        if let change = quote.changePercent {
-                            Text((instrument == .solana ? "24h " : "") + String(format: "%+.2f%%", change))
-                                .font(.caption)
-                        }
-                    }
-                    Text((feed.failed ? "上次数据 · " : "") + quote.sourceTime).font(.caption2).foregroundStyle(.secondary)
-                } else {
-                    Text(feed.failed ? "暂不可用" : "正在获取…").foregroundStyle(.secondary)
+            if let quote = feed.value {
+                if feed.failed {
+                    Text("上次数据").foregroundStyle(.secondary)
+                } else if let change = quote.changePercent {
+                    Text(instrument.changeText(change)).monospacedDigit().foregroundStyle(.secondary)
                 }
+                Text(quote.value.formatted(.number.precision(.fractionLength(instrument == .dollarYuan ? 4 : 2))))
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+            } else {
+                Text(feed.failed ? "暂不可用" : "正在获取…").foregroundStyle(.secondary)
             }
-            .monospacedDigit()
         }
-        .font(.callout)
+        .font(.system(size: 13))
+    }
+}
+
+private struct MarketQuoteSource: View {
+    let instrument: MarketInstrument
+    @ObservedObject var feed: PanelFeed<MarketQuote>
+
+    var body: some View {
+        Menu(instrument.title) {
+            if let quote = feed.value {
+                if !quote.sourceTime.isEmpty { Text(quote.sourceTime) }
+                if feed.failed, let change = quote.changePercent { Text(instrument.changeText(change)) }
+            }
+            Link(instrument.source.name, destination: instrument.source.url)
+        }
+    }
+}
+
+extension MarketInstrument {
+    fileprivate func changeText(_ change: Double) -> String {
+        (self == .solana ? "24 小时 " : "") + String(format: "%+.2f%%", change)
     }
 }

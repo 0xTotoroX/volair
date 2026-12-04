@@ -23,13 +23,15 @@ struct PanelSummaryRow: View {
     var statusColor: Color = .secondary
     let value: String
     var pending = false
+    var prominentReadout = false
     var horizontalPadding: CGFloat? = nil
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
 
     var body: some View {
         PanelRowContent(
             title: title, symbol: symbol, status: status,
-            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending
+            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending,
+            prominentReadout: prominentReadout
         )
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
@@ -105,6 +107,7 @@ struct PanelRowContent: View {
     var statusColor: Color = .secondary
     var value: String? = nil
     var pending = false
+    var prominentReadout = false
     @Environment(\.panelTitleDrag) private var reorder
 
     private var readout: String {
@@ -127,11 +130,11 @@ struct PanelRowContent: View {
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
                         if !readout.isEmpty {
                             Text(readout)
-                                .lineLimit(2)
+                                .lineLimit(prominentReadout ? 1 : 2)
                                 .help(readout)
                         }
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: prominentReadout ? 14 : 12))
                     .monospacedDigit()
                     .foregroundStyle(statusColor)
                 }
