@@ -139,10 +139,9 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
                 await beforeRemoving()
                 guard !Task.isCancelled else { return }
                 self?.removeCompletedItem(item.id)
-            }, onFinished: onFinished
-        ) { [client] in
-            try await client.setCompleted(itemID: item.id, completed: true)
-        }
+            },
+            onFinished: onFinished,
+            write: { [client] in try await client.setCompleted(itemID: item.id, completed: true) })
     }
 
     func addItem(title: String, listID: String, onSaved: @escaping @MainActor () -> Void = {}) {
