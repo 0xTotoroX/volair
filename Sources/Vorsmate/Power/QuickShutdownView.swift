@@ -69,7 +69,12 @@ struct ShutdownSummary: View {
             }
             if expanded {
                 PanelInlineCard {
-                    QuickShutdownSettings(controller: controller, protectInteraction: protectInteraction)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if controller.pendingAction != nil || controller.executing {
+                            Text(status).monospacedDigit()
+                        }
+                        QuickShutdownSettings(controller: controller, protectInteraction: protectInteraction)
+                    }
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

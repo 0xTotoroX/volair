@@ -275,6 +275,7 @@ struct PanelView: View {
                     model.movePlugin(source, in: category, by: offset, visibleOnly: true)
                 } row: { id in
                     pluginView(id)
+                        .environment(\.panelModuleExpanded, expandedSection == id)
                 }
                 .id(category)
                 PanelSectionCard { rows }
@@ -303,10 +304,8 @@ struct PanelView: View {
                     selectCategory(category)
                 } label: {
                     Image(systemName: category.symbol)
-                        .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                        .scaleEffect(isSelected && !reduceMotion ? 1.08 : 1)
-                        .animation(reduceMotion ? nil : PanelMotion.selection, value: isSelected)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .overlay(alignment: .topTrailing) {

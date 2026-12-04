@@ -34,9 +34,7 @@ struct WeatherSection: View {
                 expanded.toggle()
             } label: {
                 PanelSummaryRow(
-                    title: "天气", symbol: PluginID.weather.symbol, status: summary,
-                    statusColor: feed.value != nil && !feed.failed ? .primary : .secondary,
-                    value: "", prominentReadout: true)
+                    title: "天气", symbol: PluginID.weather.symbol, status: summary)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("weather.summary")
@@ -67,10 +65,12 @@ struct WeatherSection: View {
                                     .buttonStyle(PanelCommandButtonStyle())
                                     .accessibilityIdentifier("weather.changeCity")
                             }
-                            if let reading = feed.value, let low = reading.low, let high = reading.high {
-                                Text("今日 \(degrees(low)) – \(degrees(high))")
-                                    .monospacedDigit()
+                            let range = feed.value.flatMap { reading -> String? in
+                                guard let low = reading.low, let high = reading.high else { return nil }
+                                return "今日 \(degrees(low)) – \(degrees(high))"
                             }
+                            Text([summary, range].compactMap { $0 }.joined(separator: " · "))
+                                .monospacedDigit()
                         } else {
                             WeatherCityPicker(client: client, protectInteraction: protectInteraction) { location in
                                 selectCity(location)
@@ -154,7 +154,7 @@ struct MarketsSection: View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: PluginID.markets.title, symbol: PluginID.markets.symbol, status: status,
-                statusColor: .red, value: nil, prominentReadout: true,
+                statusColor: .red, value: nil, readoutLineLimit: 1,
                 summaryIdentifier: "markets.summary", accessibilityLabel: PluginID.markets.title,
                 accessibilityValue: [status, expanded ? "已展开" : "已收起"]
                     .filter { !$0.isEmpty }.joined(separator: "，"),
