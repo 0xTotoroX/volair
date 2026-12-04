@@ -1,6 +1,6 @@
 // [INPUT]: 已知本机可执行文件及逐项传入的参数。
 // [OUTPUT]: 离开主线程读取本机进程的退出状态和回执，各调用者自行解释。
-// [POS]: 收藏封面和网盘的执行适配器，不经过 shell，也不记录命令输出。
+// [POS]: 本机功能的进程适配器，支持限时运行，不经过 shell。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
@@ -16,7 +16,9 @@ enum LocalToolProcess {
         try await run(executable, arguments, environment: nil)
     }
 
-    static func run(_ executable: URL, _ arguments: [String], environment: [String: String]?) async throws
+    static func run(
+        _ executable: URL, _ arguments: [String], environment: [String: String]?, timeout: TimeInterval? = nil
+    ) async throws
         -> LocalToolResult
     {
         try await withCheckedThrowingContinuation { continuation in
@@ -32,6 +34,16 @@ enum LocalToolProcess {
                         process.standardOutput = output
                         process.standardError = output
                         try process.run()
+                        let timer = timeout.map { seconds in
+                            let timer = DispatchSource.makeTimerSource(queue: .global())
+                            timer.schedule(deadline: .now() + seconds)
+                            timer.setEventHandler {
+                                if process.isRunning { process.terminate() }
+                            }
+                            timer.activate()
+                            return timer
+                        }
+                        defer { timer?.cancel() }
                         let captured = Result { try output.fileHandleForReading.readToEnd() ?? Data() }
                         process.waitUntilExit()
                         return LocalToolResult(

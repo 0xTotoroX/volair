@@ -6,6 +6,8 @@ import SwiftUI
 import VorsmateCore
 
 struct TasksPageView: View {
+    private let itemFont = Font.system(size: 16)
+
     @ObservedObject var model: TasksModel
     var protectInteraction: (Bool) -> Void = { _ in }
 
@@ -27,7 +29,7 @@ struct TasksPageView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let count = model.summaryValue {
                     Text(count)
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -77,14 +79,14 @@ struct TasksPageView: View {
                 .padding(.vertical, 8)
         } else {
             let buckets = Dictionary(uniqueKeysWithValues: model.projection.buckets.map { ($0.list.id, $0.items) })
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 ForEach(model.projection.projectLists) { list in
                     let target = Target.list(list.id)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 7) {
                             Text(list.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.primary)
                                 .accessibilityAddTraits(.isHeader)
                             Button {
                                 begin(target)
@@ -107,13 +109,14 @@ struct TasksPageView: View {
 
     private func taskRow(_ item: ReminderItem) -> some View {
         let target = Target.item(item.id)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+        return HStack(alignment: .top, spacing: 8) {
             Button {
                 model.completeItem(item)
             } label: {
                 Image(systemName: "circle")
             }
             .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
+            .padding(.top, 3)
             .disabled(model.mutating || drafts[target] != nil)
             .accessibilityLabel("完成 \(item.displayTitle)")
             .accessibilityIdentifier("tasks.complete.\(item.id)")
@@ -124,11 +127,13 @@ struct TasksPageView: View {
                     begin(target, item: item)
                 } label: {
                     Text(item.displayTitle)
-                        .font(.callout)
+                        .font(itemFont)
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 6)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -158,7 +163,7 @@ struct TasksPageView: View {
                     )
                 )
                 .textFieldStyle(.plain)
-                .font(.callout)
+                .font(itemFont)
                 .focused($focused, equals: target)
                 .task {
                     await Task.yield()

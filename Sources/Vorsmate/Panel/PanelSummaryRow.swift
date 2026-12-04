@@ -48,6 +48,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var statusColor: Color = .secondary
     let value: String?
     var pending = false
+    var prominentReadout = false
     var horizontalPadding: CGFloat? = nil
     var summaryIdentifier: String? = nil
     var accessibilityLabel: String? = nil
@@ -89,7 +90,8 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     private var summaryContent: some View {
         PanelRowContent(
             title: title, symbol: symbol, status: status,
-            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending
+            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending,
+            prominentReadout: prominentReadout
         )
         .contentShape(Rectangle())
     }

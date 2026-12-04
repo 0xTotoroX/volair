@@ -34,5 +34,6 @@
 适配器不录音、不监听按键；测试通过 SourceDriver 替身驱动控制器。
 
 - `InformationFeeds/WeatherMarketClient.swift` 从 Open-Meteo 查询城市与天气，从 Nasdaq、CoinGecko 和 ExchangeRate-API 独立读取带时间的报价。
+- `InformationFeeds/GitHubContributionsClient.swift` 通过本机 GitHub CLI 当前登录的账号读取 GitHub GraphQL 贡献日历，样例与错误可脱离网络验证。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

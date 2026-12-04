@@ -269,11 +269,6 @@ struct TasksPolicyTests {
 
         #expect(TasksSummaryFormatter.valueText(state: .connected, incompleteCount: 3) == "3 项未完成")
         #expect(TasksSummaryFormatter.valueText(state: .offline, incompleteCount: 3) == nil)
-        #expect(
-            TasksSummaryFormatter.overviewAccessibilityValue(state: .connected, incompleteCount: 3)
-                == "待办 · 3 项未完成"
-        )
-        #expect(TasksSummaryFormatter.overviewAccessibilityValue(state: .offline, incompleteCount: 0) == "未连接")
     }
 }
 

@@ -1,6 +1,6 @@
 // [INPUT]: 可见视图的结构化任务、每个来源的读取函数与刷新间隔。
-// [OUTPUT]: 单项最近读数、错误状态与按单调时钟限频的刷新。
-// [POS]: 天气和各项行情独立保留读数；视图消失时 SwiftUI 取消任务。
+// [OUTPUT]: 单项最近读数、失败原因、手动重试与按单调时钟限频的刷新。
+// [POS]: 各信息页模块独立保留读数；视图消失时 SwiftUI 取消任务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
@@ -10,6 +10,7 @@ import VorsmateSystem
 final class PanelFeed<Value: Sendable>: ObservableObject {
     @Published private(set) var value: Value?
     @Published private(set) var failed = false
+    private(set) var failureDescription: String?
     private let interval: Duration
     private var nextUpdate: ContinuousClock.Instant?
     private var revision = 0
@@ -19,10 +20,15 @@ final class PanelFeed<Value: Sendable>: ObservableObject {
     }
 
     func clear() {
-        revision += 1
+        requestRefresh()
         value = nil
-        failed = false
+        failureDescription = nil
+    }
+
+    func requestRefresh() {
+        revision += 1
         nextUpdate = nil
+        failed = false
     }
 
     func watch(_ fetch: @Sendable () async throws -> Value) async {
@@ -37,9 +43,11 @@ final class PanelFeed<Value: Sendable>: ObservableObject {
                 let fresh = try await fetch()
                 guard !Task.isCancelled, revision == current else { return }
                 value = fresh
+                failureDescription = nil
                 failed = false
             } catch {
                 guard !Task.isCancelled, revision == current else { return }
+                failureDescription = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 failed = true
             }
             nextUpdate = clock.now.advanced(by: failed ? min(interval, .seconds(60)) : interval)

@@ -27,6 +27,7 @@ struct PreviewOptions {
     private var tasksDetail: Bool { flags.contains("--preview-tasks-detail") }
     private var windowDrag: Bool { flags.contains("--preview-window-drag") }
     private var information: Bool { flags.contains("--preview-information") }
+    private var githubContributions: Bool { flags.contains("--preview-github-contributions") }
     private var translation: Bool { flags.contains("--preview-translate") }
     private var toolIntegrations: Bool { flags.contains("--preview-tool-integrations") }
     private var tasks: Bool { flags.contains("--preview-tasks") || tasksDetail || offlineTasks }
@@ -44,7 +45,7 @@ struct PreviewOptions {
         {
             return .tools
         }
-        if tasks || information { return .information }
+        if tasks || information || githubContributions { return .information }
         return nil
     }
 
@@ -64,6 +65,7 @@ struct PreviewOptions {
             preferences.marketsEnabled = true
             preferences.weatherCity = WeatherCity(name: "示例市", latitude: 0, longitude: 0)
         }
+        if githubContributions { preferences.githubContributionsEnabled = true }
         if translation || translationWindow { preferences.translateEnabled = true }
         if tasks { preferences.tasksEnabled = true }
         if flags.contains("--preview-mole") { preferences.moleCleanupEnabled = true }

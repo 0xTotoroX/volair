@@ -102,13 +102,4 @@ public enum TasksSummaryFormatter {
         }
     }
 
-    public static func overviewAccessibilityValue(state: TasksConnectionState, incompleteCount: Int) -> String {
-        switch state {
-        case .disabled: "未启用"
-        case .connecting: "连接中"
-        case .connected: "待办 · \(max(0, incompleteCount)) 项未完成"
-        case .offline: "未连接"
-        case .readFailed: "读取失败"
-        }
-    }
 }

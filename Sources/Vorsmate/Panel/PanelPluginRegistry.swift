@@ -178,6 +178,18 @@ extension AppModel {
                         feeds: marketFeeds, client: informationClient,
                         visible: context.panelVisible, expanded: context.expanded)
                 }),
+            PanelPluginRegistration(
+                plugin: BuiltinPlugin(
+                    id: .githubContributions,
+                    deactivate: { [githubContributions] in
+                        githubContributions.clear()
+                    }),
+                row: { [githubContributions, preview] context in
+                    GitHubContributionsView(feed: githubContributions, visible: context.panelVisible) {
+                        if preview { return GitHubContributionsClient.preview() }
+                        return try await GitHubContributionsClient.read()
+                    }
+                }),
             missionControlClose.registration,
             coverArchive.registration,
             openList.registration,

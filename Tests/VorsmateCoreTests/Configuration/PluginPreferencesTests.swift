@@ -17,7 +17,7 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                    .missionControlClose, .moleCleanup,
+                    .missionControlClose, .moleCleanup, .githubContributions,
                 ])
             #expect(value.weatherCity == nil)
         }
@@ -82,7 +82,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose, .moleCleanup,
+                .missionControlClose, .moleCleanup, .githubContributions,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -109,7 +109,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
-            .moleCleanup,
+            .moleCleanup, .githubContributions,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -137,7 +137,9 @@ struct PluginPreferencesTests {
         #expect(PluginCategory.system.symbol == "gearshape")
 
         #expect(
-            PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [.time, .weather, .markets])
+            PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [
+                .time, .weather, .markets, .githubContributions,
+            ])
         #expect(PluginCategory.tasks.orderedPlugins(in: PluginID.allCases) == [.tasks])
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
@@ -173,16 +175,28 @@ struct PluginPreferencesTests {
         var prefs = Preferences()
         prefs.pluginOrder = [.tasks, .markets, .fan, .time, .weather]
         let before = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather])
+        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .githubContributions])
         #expect(PluginCategory.tasks.orderedPlugins(in: before) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: category, by: -1) == prefs.pluginOrder)
         #expect(prefs.reorderedPluginOrder(moving: .weather, within: category, by: 1) == prefs.pluginOrder)
         prefs.pluginOrder = prefs.reorderedPluginOrder(moving: .time, within: category, by: -1)
         let after = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather])
+        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .githubContributions])
         #expect(PluginCategory.system.orderedPlugins(in: after) == PluginCategory.system.orderedPlugins(in: before))
         #expect(PluginCategory.tasks.orderedPlugins(in: after) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: .tasks, by: -1) == prefs.pluginOrder)
+    }
+
+    @Test("贡献热力图的开关和顺序单独保存，旧宿主仍能读取旧模块列表")
+    func githubContributionsCompatibility() throws {
+        var preferences = Preferences()
+        preferences.disabledAtRuntime.remove(.githubContributions)
+        preferences.pluginOrder = [.weather, .githubContributions, .time]
+        let data = try JSONEncoder().encode(preferences)
+        let oldFields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(oldFields["pluginOrder"] as? [String] == ["weather", "time"])
+        #expect(oldFields["githubContributionsOrderIndex"] as? Int == 1)
+        #expect(try JSONDecoder().decode(Preferences.self, from: data) == preferences)
     }
 
     @Test("调整可见工具时跳过暂不可用的遥控器")
