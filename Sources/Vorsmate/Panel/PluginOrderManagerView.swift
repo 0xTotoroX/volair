@@ -41,12 +41,12 @@ struct PluginOrderManagerView: View {
                     let movableCount = items.filter(category.canReorder).count
                     if !items.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            if category != .tasks {
-                                Label(category.title, systemImage: category.symbol)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 4)
-                            }
+                            Label(category.title, systemImage: category.symbol)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("plugins.group.\(category.rawValue)")
+                                .padding(.horizontal, 4)
 
                             PanelSectionCard {
                                 VStack(spacing: 0) {

@@ -22,8 +22,7 @@ struct PanelPluginRegistration {
         let panelVisible: Bool
         let configurationAvailable: Bool
         let protectInteraction: (Bool) -> Void
-        let openDetail: () -> Void
-        let openShortcuts: () -> Void
+        let openRemotePreset: (String?) -> Void
     }
 
     let plugin: any VorsmatePlugin
@@ -102,7 +101,9 @@ extension AppModel {
                     return shutdown.canCancel || shutdown.executing ? .active : .none
                 },
                 row: { context in
-                    ShutdownSummary(controller: shutdown, open: context.openDetail)
+                    ShutdownSummary(
+                        controller: shutdown, expanded: context.expanded,
+                        protectInteraction: context.protectInteraction)
                 }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
@@ -120,7 +121,9 @@ extension AppModel {
                     return unattendedAuth.isEnabled ? .active : .none
                 },
                 row: { context in
-                    UnattendedAuthSummary(controller: unattendedAuth, open: context.openDetail)
+                    UnattendedAuthView(
+                        controller: unattendedAuth, expanded: context.expanded,
+                        protectInteraction: context.protectInteraction)
                 }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(id: .keepAwake, deactivate: { keepAwake.setEnabled(false) }),
@@ -142,18 +145,8 @@ extension AppModel {
                 }),
             PanelPluginRegistration(
                 plugin: remote, changes: remote.objectWillChange, available: { remote.available },
-                indicator: { remote.attentionMessage == nil ? .none : .error },
-                attentionOnly: true,
                 row: { context in
-                    if let message = remote.attentionMessage {
-                        PanelActionSummaryRow(
-                            title: PluginID.remote.title, symbol: PluginID.remote.symbol, status: message,
-                            statusColor: .red, value: nil
-                        ) {
-                            Button("设置", action: context.openShortcuts)
-                                .accessibilityIdentifier("remote.attention.settings")
-                        }
-                    }
+                    RemoteRow(plugin: remote, open: context.openRemotePreset)
                 }),
             PanelPluginRegistration(
                 plugin: translation, changes: translation.objectWillChange,
@@ -201,7 +194,10 @@ extension AppModel {
                         githubContributions.clear()
                     }),
                 row: { [githubContributions, preview] context in
-                    GitHubContributionsView(feed: githubContributions, visible: context.panelVisible) {
+                    GitHubContributionsView(
+                        feed: githubContributions, visible: context.panelVisible,
+                        expanded: context.expanded
+                    ) {
                         if preview { return GitHubContributionsClient.preview() }
                         return try await GitHubContributionsClient.read()
                     }

@@ -1,6 +1,6 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
 // [OUTPUT]: 顶部分类切换栏、可直接拖动的模块列表、单项展开与模块顺序管理。
-// [POS]: 日常管理主界面，提供固定分类栏、分类内容滚动和详情导航。
+// [POS]: 日常管理主界面，提供固定分类栏、插件原地展开和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
 import SwiftUI
@@ -15,6 +15,9 @@ struct PanelView: View {
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
     @State private var previewCategoryOverride: PluginCategory?
     @State private var expandedSection: PluginID?
+    @State private var remotePage = RemotePanelPage.home
+    @State private var remoteAppID: String?
+    @State private var remoteGesture = RemoteGesture.single
     @State private var showingTypelessRecovery = false
     private enum SettingsPage: Hashable {
         case modules, shortcuts
@@ -23,11 +26,13 @@ struct PanelView: View {
         case category(PluginCategory)
         case settings(SettingsPage)
         case typelessRecovery
+        case remote(Int)
     }
     @State private var settingsPage: SettingsPage?
     @State private var contentHeight: CGFloat = 360
     @State private var overviewHeaderHeight: CGFloat = 100
     @State private var scrollContentHeight: CGFloat = 260
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         model: AppModel,
@@ -62,34 +67,10 @@ struct PanelView: View {
         return Group {
             if !model.panelVisible {
                 Color.clear.frame(height: min(contentHeight, maximumHeight))
-            } else if expandedSection == .quickShutdown {
-                QuickShutdownView(
-                    controller: model.shutdown,
-                    maximumHeight: maximumHeight,
-                    protectInteraction: protectInteraction
-                ) {
-                    expandedSection = nil
-                }
-                .background(
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
-                    })
-            } else if expandedSection == .unattendedAuth {
-                UnattendedAuthView(
-                    controller: model.unattendedAuth,
-                    maximumHeight: maximumHeight,
-                    protectInteraction: protectInteraction
-                ) {
-                    expandedSection = nil
-                }
-                .background(
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
-                    })
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if settingsPage == nil, !showingTypelessRecovery, categories.count > 1 {
+                        if settingsPage == nil, !showingTypelessRecovery, remotePage == .home, categories.count > 1 {
                             CategoryScrollReceiver { step in
                                 guard let current = categories.firstIndex(of: category),
                                     categories.indices.contains(current + step)
@@ -109,6 +90,10 @@ struct PanelView: View {
             onHeightChange(min(height, maximumHeight))
         }
         .onChange(of: order) { _, enabled in
+            if remotePage != .home, !enabled.contains(.remote) {
+                showingTypelessRecovery = false
+                remotePage = .home
+            }
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
         .onChange(of: model.panelVisible) { _, visible in
@@ -116,6 +101,9 @@ struct PanelView: View {
                 expandedSection = nil
                 showingTypelessRecovery = false
                 settingsPage = nil
+                remotePage = .home
+                remoteAppID = nil
+                remoteGesture = .single
             }
         }
     }
@@ -123,7 +111,9 @@ struct PanelView: View {
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
     {
         let page: ScrollPage =
-            if showingTypelessRecovery { .typelessRecovery } else if let settingsPage {
+            if showingTypelessRecovery { .typelessRecovery } else if remotePage != .home {
+                .remote(remotePage.scrollID)
+            } else if let settingsPage {
                 .settings(settingsPage)
             } else { .category(category) }
         let showsOverview = page == .category(category)
@@ -148,22 +138,21 @@ struct PanelView: View {
                         case .settings(.modules):
                             PluginOrderManagerView(model: model) { settingsPage = nil }
                         case .settings(.shortcuts):
-                            ShortcutSettingsView(
-                                model: model, protectInteraction: protectInteraction,
-                                openTypeless: {
-                                    model.typelessRecovery.refresh()
-                                    showingTypelessRecovery = true
-                                }
-                            ) {
+                            ShortcutSettingsView(model: model, protectInteraction: protectInteraction) {
                                 settingsPage = nil
                             }
                         case .typelessRecovery:
-                            TypelessRecoveryPanel(
-                                model: model.typelessRecovery, preview: model.preview,
-                                backTitle: settingsPage == .shortcuts ? "快捷键" : "Vorsmate"
-                            ) {
+                            TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
                                 showingTypelessRecovery = false
                             }
+                        case .remote:
+                            RemotePanel(
+                                plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
+                                model: model, protectInteraction: protectInteraction,
+                                onOpenTypeless: {
+                                    model.typelessRecovery.refresh()
+                                    showingTypelessRecovery = true
+                                })
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -178,13 +167,14 @@ struct PanelView: View {
                 .scrollDisabled(scrollContentHeight <= viewport)
                 .frame(width: 386, height: min(scrollContentHeight, viewport))
                 .onChange(of: expandedSection) { _, section in
-                    guard showsOverview, let section, section != .quickShutdown, section != .unattendedAuth else {
-                        return
-                    }
+                    guard showsOverview, let section else { return }
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(35))
-                        withAnimation(.snappy(duration: 0.2)) {
-                            scrollProxy.scrollTo(section, anchor: .bottom)
+                        guard expandedSection == section, settingsPage == nil, !showingTypelessRecovery,
+                            remotePage == .home
+                        else { return }
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                            scrollProxy.scrollTo(section, anchor: .top)
                         }
                     }
                 }
@@ -377,10 +367,10 @@ struct PanelView: View {
                 expanded: expansion(for: id), panelVisible: model.panelVisible,
                 configurationAvailable: model.configurationError == nil,
                 protectInteraction: protectInteraction,
-                openDetail: { expandedSection = id },
-                openShortcuts: {
+                openRemotePreset: { appID in
                     expandedSection = nil
-                    settingsPage = .shortcuts
+                    remoteAppID = appID
+                    remotePage = .overview
                 }))
     }
 

@@ -13,16 +13,16 @@
 - Panel/PanelView.swift：固定分类导航、单层分类内容滚动、模块拖动、原地展开和详情切换。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
-- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，按分类管理模块启停与组内顺序，待办分类只有独立启停。
-- Panel/ShortcutSettings.swift：与「功能模块…」同级的「快捷键…」页，同页编辑截图、窗口拖动和遥控器键位。
+- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，各分类共用标题和边框，按组管理启停与顺序；待办分组只管理启停。
+- Panel/ShortcutSettings.swift：与「功能模块…」同级的「快捷键…」页，编辑截图与窗口拖动触发键。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
 - Devices/SourceRow.swift：原生行内容、离线状态 / 移除、辅助动作和可中断弹簧；轻微抬起，系统减少动态效果时停用动画。
 - Panel/PanelSummaryRow.swift：共用总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、线框图标、独立行内按钮与统一状态布局，以及分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
-- Remote/RemotePanel.swift：快捷键页的遥控器配置区，提供方案、实体键、手势、动作、模型点选和 Typeless 诊断入口。
-- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，仅设置区可见时订阅编辑状态，传递配置回执、连接异常与语音就绪状态。
+- Remote/RemotePanel.swift：工具页遥控器预设进入的实体键列表、模型点选、手势编辑和 Typeless 诊断。
+- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
@@ -42,8 +42,8 @@
 - Remote/TypelessRecoveryPanel.swift：菜单栏内的诊断详情、保存后确认及有时限的正常退出流程；预览用内存替身。
 - Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
-- Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，详情的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。
-- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权详情页，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 系统与应用保护覆盖 / 已弹出的请求）、截止选项、自动续用状态（正在恢复 / 等待恢复）与保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
+- Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，原地下展的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。
+- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权的原地展开区，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 系统与应用保护覆盖 / 已弹出的请求）、截止选项、自动续用状态（正在恢复 / 等待恢复）与保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
 - Fan/FanView.swift：摘要显示档位下拉菜单，多风扇按目标选档，转速与温度独立排版；有逐台控制、固定转速滑杆或授权等内容时可展开，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
 - Time/TimeComparisonView.swift：收起时显示两地时间，原地展开双时钟、日期编辑与当天滑杆；完成保留换算，现在 / 关闭面板复位，仅可见时定时更新。
 
@@ -55,6 +55,6 @@
 - `Panel/CategoryScrollReceiver.swift` 识别总览面板内的横向滚轮与触控板手势，过滤惯性及纵向滚动。
 - `InformationFeeds/PanelFeed.swift` 保存单项最近读数并按可见性、数据源刷新周期与失败状态安排下次读取。
 - `InformationFeeds/WeatherMarketsView.swift` 展示天气、选城与三项行情，保留行情更新失败的收起态提示。
-- `InformationFeeds/GitHubContributionsView.swift` 展示一行贡献总数、热力图、悬停读数和原位重试。
+- `InformationFeeds/GitHubContributionsView.swift` 收起时展示一行贡献总数，向下展开热力图，保留悬停读数和原位重试。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

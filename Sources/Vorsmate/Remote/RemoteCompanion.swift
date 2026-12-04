@@ -1,5 +1,5 @@
-// [INPUT]: 同目录的配套签名应用、PluginHost 开关与快捷键页编辑会话。
-// [OUTPUT]: 配套进程的发现、连接异常、语音就绪与键位编辑回执。
+// [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
+// [OUTPUT]: 可选插件的发现、子进程状态与面板编辑管道。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -12,6 +12,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     let id = PluginID.remote
     @Published private(set) var available = false
     @Published private(set) var status = "已停用"
+    @Published private(set) var activeProfileLabel: String?
     @Published private(set) var editor: RemoteEditorState?
     @Published private(set) var editorError: String?
     @Published private(set) var actionError: String?
@@ -31,19 +32,6 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     init(preview: Bool) {
         self.preview = preview
         applyAvailability(Self.trusted(at: url))
-    }
-
-    var attentionMessage: String? {
-        if let actionError { return actionError }
-        switch status {
-        case "需要输入监控权限", "无法打开遥控器，请检查输入监控权限", "请只连接一只 RC003",
-            "请先退出 SayAll，再接管遥控器", "插件已退出", "插件启动失败":
-            return status
-        case _ where status.hasPrefix("无法读取按键配置："):
-            return status
-        default:
-            return nil
-        }
     }
 
     private var managesVoice: Bool {
@@ -121,7 +109,12 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         wanted = false
         voiceReadiness(nil)
         closeSession()
+        activeProfileLabel = nil
         status = "已停用"
+    }
+
+    func panelDidChangeVisibility(_ visible: Bool) {
+        if visible { beginEditing() } else { endEditing() }
     }
 
     private var supportsEditor: Bool {
@@ -148,9 +141,8 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     }
 
     func endEditing() {
-        guard observing else { return }
         observing = false
-        if child != nil, supportsEditor, !stopping { send(.stopObserving) }
+        if child != nil, supportsEditor { send(.stopObserving) }
         editor = nil
     }
 
@@ -179,10 +171,12 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     private func receive(_ reply: RemoteEditorReply) {
         switch reply {
         case .state(let state):
+            activeProfileLabel = state.frontApp.flatMap { state.profile.applications?[$0]?.name } ?? "默认方案"
             if observing { editor = state }
         case .saved(let id, let state, let error):
             guard pending == id else { return }
             pending = nil
+            activeProfileLabel = state.frontApp.flatMap { state.profile.applications?[$0]?.name } ?? "默认方案"
             if observing {
                 editor = state
                 editorError = error
@@ -266,10 +260,58 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
                     case "voice=offline": self.voiceReadiness(false)
                     case "voice=external": self.voiceReadiness(nil)
                     default:
-                        if !line.hasPrefix("profile\t") { self.status = line }
+                        if line.hasPrefix("profile\t") {
+                            let name = String(line.dropFirst("profile\t".count))
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            self.activeProfileLabel = name.isEmpty ? nil : name
+                        } else {
+                            self.status = line
+                        }
                     }
                 }
             } catch {}
+        }
+    }
+}
+
+struct RemoteRow: View {
+    @ObservedObject var plugin: RemoteCompanion
+    let open: (String?) -> Void
+
+    var body: some View {
+        let applications = plugin.editor?.profile.applications ?? [:]
+        let active = plugin.editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
+        let openDefault = { open(nil) }
+        PanelActionSummaryRow(
+            title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.actionError ?? plugin.status,
+            statusColor: plugin.actionError == nil ? .secondary : .red,
+            value: plugin.activeProfileLabel,
+            summaryIdentifier: "remote.open", open: openDefault
+        ) {
+            PanelChoiceMenu(title: "遥控器预设", current: "预设") {
+                Button(action: openDefault) {
+                    presetLabel("默认方案", selected: active == nil)
+                }
+                ForEach(applications.keys.sorted(), id: \.self) { id in
+                    if let preset = applications[id] {
+                        Button {
+                            open(id)
+                        } label: {
+                            presetLabel(preset.name, selected: active == id)
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("remote.presets")
+        }
+    }
+
+    @ViewBuilder
+    private func presetLabel(_ name: String, selected: Bool) -> some View {
+        if selected {
+            Label(name, systemImage: "checkmark")
+        } else {
+            Text(name)
         }
     }
 }
