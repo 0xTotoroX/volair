@@ -1065,6 +1065,64 @@ struct UnattendedAuthTests {
         #expect(!SystemUnattendedAuthDriver.isPasswordRejectedText("请输入密码以允许此操作。"))
     }
 
+    @Test("重启、关机或异常退出后保留原到期时间，离线到期不能恢复", arguments: [true, false])
+    func restartKeepsAbsoluteDeadline(cleanExit: Bool) async throws {
+        let clock = MutableTestClock(Self.baseDate)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+        let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
+        func launch() throws -> UnattendedAuthController {
+            let controller = UnattendedAuthController(
+                driver: FakeUnattendedAuthDriver(),
+                passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "preview"),
+                passwordVerifier: FixedPasswordVerifier(), historyStore: history,
+                preferences: try settings.load().unattendedAuth,
+                persist: { preferences in
+                    var next = try settings.load()
+                    next.unattendedAuth = preferences
+                    try settings.save(next)
+                }, clock: { clock.now() })
+            controller.activate()
+            return controller
+        }
+        let first = try launch()
+        #expect(first.enable(deadlineChoice: .durationMinutes(30)))
+        let original = try #require(first.deadline)
+        if cleanExit { first.terminate() }
+        clock.advance(by: 12 * 60)
+        let second = try launch()
+        #expect(!second.isEnabled && second.offersSessionRestore)
+        #expect(second.pendingRestoreDeadline == original)
+        second.requestRestore()
+        while second.isStarting { await Task.yield() }
+        #expect(second.isEnabled && second.deadline == original)
+        #expect(second.preferredDeadlineChoice == .durationMinutes(30))
+        second.terminate()
+        clock.advance(by: 18 * 60)
+        let expired = try launch()
+        #expect(!expired.offersSessionRestore)
+        expired.requestRestore()
+        #expect(!expired.isEnabled && !expired.isStarting)
+        #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == false)
+        first.terminate()
+        expired.terminate()
+    }
+
+    @Test("新会话期限写盘失败时停止监听并提示错误")
+    func persistenceFailureStopsMonitoring() {
+        let driver = FakeUnattendedAuthDriver()
+        let controller = UnattendedAuthController(
+            driver: driver, passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "preview"),
+            passwordVerifier: FixedPasswordVerifier(), historyStore: .inMemory,
+            persist: { _ in throw CocoaError(.fileWriteNoPermission) })
+        controller.activate()
+        #expect(!controller.enable(deadlineChoice: .durationMinutes(30)))
+        #expect(!controller.isEnabled && !driver.isMonitoring)
+        #expect(controller.errorMessage?.hasPrefix("无法保存选项") == true)
+        controller.terminate()
+    }
+
     @Test("重开后恢复已选的截止条件；旧配置的无期限会话也能找回选项")
     func deadlineChoiceSurvivesRelaunch() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
