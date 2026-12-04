@@ -1,5 +1,5 @@
 // [INPUT]: 本机网盘连接器、面板生命周期及可替换的 Finder／浏览器入口。
-// [OUTPUT]: 查看挂载状态、按需启停，以及分别打开 OpenList 首页和 rclone 管理页。
+// [OUTPUT]: 标题下显示挂载和反馈，右侧一个菜单提供启停与两个网页入口。
 // [POS]: 用户发起的后台工作完成后回读状态；关闭面板不会中断在途操作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -75,7 +75,7 @@ final class OpenListModel: ObservableObject, VorsmatePlugin {
     var registration: PanelPluginRegistration {
         PanelPluginRegistration(
             plugin: self, changes: objectWillChange, indicator: { self.indicator },
-            row: { OpenListSection(model: self, expanded: $0.expanded) })
+            row: { _ in OpenListSection(model: self) })
     }
 
     var indicator: PanelPluginIndicator {
@@ -113,10 +113,9 @@ final class OpenListModel: ObservableObject, VorsmatePlugin {
                 case .refresh: status = try await client.status()
                 case .start:
                     try await client.start()
-                    feedback = openMounts() ? "网盘已开启。" : "网盘已开启，请在 Finder 中打开。"
+                    if !openMounts() { feedback = "网盘已开启，请在 Finder 中打开。" }
                 case .stop:
                     try await client.stop()
-                    feedback = "网盘和专用连接已关闭。"
                 case .web, .site:
                     let name = action == .site ? "OpenList" : "rclone 管理"
                     let url = try await (action == .site ? client.siteURL() : client.webInterface())
@@ -159,58 +158,45 @@ private actor PreviewOpenListClient: OpenListClientProtocol {
 
 struct OpenListSection: View {
     @ObservedObject var model: OpenListModel
-    @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             let volumes = model.status.map { "\($0.mounted) / \($0.total) 卷" }
-            let notice = model.pending != nil || model.error != nil ? model.summary : ""
+            let notice = model.pending != nil || model.error == .missingConnector ? model.summary : ""
             PanelActionSummaryRow(
                 title: model.id.title, symbol: model.id.symbol, status: notice,
-                statusColor: model.indicator == .error ? .red : .secondary,
-                value: volumes, pending: model.pending != nil,
-                summaryIdentifier: "openList.expand",
-                accessibilityValue: [notice, volumes, expanded ? "已展开" : "已收起"].compactMap { $0 }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "，"),
-                open: { expanded.toggle() }
+                value: volumes, pending: model.pending != nil
             ) {
-                if let status = model.status, model.error != .missingConnector {
-                    let opened = status.connectionLoaded || status.mounted > 0
-                    Button(opened ? "关闭" : "打开") { model.perform(opened ? .stop : .start) }
-                        .accessibilityLabel(opened ? "关闭网盘" : "打开网盘")
-                        .accessibilityIdentifier(opened ? "openList.stop" : "openList.start")
-                        .disabled(model.pending != nil)
+                if model.error == .missingConnector {
+                    Button("配置", action: model.settings)
+                        .accessibilityLabel("打开网盘配置目录")
+                        .accessibilityIdentifier("openList.settings")
+                } else {
+                    PanelChoiceMenu(title: "网盘操作", current: "操作") {
+                        if let status = model.status {
+                            let opened = status.connectionLoaded || status.mounted > 0
+                            Button(opened ? "关闭网盘" : "打开网盘") { model.perform(opened ? .stop : .start) }
+                                .accessibilityIdentifier(opened ? "openList.stop" : "openList.start")
+                        } else if model.error != nil {
+                            Button("重试") { model.perform(.refresh) }
+                                .accessibilityIdentifier("openList.retry")
+                        }
+                        Button("OpenList") { model.perform(.site) }
+                            .accessibilityIdentifier("openList.site")
+                        Button("rclone 管理") { model.perform(.web) }
+                            .accessibilityIdentifier("openList.web")
+                    }
+                    .disabled(model.pending != nil)
+                    .accessibilityIdentifier("openList.actions")
                 }
             }
 
-            if expanded {
-                PanelInlineCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if model.error == .missingConnector {
-                            Button("配置目录") { model.settings() }
-                                .buttonStyle(PanelCommandButtonStyle())
-                                .accessibilityIdentifier("openList.settings")
-                        } else {
-                            PanelChoiceMenu(title: "网盘管理", current: "管理") {
-                                Button("OpenList") { model.perform(.site) }
-                                    .accessibilityIdentifier("openList.site")
-                                Button("rclone 管理") { model.perform(.web) }
-                                    .accessibilityIdentifier("openList.web")
-                            }
-                            .disabled(model.pending != nil)
-                        }
-                        if let error = model.error {
-                            PanelInlineNotice(text: error.localizedDescription, isError: model.indicator == .error)
-                        } else if let feedback = model.feedback {
-                            Text(feedback).font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, horizontalPadding)
-                .padding(.bottom, 12)
+            if let message = model.indicator == .error ? model.error?.localizedDescription : model.feedback {
+                PanelInlineNotice(text: message, isError: model.indicator == .error)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
+                    .padding(.bottom, 12)
             }
         }
     }

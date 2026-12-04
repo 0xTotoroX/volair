@@ -1,39 +1,13 @@
-// [INPUT]: TasksModel、PanelSummaryRow、面板最大高度与交互保护回调。
-// [OUTPUT]: 总览「待办」摘要行与同宽详情页（项目内新增、标题原位编辑和独立的勾选按钮）。
-// [POS]: PanelView 内可选「待办」子视图；遵循 DESIGN.md 同宽详情导航与 0.5 秒离开保护约定。
+// [INPUT]: TasksModel、PanelSectionCard 与面板交互保护回调。
+// [OUTPUT]: 一级待办分类的项目清单，支持原地新增、编辑和完成。
+// [POS]: 由 PanelView 提供分类导航和单层滚动，本页负责清单内容与编辑焦点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 
-struct TasksSummaryRow: View {
+struct TasksPageView: View {
     @ObservedObject var model: TasksModel
-    let open: () -> Void
-
-    var body: some View {
-        let count = model.summaryValue
-        Button(action: open) {
-            PanelSummaryRow(
-                title: PluginID.tasks.title,
-                symbol: PluginID.tasks.symbol,
-                status: count == nil ? model.summaryStatus : "",
-                statusColor: count == nil ? .secondary : .primary,
-                value: count ?? "",
-                pending: model.loading && model.connectionState == .connecting,
-                prominentReadout: true
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("tasks.summary")
-        .accessibilityLabel(PluginID.tasks.title)
-        .accessibilityValue(model.overviewAccessibilityValue)
-    }
-}
-
-struct TasksDetailView: View {
-    @ObservedObject var model: TasksModel
-    let maximumHeight: CGFloat
     var protectInteraction: (Bool) -> Void = { _ in }
-    let back: () -> Void
 
     private enum Target: Hashable {
         case list(String)
@@ -46,33 +20,26 @@ struct TasksDetailView: View {
     }
 
     @State private var drafts: [Target: Draft] = [:]
-    @State private var headerHeight: CGFloat = 90
-    @State private var bodyHeight: CGFloat = 180
     @FocusState private var focused: Target?
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) {
-                    ceil($0.size.height)
-                } action: {
-                    headerHeight = $0
+        PanelSectionCard {
+            VStack(alignment: .leading, spacing: 12) {
+                if let count = model.summaryValue {
+                    Text(count)
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
-
-            ScrollView {
-                scrollContent
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
-                    .onGeometryChange(for: CGFloat.self) {
-                        ceil($0.size.height)
-                    } action: {
-                        bodyHeight = $0
-                    }
+                if let error = model.actionError, model.connectionState == .connected {
+                    PanelInlineNotice(text: error, symbol: "exclamationmark.triangle.fill", isError: true)
+                        .accessibilityIdentifier("tasks.error")
+                }
+                taskLists
             }
-            .scrollIndicators(.never)
-            .frame(height: min(bodyHeight, max(64, maximumHeight - headerHeight)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
         }
         .onChange(of: focused) { _, target in
             protectInteraction(target != nil)
@@ -83,43 +50,8 @@ struct TasksDetailView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                Button(action: back) {
-                    Label("Vorsmate", systemImage: "chevron.left")
-                }
-                .buttonStyle(PanelBorderlessButtonStyle())
-                .accessibilityIdentifier("tasks.back")
-
-                HStack(spacing: 8) {
-                    Text(PluginID.tasks.title)
-                        .font(.title2.weight(.semibold))
-                    Spacer(minLength: 8)
-                    if model.connectionState == .connected {
-                        Text("\(model.projection.totalIncompleteCount) 项未完成")
-                            .font(.system(size: 13))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    } else if model.loading {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-
-            if let error = model.actionError, model.connectionState == .connected {
-                PanelInlineNotice(text: error, symbol: "exclamationmark.triangle.fill", isError: true)
-                    .padding(.horizontal, 20)
-                    .accessibilityIdentifier("tasks.error")
-            }
-        }
-        .padding(.bottom, 10)
-    }
-
     @ViewBuilder
-    private var scrollContent: some View {
+    private var taskLists: some View {
         if model.connectionState == .offline || model.connectionState == .readFailed {
             VStack(alignment: .leading, spacing: 10) {
                 Text(model.actionError ?? "打开提醒事项连接器，允许读取这台 Mac 的待办。")

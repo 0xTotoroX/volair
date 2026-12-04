@@ -1,6 +1,6 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
 // [OUTPUT]: 顶部分类切换栏、可直接拖动的模块列表、单项展开与模块顺序管理。
-// [POS]: 日常管理主界面，按信息／工具／系统组织模块并协调详情导航。
+// [POS]: 日常管理主界面，提供固定分类栏、分类内容滚动和详情导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
 import SwiftUI
@@ -19,12 +19,19 @@ struct PanelView: View {
     @State private var remoteAppID: String?
     @State private var remoteGesture = RemoteGesture.single
     @State private var showingTypelessRecovery = false
-    private enum SettingsPage: Int {
-        case modules = -2
-        case shortcuts = -3
+    private enum SettingsPage: Hashable {
+        case modules, shortcuts
+    }
+    private enum ScrollPage: Hashable {
+        case category(PluginCategory)
+        case settings(SettingsPage)
+        case typelessRecovery
+        case remote(Int)
     }
     @State private var settingsPage: SettingsPage?
     @State private var contentHeight: CGFloat = 360
+    @State private var overviewHeaderHeight: CGFloat = 100
+    @State private var scrollContentHeight: CGFloat = 260
 
     init(
         model: AppModel,
@@ -83,18 +90,6 @@ struct PanelView: View {
                     GeometryReader { geometry in
                         Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
                     })
-            } else if expandedSection == .tasks {
-                TasksDetailView(
-                    model: model.tasks,
-                    maximumHeight: maximumHeight,
-                    protectInteraction: protectInteraction
-                ) {
-                    expandedSection = nil
-                }
-                .background(
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
-                    })
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
@@ -137,75 +132,88 @@ struct PanelView: View {
 
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
     {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
-                Group {
-                    if settingsPage == .modules && remotePage == .home {
-                        PluginOrderManagerView(model: model) { settingsPage = nil }
-                    } else if settingsPage == .shortcuts && remotePage == .home {
-                        ShortcutSettingsView(
-                            model: model, protectInteraction: protectInteraction,
-                            openRemoteKeys: {
-                                remoteAppID = nil
-                                remotePage = .overview
+        let page: ScrollPage =
+            if showingTypelessRecovery { .typelessRecovery } else if remotePage != .home {
+                .remote(remotePage.scrollID)
+            } else if let settingsPage { .settings(settingsPage) } else { .category(category) }
+        let showsOverview = page == .category(category)
+        let viewport = max(1, maximumHeight - (showsOverview ? overviewHeaderHeight : 0))
+
+        return VStack(spacing: 0) {
+            if showsOverview {
+                overviewHeader(categories: categories, category: category)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) {
+                        ceil($0.size.height)
+                    } action: {
+                        overviewHeaderHeight = $0
+                    }
+            }
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    Group {
+                        switch page {
+                        case .category(let category):
+                            categoryContent(order: order, category: category)
+                        case .settings(.modules):
+                            PluginOrderManagerView(model: model) { settingsPage = nil }
+                        case .settings(.shortcuts):
+                            ShortcutSettingsView(
+                                model: model, protectInteraction: protectInteraction,
+                                openRemoteKeys: {
+                                    remoteAppID = nil
+                                    remotePage = .overview
+                                }
+                            ) {
+                                settingsPage = nil
                             }
-                        ) {
-                            settingsPage = nil
+                        case .typelessRecovery:
+                            TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
+                                showingTypelessRecovery = false
+                            }
+                        case .remote:
+                            RemotePanel(
+                                plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
+                                model: model, protectInteraction: protectInteraction,
+                                backTitle: settingsPage == .shortcuts ? "快捷键" : "Vorsmate",
+                                onOpenTypeless: {
+                                    expandedSection = nil
+                                    model.typelessRecovery.refresh()
+                                    showingTypelessRecovery = true
+                                })
                         }
-                    } else if showingTypelessRecovery {
-                        TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
-                            showingTypelessRecovery = false
-                        }
-                    } else if remotePage == .home {
-                        content(order: order, categories: categories, category: category)
-                    } else {
-                        RemotePanel(
-                            plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
-                            model: model,
-                            protectInteraction: protectInteraction,
-                            backTitle: settingsPage == .shortcuts ? "快捷键" : "Vorsmate",
-                            onOpenTypeless: {
-                                expandedSection = nil
-                                model.typelessRecovery.refresh()
-                                showingTypelessRecovery = true
-                            })
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) {
+                        ceil($0.size.height)
+                    } action: {
+                        scrollContentHeight = $0
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .background(
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
-                    })
-            }
-            .id(
-                showingTypelessRecovery ? -1 : (remotePage == .home ? settingsPage?.rawValue ?? 0 : remotePage.scrollID)
-            )
-            .scrollIndicators(.never)
-            .scrollDisabled(contentHeight <= maximumHeight)
-            .frame(width: 386, height: min(contentHeight, maximumHeight))
-            .fixedSize()
-            .onChange(of: expandedSection) { _, section in
-                guard let section,
-                    section != .quickShutdown,
-                    section != .unattendedAuth,
-                    section != .tasks,
-                    remotePage == .home,
-                    !showingTypelessRecovery,
-                    settingsPage == nil
-                else { return }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(35))
-                    withAnimation(.snappy(duration: 0.2)) {
-                        scrollProxy.scrollTo(section, anchor: .bottom)
+                .id(page)
+                .scrollIndicators(.never)
+                .scrollDisabled(scrollContentHeight <= viewport)
+                .frame(width: 386, height: min(scrollContentHeight, viewport))
+                .onChange(of: expandedSection) { _, section in
+                    guard showsOverview, let section, section != .quickShutdown, section != .unattendedAuth else {
+                        return
+                    }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(35))
+                        withAnimation(.snappy(duration: 0.2)) {
+                            scrollProxy.scrollTo(section, anchor: .bottom)
+                        }
                     }
                 }
             }
         }
+        .background(
+            GeometryReader { geometry in
+                Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
+            })
     }
 
-    private func content(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View {
-        let categoryPlugins = category.orderedPlugins(in: order)
-
+    private func overviewHeader(categories: [PluginCategory], category: PluginCategory) -> some View {
         return VStack(spacing: 0) {
             ZStack {
                 Image(nsImage: BrandIcon.panelMark)
@@ -275,6 +283,12 @@ struct PanelView: View {
                 categoryBar(categories, selected: category)
             }
 
+        }
+    }
+
+    private func categoryContent(order: [PluginID], category: PluginCategory) -> some View {
+        let categoryPlugins = category.orderedPlugins(in: order)
+        return VStack(spacing: 0) {
             if let message = model.configurationError ?? model.loginMessage {
                 PanelInlineNotice(text: message, isError: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -289,7 +303,10 @@ struct PanelView: View {
                     .padding(.bottom, 12)
             }
 
-            if categoryPlugins.isEmpty {
+            if category == .tasks {
+                pluginView(.tasks)
+                    .padding(.horizontal, 16)
+            } else if categoryPlugins.isEmpty {
                 PanelSectionCard {
                     VStack(spacing: 10) {
                         Text("当前暂无已启用模块")
@@ -359,7 +376,7 @@ struct PanelView: View {
                 .buttonStyle(.plain)
                 .help(status.isEmpty ? category.title : "\(category.title) · \(status)")
                 .accessibilityLabel(category.title)
-                .accessibilityValue(status)
+                .accessibilityValue(category == .tasks ? model.tasks.summaryValue ?? model.tasks.summaryStatus : status)
                 .accessibilityIdentifier("panel.category.\(category.rawValue)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }

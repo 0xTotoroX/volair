@@ -33,12 +33,12 @@ struct PreviewOptions {
 
     var initialSection: PluginID? {
         if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
-        if tasksDetail { return .tasks }
         return nil
     }
 
     var initialCategory: PluginCategory? {
         if let initialSection { return initialSection.defaultCategory }
+        if tasksDetail || offlineTasks { return .tasks }
         if windowDrag || translation || toolIntegrations || flags.contains("--preview-mission-control-close")
             || flags.contains("--preview-mole")
         {

@@ -122,9 +122,12 @@ struct PluginPreferencesTests {
     }
     @Test("插件分类元数据与自定义排序规则")
     func categoriesAndPluginOrder() throws {
-        #expect(PluginCategory.allCases == [.information, .tools, .system])
+        #expect(PluginCategory.allCases == [.information, .tasks, .tools, .system])
         #expect(PluginCategory.information.title == "信息")
         #expect(PluginCategory.information.symbol == "info.circle")
+        #expect(PluginCategory(savedValue: "tasks") == .tasks)
+        #expect(PluginCategory.tasks.title == "待办")
+        #expect(PluginCategory.tasks.symbol == "checklist")
         #expect(PluginCategory(savedValue: "devices") == .system)
         #expect(PluginCategory(savedValue: "tools") == .tools)
         #expect(PluginCategory(savedValue: "unknown") == nil)
@@ -134,7 +137,8 @@ struct PluginPreferencesTests {
         #expect(PluginCategory.system.symbol == "gearshape")
 
         #expect(
-            PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [.time, .weather, .markets, .tasks])
+            PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [.time, .weather, .markets])
+        #expect(PluginCategory.tasks.orderedPlugins(in: PluginID.allCases) == [.tasks])
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
                 .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose, .moleCleanup,
@@ -163,20 +167,22 @@ struct PluginPreferencesTests {
         #expect(unchangedMissing == [.time, .fan])
     }
 
-    @Test("旧排序与同类调序都将待办固定在信息页末尾")
+    @Test("旧排序兼容待办独立分类，移动信息模块不影响待办与系统")
     func informationOrder() {
         let category = PluginCategory.information
         var prefs = Preferences()
         prefs.pluginOrder = [.tasks, .markets, .fan, .time, .weather]
         let before = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .tasks])
+        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather])
+        #expect(PluginCategory.tasks.orderedPlugins(in: before) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: category, by: -1) == prefs.pluginOrder)
         #expect(prefs.reorderedPluginOrder(moving: .weather, within: category, by: 1) == prefs.pluginOrder)
         prefs.pluginOrder = prefs.reorderedPluginOrder(moving: .time, within: category, by: -1)
         let after = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .tasks])
+        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather])
         #expect(PluginCategory.system.orderedPlugins(in: after) == PluginCategory.system.orderedPlugins(in: before))
-        #expect(category.orderedPlugins(in: after.filter { $0 != .tasks }) == [.time, .markets, .weather])
+        #expect(PluginCategory.tasks.orderedPlugins(in: after) == [.tasks])
+        #expect(prefs.reorderedPluginOrder(moving: .tasks, within: .tasks, by: -1) == prefs.pluginOrder)
     }
 
     @Test("调整可见工具时跳过暂不可用的遥控器")
