@@ -1,6 +1,6 @@
 // [INPUT]: UnattendedAuthSystemDriver、密码存储/核验协议、历史存储与可注入时钟。
 // [OUTPUT]: 无人值守授权运行时状态机；管理开关、可选截止时间、锁屏一致性、密码校验与活动记录。
-// [POS]: 重开时回显上次的开关选择，恢复监听需本人确认；凭据验证在后台完成。
+// [POS]: 重开时保留上次开启意愿和原截止时刻，本人确认后在剩余期限内恢复。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
@@ -41,14 +41,40 @@ public final class UnattendedAuthController: ObservableObject {
 
     public var isPreview: Bool { driver.isPreview }
 
+    private var pendingSessionLimit: UnattendedAuthSessionLimit? {
+        guard !isEnabled, preferences.offerRestoreOnLaunch != false else { return nil }
+        if let limit = preferences.lastSessionLimit { return limit }
+        // 早期版本只在正常退出时写历史。新版开启标记可能来自另一次异常退出。
+        if preferences.offerRestoreOnLaunch == nil {
+            guard let previous = history.first, previous.stopReason == .appTerminated else { return nil }
+            return .init(deadline: previous.deadline)
+        }
+        switch preferences.deadlineChoice {
+        case .some(.none): return .init(deadline: nil)
+        case .specificDate(let date): return .init(deadline: date)
+        case .durationMinutes, nil: return nil
+        }
+    }
+
     public var offersSessionRestore: Bool {
-        let lastChoice = preferences.offerRestoreOnLaunch ?? (history.first?.stopReason == .appTerminated)
-        return !isEnabled && !isStarting && lastChoice
+        guard !isStarting, let limit = pendingSessionLimit else { return false }
+        return limit.deadline.map { $0 > now } ?? true
+    }
+
+    public var pendingRestoreDeadline: Date? { pendingSessionLimit?.deadline }
+
+    private func clearSessionRestore() {
+        tickerTask?.cancel()
+        tickerTask = nil
+        updatePreferences {
+            $0.offerRestoreOnLaunch = false
+            $0.lastSessionLimit = nil
+        }
     }
 
     public func keepSessionClosed() {
-        guard offersSessionRestore else { return }
-        updatePreferences { $0.offerRestoreOnLaunch = false }
+        guard pendingSessionLimit != nil || preferences.offerRestoreOnLaunch == true else { return }
+        clearSessionRestore()
     }
 
     public var preferredDeadlineChoice: UnattendedAuthDeadlineChoice {
@@ -118,6 +144,20 @@ public final class UnattendedAuthController: ObservableObject {
         currentSession = nil
         history = historyStore.load()
         refresh()
+        schedulePendingExpiry()
+    }
+
+    private func schedulePendingExpiry() {
+        guard let date = pendingRestoreDeadline else { return }
+        let delay = date.timeIntervalSince(clock())
+        guard delay > 0 else { return }
+        tickerTask = Task { [weak self, sleep] in
+            do { try await sleep(.seconds(delay)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.reconcileDeadlineAndHealth()
+            // 等待期间系统时间可能调早。
+            if self.pendingRestoreDeadline != nil { self.schedulePendingExpiry() }
+        }
     }
 
     public func deactivate() {
@@ -128,6 +168,8 @@ public final class UnattendedAuthController: ObservableObject {
         } else {
             keepSessionClosed()
         }
+        tickerTask?.cancel()
+        tickerTask = nil
         active = false
     }
 
@@ -136,6 +178,8 @@ public final class UnattendedAuthController: ObservableObject {
         if isEnabled {
             disable(reason: .appTerminated)
         }
+        tickerTask?.cancel()
+        tickerTask = nil
         active = false
     }
 
@@ -242,6 +286,20 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func requestEnable(deadlineChoice: UnattendedAuthDeadlineChoice) {
+        requestStart(choice: deadlineChoice, preference: deadlineChoice)
+    }
+
+    public func requestRestore() {
+        now = clock()
+        guard offersSessionRestore, let limit = pendingSessionLimit else {
+            reconcileDeadlineAndHealth()
+            return
+        }
+        let choice = limit.deadline.map(UnattendedAuthDeadlineChoice.specificDate) ?? .none
+        requestStart(choice: choice, preference: preferredDeadlineChoice)
+    }
+
+    private func requestStart(choice: UnattendedAuthDeadlineChoice, preference: UnattendedAuthDeadlineChoice) {
         guard canStart() else { return }
         let requestedAt = clock()
         isStarting = true
@@ -254,7 +312,7 @@ public final class UnattendedAuthController: ObservableObject {
             self.startTask = nil
             self.isStarting = false
             guard self.canStart() else { return }
-            _ = self.finishStart(result, choice: deadlineChoice, requestedAt: requestedAt)
+            _ = self.finishStart(result, choice: choice, requestedAt: requestedAt, preference: preference)
         }
     }
 
@@ -273,7 +331,8 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     private func finishStart(
-        _ result: StartVerification, choice deadlineChoice: UnattendedAuthDeadlineChoice, requestedAt: Date
+        _ result: StartVerification, choice deadlineChoice: UnattendedAuthDeadlineChoice, requestedAt: Date,
+        preference: UnattendedAuthDeadlineChoice? = nil
     ) -> Bool {
         now = clock()
         switch result {
@@ -316,15 +375,21 @@ public final class UnattendedAuthController: ObservableObject {
             return false
         }
 
+        guard
+            updatePreferences({
+                $0.offerRestoreOnLaunch = true
+                $0.lastSessionLimit = .init(deadline: resolvedDeadline)
+                $0.deadlineChoice = preference ?? deadlineChoice
+            })
+        else {
+            driver.stopMonitoring()
+            return false
+        }
         generation += 1
         isEnabled = true
         deadline = resolvedDeadline
         isScreenLocked = driver.isScreenCurrentlyLocked()
         currentSession = UnattendedAuthSessionRecord(startedAt: now, deadline: resolvedDeadline)
-        updatePreferences {
-            $0.offerRestoreOnLaunch = true
-            $0.deadlineChoice = deadlineChoice
-        }
         startTicker(token: generation)
         logger.info("Unattended authorization enabled. hasDeadline=\(resolvedDeadline != nil, privacy: .public)")
         driver.checkExistingDialogs()
@@ -358,7 +423,7 @@ public final class UnattendedAuthController: ObservableObject {
         }
 
         if reason != .appTerminated {
-            updatePreferences { $0.offerRestoreOnLaunch = false }
+            clearSessionRestore()
         }
         switch reason {
         case .manual:
@@ -381,16 +446,19 @@ public final class UnattendedAuthController: ObservableObject {
         persistHistory()
     }
 
-    public func updatePreferences(_ update: (inout UnattendedAuthPreferences) -> Void) {
+    @discardableResult
+    public func updatePreferences(_ update: (inout UnattendedAuthPreferences) -> Void) -> Bool {
         var next = preferences
         update(&next)
-        guard next != preferences else { return }
+        guard next != preferences else { return true }
         do {
             try persist?(next)
             preferences = next
             errorMessage = nil
+            return true
         } catch {
             errorMessage = "无法保存选项：\(error.localizedDescription)"
+            return false
         }
     }
 
@@ -400,7 +468,13 @@ public final class UnattendedAuthController: ObservableObject {
 
     public func reconcileDeadlineAndHealth() {
         now = clock()
-        guard isEnabled else { return }
+        guard isEnabled else {
+            if let previousDeadline = pendingRestoreDeadline, now >= previousDeadline {
+                clearSessionRestore()
+                statusBannerMessage = "上次授权已到达截止时间。"
+            }
+            return
+        }
         if let deadline, now >= deadline {
             disable(reason: .deadlineReached, at: deadline)
             return

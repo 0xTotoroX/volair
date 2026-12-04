@@ -244,7 +244,8 @@ struct UnattendedAuthView: View {
                     PanelSectionCard {
                         VStack(alignment: .leading, spacing: 14) {
                             let hasControlsAboveOptions =
-                                showsPasswordEditor || !controller.accessibilityTrusted || !controller.isEnabled
+                                showsPasswordEditor || !controller.accessibilityTrusted
+                                || (!controller.isEnabled && !controller.offersSessionRestore)
                             if showsPasswordEditor {
                                 passwordBar
                             }
@@ -253,7 +254,7 @@ struct UnattendedAuthView: View {
                                 accessibilityBar
                             }
 
-                            if !controller.isEnabled {
+                            if !controller.isEnabled && !controller.offersSessionRestore {
                                 deadlineBar.disabled(controller.isStarting)
                             }
 
@@ -369,9 +370,13 @@ struct UnattendedAuthView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     } else if controller.offersSessionRestore {
-                        Text("上次已开启，等待恢复")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            controller.pendingRestoreDeadline.map {
+                                "上次已开启，截止于 \(UnattendedAuthStatusFormatter.deadlineClockText($0, now: controller.now))"
+                            } ?? "上次已开启，不设截止"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                     } else if controller.isEnabled {
                         HStack(spacing: 6) {
                             Circle()
@@ -406,8 +411,11 @@ struct UnattendedAuthView: View {
                 } else if controller.offersSessionRestore {
                     HStack(spacing: 6) {
                         Button("保持关闭") { controller.keepSessionClosed() }
-                        Button("恢复") { controller.requestEnable(deadlineChoice: selectedDeadlineChoice) }
-                            .disabled(!canEnable)
+                        Button("恢复") { controller.requestRestore() }
+                            .disabled(
+                                !controller.hasSavedPassword || controller.passwordInvalidated
+                                    || !controller.accessibilityTrusted
+                            )
                             .accessibilityLabel("恢复无人值守授权")
                     }
                     .controlSize(.small)
