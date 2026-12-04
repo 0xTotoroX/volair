@@ -16,10 +16,11 @@ struct RemotePanel: View {
     @ObservedObject var plugin: RemoteCompanion
     @Binding var appID: String?
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var faceGeometry
     let protectInteraction: (Bool) -> Void
     @State private var editing: Editing?
     @State private var showsFace = false
-    @State private var showsTypeless = false
     @State private var recording: UUID?
     @State private var pressedRow: RemoteButton?
     @State private var addingID: String?
@@ -95,63 +96,55 @@ struct RemotePanel: View {
         let mapping = state.profile.resolved(for: appID)
         return VStack(alignment: .leading, spacing: 10) {
             if let face = plugin.face {
-                Button {
-                    showsFace.toggle()
-                } label: {
-                    HStack(spacing: 10) {
-                        RemoteFaceArtwork(
-                            image: face, scale: 47 / 1440,
-                            highlighted: highlighted.union(pressedRow.map { [$0] } ?? [])
-                        ).frame(width: 23)
-                        Text("机身选键").font(.callout)
-                        Spacer(minLength: 8)
-                        disclosureIcon(showsFace)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showsFace ? "已展开" : "已收起")
-                .accessibilityIdentifier("remote.position")
-                if showsFace {
-                    RemoteFace(
-                        selected: Binding(
-                            get: { editing?.key ?? .ok },
-                            set: { key in
-                                if editing?.key != key { select(Editing(key: key, gesture: .single)) }
-                            }),
-                        image: face, scale: 0.15, highlighted: highlighted
-                    )
-                    .frame(maxWidth: .infinity)
-                }
+                facePicker(face, highlighted: highlighted)
             }
 
             scopePicker(state)
             keyMatrix(state, mapping: mapping, highlighted: highlighted)
             voiceRow(state, highlighted: highlighted.contains(.voice))
+        }
+    }
 
-            Button {
-                showsTypeless.toggle()
-                if showsTypeless { model.typelessRecovery.refresh() }
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 19)
-                        .accessibilityHidden(true)
-                    Text("Typeless 诊断与恢复").font(.callout)
-                    Spacer(minLength: 8)
-                    disclosureIcon(showsTypeless)
+    private func facePicker(_ image: NSImage, highlighted: Set<RemoteButton>) -> some View {
+        Group {
+            if showsFace {
+                RemoteFace(
+                    selected: Binding(
+                        get: { editing?.key ?? .ok },
+                        set: { key in
+                            if editing?.key != key { select(Editing(key: key, gesture: .single)) }
+                        }),
+                    image: image, scale: 0.15, highlighted: highlighted, onBackgroundClick: toggleFace
+                )
+                .matchedGeometryEffect(id: "body", in: faceGeometry, anchor: .topLeading)
+                .accessibilityRepresentation {
+                    Button("小米遥控器", action: toggleFace)
+                        .accessibilityValue("已放大")
+                        .accessibilityIdentifier("remote.position")
                 }
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
+            } else {
+                Button(action: toggleFace) {
+                    RemoteFaceArtwork(
+                        image: image, scale: 47 / 1440,
+                        highlighted: highlighted.union(pressedRow.map { [$0] } ?? [])
+                    )
+                    .matchedGeometryEffect(id: "body", in: faceGeometry, anchor: .topLeading)
+                    .frame(minWidth: 36, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("小米遥控器")
+                .accessibilityValue("已缩小")
+                .accessibilityIdentifier("remote.position")
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(showsTypeless ? "已展开" : "已收起")
-            .accessibilityIdentifier("remote.typeless")
-            if showsTypeless {
-                TypelessRecoveryContent(model: model.typelessRecovery, preview: model.preview)
-            }
+        }
+        .transition(.identity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func toggleFace() {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28, extraBounce: 0)) {
+            showsFace.toggle()
         }
     }
 
@@ -273,13 +266,6 @@ struct RemotePanel: View {
 
     private func updatePressedKey(_ key: RemoteButton, down: Bool) {
         if down { pressedRow = key } else if pressedRow == key { pressedRow = nil }
-    }
-
-    private func disclosureIcon(_ expanded: Bool) -> some View {
-        Image(systemName: expanded ? "chevron.down" : "chevron.right")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
     }
 
     private func detail(_ target: Editing, binding: RemoteBinding, state: RemoteEditorState) -> some View {

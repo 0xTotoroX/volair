@@ -10,41 +10,14 @@ import VorsmateCore
 package struct TypelessDiagnosis: Codable {
     package enum Listener: String, Codable {
         case enabled, disabled, missing, unavailable
-
-        package var title: String {
-            switch self {
-            case .enabled: "已启用"
-            case .disabled: "已停用"
-            case .missing: "未发现"
-            case .unavailable: "无法读取"
-            }
-        }
     }
 
     package enum RemoteConnection: String, Codable {
         case connected, disconnected, unavailable
-
-        package var title: String {
-            switch self {
-            case .connected: "已连接"
-            case .disconnected: "未连接"
-            case .unavailable: "无法读取"
-            }
-        }
     }
 
     package enum RemoteTakeover: String, Codable {
         case active, inactive, disabled, absent, unavailable
-
-        package var title: String {
-            switch self {
-            case .active: "已接管"
-            case .inactive: "未接管"
-            case .disabled: "插件已关闭"
-            case .absent: "插件未就绪"
-            case .unavailable: "无法确认"
-            }
-        }
     }
 
     package let timestamp: Date
@@ -66,15 +39,29 @@ package struct TypelessDiagnosis: Codable {
         self.remoteTakeover = remoteTakeover
     }
 
-    package var guidance: String {
-        if !running { return "可以在这里打开 Typeless，再试一次听写快捷键。" }
-        if listener == .disabled || listener == .missing || !modifiers.isEmpty {
-            return "请松开按键，在空白输入框试一次实体键盘的听写快捷键。若仍失灵，可重新打开 Typeless。"
+    package var summary: String {
+        guard running else { return "Typeless 未运行" }
+        switch listener {
+        case .disabled: return "快捷键监听已停用"
+        case .missing: return "未发现快捷键监听"
+        case .unavailable: return "无法读取快捷键监听"
+        case .enabled: break
         }
-        if remoteConnection == .connected && remoteTakeover != .active {
-            return "遥控器已连接，但 Vorsmate 尚未接管。请查看「遥控器」的状态提示。"
+        if !modifiers.isEmpty { return "检测到修饰键仍按下" }
+        if remoteConnection == .connected {
+            switch remoteTakeover {
+            case .active: break
+            case .inactive: return "遥控器尚未接管"
+            case .disabled: return "遥控器插件已关闭"
+            case .absent: return "遥控器插件未就绪"
+            case .unavailable: return "无法确认遥控器接管"
+            }
         }
-        return "请在空白输入框试一次实体键盘。若只有遥控器失灵，先查看「遥控器」的状态提示。"
+        return "快捷键监听正常"
+    }
+
+    package var suggestsReopening: Bool {
+        !running || listener == .disabled || listener == .missing
     }
 }
 

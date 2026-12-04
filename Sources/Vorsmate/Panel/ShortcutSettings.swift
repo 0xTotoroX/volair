@@ -1,6 +1,6 @@
-// [INPUT]: 截图快捷键偏好和面板交互保护回调。
-// [OUTPUT]: 功能模块页的快捷键查看、录入与清除。
-// [POS]: 复用现有截图配置与全局热键注册。
+// [INPUT]: 截图和窗口拖动偏好、Typeless 检查模型与面板交互保护回调。
+// [OUTPUT]: 快捷键页的查看、录入与 Typeless 检查入口。
+// [POS]: 复用现有热键注册和听写诊断。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -39,6 +39,7 @@ struct ShortcutSettingsView: View {
                         }
                         .accessibilityIdentifier("windowDrag.modifier")
                     }
+                    TypelessShortcutSettings(model: model.typelessRecovery)
                 }
                 .padding(14)
             }

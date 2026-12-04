@@ -1,5 +1,5 @@
 // [INPUT]: Blender 正交投影的 13 个实体按压区域。
-// [OUTPUT]: 同一外形用于命中和系统强调色描边；摇杆上、下半独立。
+// [OUTPUT]: 同一外形用于命中、系统强调色描边和可选的机身空白点击。
 // [POS]: 下拉菜单也可用键盘和 VoiceOver 选择。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -90,14 +90,17 @@ package struct RemoteFace: View {
     private let scale: CGFloat
     private let image: NSImage?
     private let highlighted: Set<RemoteButton>
+    private let onBackgroundClick: (() -> Void)?
+
     package init(
         selected: Binding<RemoteButton>, image: NSImage? = NSImage(named: "RC003"), scale: CGFloat = 0.29,
-        highlighted: Set<RemoteButton> = []
+        highlighted: Set<RemoteButton> = [], onBackgroundClick: (() -> Void)? = nil
     ) {
         _selected = selected
         self.image = image
         self.scale = scale
         self.highlighted = highlighted
+        self.onBackgroundClick = onBackgroundClick
     }
     private func hit(_ drag: DragGesture.Value) -> RemoteButton? {
         let key = RemoteFaceLayout.key(at: drag.startLocation, scale: scale)
@@ -116,6 +119,11 @@ package struct RemoteFace: View {
                     if let key = hit(drag) {
                         click = Click(key: key)
                         selected = key
+                    } else if abs(drag.translation.width) < 3, abs(drag.translation.height) < 3,
+                        RemoteFaceLayout.key(at: drag.startLocation, scale: scale) == nil,
+                        RemoteFaceLayout.key(at: drag.location, scale: scale) == nil
+                    {
+                        onBackgroundClick?()
                     }
                 }
         )
