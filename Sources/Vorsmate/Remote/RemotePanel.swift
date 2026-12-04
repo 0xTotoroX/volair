@@ -1,5 +1,5 @@
 // [INPUT]: 已验证插件回读的配置、连接与权限状态，及同目录插件的 RC003 投影。
-// [OUTPUT]: 工具页原地展开的三手势键位矩阵、居中缩放的机身选键和按格编辑。
+// [OUTPUT]: 工具页的三手势键位矩阵、长按连发编辑和居中缩放的机身选键。
 // [POS]: 遥控器总览行下的内容，配置提交通过配套进程。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -155,7 +155,7 @@ struct RemotePanel: View {
                         .accessibilityHidden(true)
                     ForEach(RemoteGesture.allCases) { gesture in
                         let target = Editing(key: key, gesture: gesture)
-                        matrixCell(target, action: binding[gesture].editableAction)
+                        matrixCell(target, binding: binding)
                     }
                 }
                 .background {
@@ -172,13 +172,16 @@ struct RemotePanel: View {
         }
     }
 
-    private func matrixCell(_ target: Editing, action: RemoteAction) -> some View {
+    private func matrixCell(_ target: Editing, binding: RemoteBinding) -> some View {
         let selected = editing == target
+        let mode = target.gesture == .long ? binding.hold ?? .once : .once
+        let action = binding[mode == .repeatSingle ? .single : target.gesture].editableAction
+        let prefix = mode != .once && action.canRepeat ? "连发 " : ""
         let fullTitle = action.kind == .openApplication && action.label != nil ? "打开 " + action.title : action.title
         return Button {
             select(selected ? nil : target)
         } label: {
-            Text(action.matrixTitle)
+            Text(prefix + action.matrixTitle)
                 .font(PanelControlMetrics.font)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -192,9 +195,9 @@ struct RemotePanel: View {
                 updatePressedKey(target.key, down: down)
             }
         )
-        .help(fullTitle)
+        .help(prefix + fullTitle)
         .accessibilityLabel("\(target.key.name)，\(target.gesture.name)")
-        .accessibilityValue("\(fullTitle)，\(selected ? "已展开" : "已收起")")
+        .accessibilityValue("\(prefix)\(fullTitle)，\(selected ? "已展开" : "已收起")")
         .accessibilityIdentifier("remote.key.\(target.key.rawValue).\(target.gesture.rawValue)")
     }
 
@@ -254,13 +257,14 @@ struct RemotePanel: View {
         let key = target.key
         let override = appID.flatMap { state.profile.applications?[$0]?.buttons[key.rawValue] }
         let action = binding[target.gesture].editableAction
+        let editingSavedLongAction = target.gesture == .long && binding.hold == .repeatSingle
         let selectedTitle = action.kind == .vorsmate ? action.title : action.kind.title
         let menuTitle =
             appID != nil && override?.actions[target.gesture.rawValue] == nil
             ? "沿用默认 · " + selectedTitle : selectedTitle
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(target.gesture.name + "动作")
+                Text(editingSavedLongAction ? "长按预设" : target.gesture.name + "动作")
                     .accessibilityIdentifier("remote.editingGesture")
                 Spacer()
                 PanelChoiceMenu(
@@ -312,42 +316,50 @@ struct RemotePanel: View {
                 Button("更换应用…") { choose(.openApplication, target: target, revision: state.revision) }
                     .buttonStyle(PanelCommandButtonStyle())
             }
-            HStack {
-                Text("按住时")
-                Spacer()
-                let mode = binding.hold ?? .once
-                let inherited = appID != nil && override?.hold == nil
-                PanelChoiceMenu(title: "按住时", current: (inherited ? "沿用默认 · " : "") + mode.title) {
-                    if appID != nil {
-                        Button("沿用默认方式") {
-                            plugin.configure(
-                                .hold(app: appID, button: key, mode: nil), revision: state.revision)
-                        }
-                    }
-                    ForEach(RemoteHoldMode.allCases, id: \.self) { mode in
-                        Button(mode.title) {
-                            plugin.configure(
-                                .hold(app: appID, button: key, mode: mode), revision: state.revision)
-                        }.disabled(
-                            (mode == .repeatSingle && !binding.single.canRepeat)
-                                || (mode == .repeatLong && !binding.long.canRepeat))
-                    }
-                }.accessibilityIdentifier("remote.hold")
-            }
-            if let mode = binding.hold, mode != .once {
-                let repeated = mode == .repeatSingle ? binding.single : binding.long
-                let note =
-                    if repeated.kind == .none { "先设置要连发的动作" } else if repeated.canRepeat {
-                        "按住后连续执行「" + repeated.title + "」，松手停止"
-                    } else { "按住只执行一次「" + repeated.title + "」" }
-                Text(note)
-                    .font(.callout).foregroundStyle(.secondary)
+            if target.gesture == .long {
+                repeatSettings(
+                    binding, key: key, inherits: appID != nil && override?.hold == nil,
+                    revision: state.revision)
             }
             if binding.rapid {
                 Text("允许快速连按").font(.callout).foregroundStyle(.secondary)
             }
         }
         .disabled(plugin.pending != nil || state.problem != nil)
+    }
+
+    private func repeatSettings(_ binding: RemoteBinding, key: RemoteButton, inherits: Bool, revision: UUID?)
+        -> some View
+    {
+        let mode = binding.hold ?? .once
+        let repeated = mode == .repeatSingle ? binding.single : binding.long
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("连发")
+                Spacer(minLength: 8)
+                PanelChoiceMenu(title: "长按连发", current: (inherits ? "沿用默认 · " : "") + mode.repeatTitle) {
+                    if appID != nil {
+                        Button("沿用默认") { setRepeatMode(nil, key: key, revision: revision) }
+                    }
+                    ForEach(RemoteHoldMode.allCases, id: \.self) { option in
+                        Button(option.repeatTitle) { setRepeatMode(option, key: key, revision: revision) }
+                            .disabled(
+                                (option == .repeatSingle && !binding.single.canRepeat)
+                                    || (option == .repeatLong && !binding.long.canRepeat))
+                    }
+                }
+                .accessibilityIdentifier("remote.hold")
+            }
+            if mode != .once && !repeated.canRepeat {
+                Text(repeated.kind == .none ? "连发动作未设置" : "此动作只执行一次")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func setRepeatMode(_ mode: RemoteHoldMode?, key: RemoteButton, revision: UUID?) {
+        cancelCapture()
+        plugin.configure(.hold(app: appID, button: key, mode: mode), revision: revision)
     }
 
     @ViewBuilder
@@ -559,6 +571,10 @@ extension RemoteAction {
         default: title
         }
     }
+}
+
+extension RemoteHoldMode {
+    fileprivate var repeatTitle: String { self == .once ? "关闭" : title }
 }
 
 private struct RemoteRowPressStyle: ButtonStyle {
