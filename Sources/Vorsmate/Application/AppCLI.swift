@@ -40,17 +40,23 @@ final class AppCLI {
     private var observer: NSObjectProtocol?
     private let folder = AppCLI.folder(for: ProcessInfo.processInfo.processIdentifier)
 
-    private static let usage = """
-        Vorsmate --cli help
-        Vorsmate --cli actions
-        Vorsmate --cli status
-        Vorsmate --cli modules
-        Vorsmate --cli devices <inputSource|audioInput|audioOutput>
-        Vorsmate --cli module <ID> <on|off>
-        Vorsmate --cli shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
-        Vorsmate --cli shortcut window-drag <get|set MODIFIER>
-        Vorsmate --cli action <NAME> [ARGUMENTS]
+    private enum Command: String {
+        case actions, status, modules, devices, module, shortcut, action
+    }
 
+    private static let usage = """
+        Vorsmate --help
+        Vorsmate --inspect
+        Vorsmate actions
+        Vorsmate status
+        Vorsmate modules
+        Vorsmate devices <inputSource|audioInput|audioOutput>
+        Vorsmate module <ID> <on|off>
+        Vorsmate shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
+        Vorsmate shortcut window-drag <get|set MODIFIER>
+        Vorsmate action <NAME> [ARGUMENTS]
+
+        --inspect 直接读取设备与风扇。其他查询和动作使用运行中的同路径 Vorsmate。
         截图组合键修饰位用 command、option、shift、control，以 + 连接。
         KEYCODE 是 macOS 虚拟键码，LABEL 是显示用的按键名。
         """
@@ -66,18 +72,28 @@ final class AppCLI {
         open-list <open|close>
         """
 
-    static func run(_ arguments: ArraySlice<String>) -> Int32 {
-        let words = Array(arguments)
-        if words.isEmpty || words == ["help"] || words == ["--help"] {
+    static func runIfRequested(_ arguments: ArraySlice<String>) -> Int32? {
+        guard let name = arguments.first else { return nil }
+        if name == "help" || name == "--help" || name == "-h" {
             print(usage)
             return 0
         }
-        if words == ["actions"] {
+        if name == "--cli" {
+            fputs("请直接运行命令，例如 Vorsmate status。用 Vorsmate --help 查看列表。\n", stderr)
+            return 2
+        }
+        // 既有的应用启动和维护参数由 AppMain 处理。
+        if name.hasPrefix("-") { return nil }
+        guard let command = Command(rawValue: name) else {
+            fputs("未知命令。请查看 Vorsmate --help。\n", stderr)
+            return 2
+        }
+        if command == .actions && arguments.count == 1 {
             print(actions)
             return 0
         }
         do {
-            let reply = try send(words)
+            let reply = try send(Array(arguments))
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             print(String(decoding: try encoder.encode(reply), as: UTF8.self))
@@ -186,8 +202,8 @@ final class AppCLI {
     }
 
     private func execute(_ words: [String], model: AppModel) throws -> CLIReply {
-        switch words.first {
-        case "status" where words.count == 1:
+        switch words.first.flatMap(Command.init(rawValue:)) {
+        case .status where words.count == 1:
             var values = Dictionary(uniqueKeysWithValues: model.controllers.map { ($0.channel.rawValue, $0.mode) })
             values["screenshotShortcut"] = model.translation.preferences.screenshotShortcut.displayTitle
             values["windowDragModifier"] = model.windowDrag.modifier.rawValue
@@ -214,7 +230,7 @@ final class AppCLI {
                 }
             }
             return CLIReply(values: values)
-        case "modules" where words.count == 1:
+        case .modules where words.count == 1:
             let available = model.orderedAvailablePlugins
             return CLIReply(
                 modules: (available + PluginID.allCases.filter { !available.contains($0) }).map {
@@ -222,7 +238,7 @@ final class AppCLI {
                         id: $0.rawValue, title: $0.title, category: $0.defaultCategory.rawValue,
                         available: available.contains($0), enabled: model.enabledPlugins.contains($0))
                 })
-        case "devices" where words.count == 2:
+        case .devices where words.count == 2:
             let controller = try channel(words[1], model: model)
             let snapshot = controller.snapshot
             return CLIReply(
@@ -235,7 +251,7 @@ final class AppCLI {
                         id: $0.id, name: $0.name, available: snapshot.isAvailable($0.id),
                         selected: snapshot.selectedID == $0.id)
                 })
-        case "module" where words.count == 3:
+        case .module where words.count == 3:
             guard let id = PluginID(rawValue: words[1]), model.availablePlugins.contains(id)
             else { throw CLIError(message: "模块未找到或当前不可用，请用 modules 查看。") }
             let enabled = try switchValue(words[2])
@@ -243,12 +259,12 @@ final class AppCLI {
             guard model.enabledPlugins.contains(id) == enabled
             else { throw CLIError(message: model.configurationError ?? "模块状态未更新。") }
             return CLIReply(values: ["module": id.rawValue, "state": words[2]])
-        case "shortcut":
+        case .shortcut:
             return try shortcut(Array(words.dropFirst()), model: model)
-        case "action":
+        case .action:
             return try action(Array(words.dropFirst()), model: model)
         default:
-            throw CLIError(message: "未知命令或参数错误，请查看 --cli help。")
+            throw CLIError(message: "命令或参数错误，请查看 Vorsmate --help。")
         }
     }
 
@@ -274,7 +290,7 @@ final class AppCLI {
                     next.screenshotShortcut = try screenshotShortcut(
                         modifiers: words[2], key: words[3], label: words[4])
                 } else {
-                    throw CLIError(message: "快捷键参数错误，请查看 --cli help。")
+                    throw CLIError(message: "快捷键参数错误，请查看 Vorsmate --help。")
                 }
                 model.translation.updatePreferences(next)
                 guard model.translation.preferences.screenshotShortcut == next.screenshotShortcut
@@ -357,7 +373,7 @@ final class AppCLI {
             ]
             guard let choice = choices[words[2]], let id = Int(words[1]),
                 model.fan.snapshot.fans.contains(where: { $0.id == id })
-            else { throw CLIError(message: "风扇编号或档位无效，请查看 --cli status 和 --cli actions。") }
+            else { throw CLIError(message: "风扇编号或档位无效，请查看 Vorsmate status 和 Vorsmate actions。") }
             guard model.fan.helperEnabled, model.fan.controlConfirmed, model.fan.competingApp == nil, !model.fan.busy
             else { throw CLIError(message: "风扇控制当前不可用，请在面板确认助手和设备状态。") }
             model.fan.configure(id: id, profile: choice.profile(rpm: 0))
@@ -367,7 +383,7 @@ final class AppCLI {
             guard model.openList.pending == nil else { throw CLIError(message: "网盘正在处理。") }
             model.openList.perform(words[1] == "open" ? .start : .stop)
         default:
-            throw CLIError(message: "未知动作或参数错误，请查看 --cli actions。")
+            throw CLIError(message: "未知动作或参数错误，请查看 Vorsmate actions。")
         }
         return CLIReply(values: ["action": words[0], "state": "accepted"])
     }

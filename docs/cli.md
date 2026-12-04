@@ -4,13 +4,14 @@
 
 ```sh
 vorsmate="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/Vorsmate"
-"$vorsmate" --cli help
-"$vorsmate" --cli actions
-"$vorsmate" --cli modules
-"$vorsmate" --cli status
+"$vorsmate" --help
+"$vorsmate" actions
+"$vorsmate" modules
+"$vorsmate" status
+"$vorsmate" shortcut window-drag set option
 ```
 
-| 命令（位于 `--cli` 后） | 用途 |
+| 命令 | 用途 |
 | --- | --- |
 | `modules` / `module <ID> <on\|off>` | 查看可用及已启用模块，或启停指定模块 |
 | `status` | 查看快捷键、设备管理模式、风扇控制及常用动作状态 |
@@ -24,7 +25,7 @@ vorsmate="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/Vorsmate"
 | `action open-list <open\|close>` | 挂载网盘或停止挂载 |
 | `action fan <风扇 ID> <auto\|balanced\|enhanced>` | 从 `status` 查到风扇 ID 后切换自动、均衡、增强档位。需要已授权且当前可用的风扇助手 |
 
-除帮助外，回执为 JSON。退出状态 0 表示命令已处理，`accepted` 表示异步动作已提交，可再次查询 `status` 或 `devices` 确认结果。失败返回非零退出状态，原因位于 JSON 的 `error` 或标准错误输出。同一登录用户下的脚本可以调用，动作沿用面板的模块开关、设备校验和系统权限。
+`--help` 和 `actions` 输出纯文本，其余命令返回 JSON。退出状态 0 表示命令已处理，`accepted` 表示异步动作已提交，可再次查询 `status` 或 `devices` 确认结果。失败返回非零退出状态，原因位于 JSON 的 `error` 或标准错误输出。同一登录用户下的脚本可以调用，动作沿用面板的模块开关、设备校验和系统权限。原有 `--inspect` 可直接读取设备和风扇，无需打开 Vorsmate。
 
 使用独立构建包的 `--preview` 可测试同一套命令。命令需通过该测试包的可执行文件调用，操作只影响测试模式中的模拟设备和内存偏好。
 
