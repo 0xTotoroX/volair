@@ -1,6 +1,6 @@
 // [INPUT]: ShutdownController 的应用清单、偏好与可取消执行状态。
-// [OUTPUT]: 同一面板内的应用选择、退出选项、准备与取消及提交反馈（倒计时在菜单栏显示）。
-// [POS]: 动作区固定，长列表单独滚动；系统操作只经控制器。
+// [OUTPUT]: 系统总览的关机／重启／取消按钮，以及详情里的应用选择、退出选项和提交反馈。
+// [POS]: 总览和详情共用控制器；倒计时显示于菜单栏与总览。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import SwiftUI
@@ -12,16 +12,28 @@ struct ShutdownSummary: View {
     let open: () -> Void
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
+    private var forceCloseApps: Bool { controller.policy.forceCloseApps && controller.appCount > 0 }
+
+    private var status: String {
+        if let seconds = controller.countdown, let action = controller.pendingAction {
+            return "\(action.title)倒计时 \(seconds) 秒"
+        }
+        if controller.executing { return controller.status }
+        return forceCloseApps ? "已开启强制退出" : "\(controller.appCount) 个应用提前退出"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: PluginID.quickShutdown.title,
                 symbol: PluginID.quickShutdown.symbol,
                 symbolColor: controller.canCancel ? Color.accentColor : Color.primary,
-                status: controller.status,
-                value: "\(controller.appCount) 个应用",
+                status: status,
+                statusSymbol: forceCloseApps && controller.pendingAction == nil ? "exclamationmark.triangle" : nil,
+                value: nil,
                 pending: controller.executing,
                 summaryIdentifier: "shutdown.summary",
+                accessibilityValue: status,
                 open: open
             ) {
                 if controller.canCancel {
@@ -32,7 +44,21 @@ struct ShutdownSummary: View {
                     .controlSize(.small)
                     .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
+                } else if !controller.executing {
+                    HStack(spacing: 6) {
+                        Button("关机") { controller.start(.shutdown) }
+                            .accessibilityIdentifier("shutdown.summary.start")
+                        Button("重启") { controller.start(.restart) }
+                            .accessibilityIdentifier("shutdown.summary.restart")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
+            }
+            if forceCloseApps && controller.canCancel {
+                PanelInlineNotice(text: "已开启强制退出，未保存的更改可能丢失。", symbol: "exclamationmark.triangle")
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.bottom, 10)
             }
             if let message = controller.error ?? controller.message {
                 PanelInlineNotice(text: message, isError: controller.error != nil)

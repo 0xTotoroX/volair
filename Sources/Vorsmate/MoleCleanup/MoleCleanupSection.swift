@@ -60,17 +60,22 @@ struct MoleCleanupSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: model.clean) {
-                PanelSummaryRow(
-                    title: model.id.title, symbol: model.id.symbol, status: "包含 AI 工具缓存",
-                    value: model.failed ? "清理失败" : model.status,
-                    valueColor: model.failed ? .red : .primary, navigation: nil, pending: model.busy)
+            PanelActionSummaryRow(
+                title: model.id.title,
+                symbol: model.id.symbol,
+                status: model.failed ? "清理失败" : (model.status.isEmpty ? "包含 AI 工具缓存" : model.status),
+                statusColor: model.failed ? .red : .secondary,
+                value: nil,
+                pending: model.busy,
+                navigation: nil
+            ) {
+                Button("清理", action: model.clean)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(model.busy)
+                    .accessibilityLabel(model.id.title)
+                    .accessibilityIdentifier("mole.system")
             }
-            .buttonStyle(.plain)
-            .disabled(model.busy)
-            .accessibilityLabel(model.id.title)
-            .accessibilityValue(model.status)
-            .accessibilityIdentifier("mole.system")
             if model.failed {
                 PanelInlineNotice(text: model.status, isError: true)
                     .padding(.horizontal, padding)

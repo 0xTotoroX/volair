@@ -15,14 +15,14 @@
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
 - Devices/SourceRow.swift：原生行内容、离线状态 / 移除、辅助动作和可中断弹簧；轻微抬起，系统减少动态效果时停用动画。
-- Panel/PanelSummaryRow.swift：共用总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）；悬停只强调箭头。
+- Panel/PanelSummaryRow.swift：共用总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、独立行内按钮、分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
 - Remote/RemotePanel.swift：同一菜单栏面板的全键列表、模型点选、原生方案 / 动作选单、键帽重录与 Typeless 诊断入口。
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
-- Screenshot/TranslationPanelView.swift：总览内「截图」摘要行、就地展开「开始截图」入口及统一内联卡片中的快捷键 / 双引擎预设 / 密钥 / 语种设置。
+- Screenshot/TranslationPanelView.swift：总览的「开始截图」按钮、就地展开的快捷键 / 双引擎预设 / 密钥 / 语种设置。
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、修饰键菜单和辅助功能授权入口，复用面板原地展开。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
@@ -38,9 +38,9 @@
 - Remote/TypelessRecoveryPanel.swift：菜单栏内的诊断详情、保存后确认及有时限的正常退出流程；预览用内存替身。
 - Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
-- Power/QuickShutdownView.swift：菜单栏关机详情、应用勾选和搜索、退出选项、摘要 / 详情取消入口、清理与提交反馈（倒计时展示于菜单栏，保留彩色日落动画 SunsetMark）。
+- Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，详情的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。
 - Authorization/UnattendedAuthView.swift：菜单栏无人值守授权详情页，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 已弹出的请求）、退出时的开关选择与截止选项、恢复或保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
-- Fan/FanView.swift：摘要显示自动 / 均衡 / 增强 / 自定义与实测值；展开为四个并列选项，自定义显示固定转速滑杆，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
+- Fan/FanView.swift：摘要显示实测值并提供档位菜单；展开为四个并列选项，自定义显示固定转速滑杆，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
 - Time/TimeComparisonView.swift：收起时显示两地时间，原地展开双时钟、日期编辑与当天滑杆；完成保留换算，现在 / 关闭面板复位，仅可见时定时更新。
 
 - Updates/UpdateModel.swift：固定签名 feed 的定时 / 手动检查、独立 Sparkle 会话、来源校验和安全重试；不调用 GitHub API，不改配置或助手注册。

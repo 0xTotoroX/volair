@@ -1,6 +1,6 @@
 // [INPUT]: FanModel 实测状态、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
-// [OUTPUT]: 自动／均衡／增强／自定义四个并列选项，右侧保留实测读数与内联状态提示。
-// [POS]: 总览中的风扇模块；展开回显生效参数与预设，未授权时提供助手启用入口。
+// [OUTPUT]: 总览的档位菜单与实测读数；展开后可查看控制状态和设置固定转速。
+// [POS]: 总览中的风扇模块，快捷菜单和展开控件都经同一模型提交。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -43,6 +43,10 @@ struct FanView: View {
     var enablesHelperInstallation = true
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
+    private var canSelectMode: Bool {
+        model.helperEnabled && model.controlConfirmed && !model.busy && model.competingApp == nil
+    }
+
     private var status: String {
         if model.needsApproval { return "等待授权" }
         if !model.helperEnabled { return "监控" }
@@ -62,17 +66,18 @@ struct FanView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: "风扇", symbol: "fan", status: status,
-                    value: reading, navigation: .disclosure(expanded: expanded), pending: model.busy)
+            PanelActionSummaryRow(
+                title: "风扇", symbol: "fan",
+                status: canSelectMode ? reading : status,
+                value: canSelectMode ? nil : reading,
+                pending: model.busy,
+                summaryIdentifier: "fans.expand",
+                accessibilityValue: "\(reading)，\(status)，\(expanded ? "已展开" : "已收起")",
+                navigation: .settings(expanded: expanded),
+                open: { expanded.toggle() }
+            ) {
+                if canSelectMode && !model.snapshot.fans.isEmpty { modeMenu }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("fans.expand")
-            .accessibilityLabel("风扇")
-            .accessibilityValue("\(reading)，\(status)，\(expanded ? "已展开" : "已收起")")
             .help(
                 model.snapshot.controlTemperature.map { "核心热点温度；增强散热参考温度为 \(Int($0))°C，按持续升温调速。" }
                     ?? "核心热点温度。此 Mac 暂无已核验的增强参考温度，自动模式由系统控制。")
@@ -96,9 +101,7 @@ struct FanView: View {
                         }
                         ForEach(model.snapshot.fans) { fan in
                             FanControlRow(model: model, fan: fan)
-                                .disabled(
-                                    !model.helperEnabled || !model.controlConfirmed || model.busy
-                                        || model.competingApp != nil)
+                                .disabled(!canSelectMode)
                         }
                     }
                 }
@@ -115,6 +118,51 @@ struct FanView: View {
                 .padding(.bottom, 12)
             }
         }
+    }
+
+    private var modeMenu: some View {
+        Menu(status) {
+            if model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first {
+                modeOptions(for: fan)
+            } else {
+                ForEach(model.snapshot.fans) { fan in
+                    Menu("风扇 \(fan.id + 1)") { modeOptions(for: fan) }
+                }
+            }
+        }
+        .menuStyle(.borderedButton)
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("风扇档位")
+        .accessibilityValue(status)
+        .accessibilityIdentifier("fans.quickMode")
+    }
+
+    @ViewBuilder
+    private func modeOptions(for fan: FanReading) -> some View {
+        let current = model.snapshot.profiles[fan.id] ?? FanProfile()
+        let selected = FanControlChoice(profile: current)
+        ForEach(FanControlChoice.allCases, id: \.self) { choice in
+            Button {
+                if choice == .custom { expanded = true }
+                if choice != .custom || current.mode != .fixed {
+                    model.configure(id: fan.id, profile: choice.profile(rpm: fan.initialFixedRPM))
+                }
+            } label: {
+                if choice == selected {
+                    Label(choice.title, systemImage: "checkmark")
+                } else {
+                    Text(choice.title)
+                }
+            }
+            .disabled(choice == .custom && !fan.hasValidRange)
+        }
+    }
+}
+
+extension FanReading {
+    fileprivate var initialFixedRPM: Double {
+        min(maximumRPM, max(max(500, minimumRPM), actualRPM.rounded()))
     }
 }
 
@@ -188,10 +236,7 @@ private struct FanControlRow: View {
             }
         }
         .onAppear {
-            rpm =
-                current.mode == .fixed
-                ? current.rpm
-                : min(fan.maximumRPM, max(max(500, fan.minimumRPM), fan.actualRPM.rounded()))
+            rpm = current.mode == .fixed ? current.rpm : fan.initialFixedRPM
         }
         .onChange(of: current) { _, value in
             if value.mode == .fixed { rpm = value.rpm }
