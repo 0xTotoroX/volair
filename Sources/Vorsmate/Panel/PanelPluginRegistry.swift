@@ -214,7 +214,7 @@ extension AppModel {
 }
 
 extension Channel {
-    fileprivate var pluginID: PluginID {
+    var pluginID: PluginID {
         switch self {
         case .inputSource: .inputSource
         case .audioInput: .audioInput

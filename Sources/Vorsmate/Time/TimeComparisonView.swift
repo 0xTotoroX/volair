@@ -95,6 +95,7 @@ struct TimeComparisonView: View {
                         comparisonZone.title, reading: value.pacific, region: .pacific,
                         showsDate: value.pacificDayDifference != 0)
                 }
+                .panelDisclosureFirstRow(.time)
 
                 HStack(spacing: 8) {
                     Text(

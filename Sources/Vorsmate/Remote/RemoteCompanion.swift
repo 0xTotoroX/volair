@@ -336,12 +336,20 @@ struct RemoteRow: View {
                 .accessibilityIdentifier("remote.presets")
             }
             if expanded {
+                let actionError = plugin.actionError
+                let showsEditingPreset = editor != nil && appID != active
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let error = plugin.actionError { PanelInlineNotice(text: error, isError: true) }
-                        if editor != nil, appID != active { Text("编辑 " + editingName).font(.callout) }
+                        if let actionError {
+                            PanelInlineNotice(text: actionError, isError: true).panelDisclosureFirstRow(.remote)
+                        }
+                        if showsEditingPreset {
+                            Text("编辑 " + editingName).font(.callout)
+                                .panelDisclosureFirstRow(.remote, when: actionError == nil)
+                        }
                         RemotePanel(
                             plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
+                            revealsFirstRow: actionError == nil && !showsEditingPreset,
                             recording: Binding(get: { recording }, set: setRecording))
                     }
                 }

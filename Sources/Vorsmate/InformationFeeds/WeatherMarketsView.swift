@@ -65,6 +65,7 @@ struct WeatherSection: View {
                                     .buttonStyle(PanelCommandButtonStyle())
                                     .accessibilityIdentifier("weather.changeCity")
                             }
+                            .panelDisclosureFirstRow(.weather)
                             let range = feed.value.flatMap { reading -> String? in
                                 guard let low = reading.low, let high = reading.high else { return nil }
                                 return "今日 \(degrees(low)) – \(degrees(high))"
@@ -103,6 +104,7 @@ private struct WeatherCityPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("搜索城市", text: $query).textFieldStyle(.roundedBorder).focused($focused)
+                .panelDisclosureFirstRow(.weather)
             if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
             ForEach(options, id: \.self) { location in
                 Button {
@@ -172,11 +174,13 @@ struct MarketsSection: View {
                 }
             }
             if expanded {
+                let firstInstrument = MarketInstrument.allCases.first { feeds[$0] != nil }
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(MarketInstrument.allCases, id: \.self) { instrument in
                             if let feed = feeds[instrument] {
                                 MarketPriceRow(instrument: instrument, feed: feed)
+                                    .panelDisclosureFirstRow(.markets, when: instrument == firstInstrument)
                                     .task(id: visible) {
                                         guard visible else { return }
                                         await feed.watch { try await client.quote(instrument) }

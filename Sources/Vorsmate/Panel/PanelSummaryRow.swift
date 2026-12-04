@@ -286,6 +286,21 @@ enum PanelMotion {
     static let reorder = Animation.spring(duration: 0.29, bounce: 0.12)
 }
 
+struct PanelDisclosureFirstRow: Hashable {
+    let section: PluginID
+}
+
+extension View {
+    @ViewBuilder
+    func panelDisclosureFirstRow(_ section: PluginID, when isFirst: Bool = true) -> some View {
+        if isFirst {
+            id(PanelDisclosureFirstRow(section: section))
+        } else {
+            self
+        }
+    }
+}
+
 enum PanelControlMetrics {
     static let fontSize: CGFloat = 13
     static let height: CGFloat = 24
