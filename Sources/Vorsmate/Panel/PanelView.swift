@@ -184,7 +184,7 @@ struct PanelView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: BrandIcon.panelMarkSize, height: BrandIcon.panelMarkSize)
-                    .accessibilityLabel("Vorsmate")
+                    .accessibilityLabel("Volair")
 
                 HStack(spacing: 8) {
                     Spacer()
@@ -209,14 +209,14 @@ struct PanelView: View {
                         if !model.preview && !model.development {
                             UpdateMenuItem(model: model.updates)
                         }
-                        Button("关于 Vorsmate") {
+                        Button("关于 Volair") {
                             NSApp.orderFrontStandardAboutPanel(options: [
-                                .applicationName: "Vorsmate",
+                                .applicationName: "Volair",
                                 .applicationVersion: Bundle.main.object(
                                     forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                             ])
                         }
-                        Button("退出 Vorsmate") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                        Button("退出 Volair") { NSApp.terminate(nil) }.keyboardShortcut("q")
                         if model.maintenance {
                             Button("停用风扇助手") { model.fan.uninstallHelper() }.disabled(model.fan.busy)
                         }

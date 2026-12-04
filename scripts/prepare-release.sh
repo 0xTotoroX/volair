@@ -57,10 +57,16 @@ git worktree add --detach "$checkout" "$revision"
     fi
     bash scripts/package.sh
     bash scripts/appcast.sh
-    dmg="dist/release/Vorsmate-$version.dmg"
-    swift scripts/verify-update.swift dist/updates/appcast.xml "$app" "$dmg"
+    dmg="dist/release/Volair-$version.dmg"
+    swift scripts/verify-update.swift dist/updates/volair.xml "$app" "$dmg"
     mkdir "$stage/verified"
-    mv "$app" "$dmg" dist/updates/appcast.xml "$stage/verified/"
+    mv "$app" "$dmg" dist/updates/volair.xml "$stage/verified/"
+    if [[ "$version" == 1.0.0 ]]; then
+        legacy="dist/release/Vorsmate-$version.dmg"
+        cmp "$legacy" "$stage/verified/Volair-$version.dmg"
+        swift scripts/verify-update.swift dist/updates/appcast.xml "$stage/verified/Vorsmate.app" "$legacy"
+        mv "$legacy" dist/updates/appcast.xml "$stage/verified/"
+    fi
 )
 mv "$stage/verified" "$output/$tag"
 printf '%s\n' "$output/$tag"

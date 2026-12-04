@@ -45,18 +45,18 @@ final class AppCLI {
     }
 
     private static let usage = """
-        Vorsmate --help
-        Vorsmate --inspect
-        Vorsmate actions
-        Vorsmate status
-        Vorsmate modules
-        Vorsmate devices <inputSource|audioInput|audioOutput>
-        Vorsmate module <ID> <on|off>
-        Vorsmate shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
-        Vorsmate shortcut window-drag <get|set MODIFIER>
-        Vorsmate action <NAME> [ARGUMENTS]
+        volair --help
+        volair --inspect
+        volair actions
+        volair status
+        volair modules
+        volair devices <inputSource|audioInput|audioOutput>
+        volair module <ID> <on|off>
+        volair shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
+        volair shortcut window-drag <get|set MODIFIER>
+        volair action <NAME> [ARGUMENTS]
 
-        --inspect 直接读取设备与风扇。其他查询和动作使用运行中的同路径 Vorsmate。
+        --inspect 直接读取设备与风扇。其他查询和动作使用运行中的同路径 Volair。
         截图组合键修饰位用 command、option、shift、control，以 + 连接。
         KEYCODE 是 macOS 虚拟键码，LABEL 是显示用的按键名。
         """
@@ -79,13 +79,13 @@ final class AppCLI {
             return 0
         }
         if name == "--cli" {
-            fputs("请直接运行命令，例如 Vorsmate status。用 Vorsmate --help 查看列表。\n", stderr)
+            fputs("请直接运行命令，例如 volair status。用 volair --help 查看列表。\n", stderr)
             return 2
         }
         // 既有的应用启动和维护参数由 AppMain 处理。
         if name.hasPrefix("-") { return nil }
         guard let command = Command(rawValue: name) else {
-            fputs("未知命令。请查看 Vorsmate --help。\n", stderr)
+            fputs("未知命令。请查看 volair --help。\n", stderr)
             return 2
         }
         if command == .actions && arguments.count == 1 {
@@ -106,7 +106,7 @@ final class AppCLI {
 
     private static func send(_ words: [String]) throws -> CLIReply {
         guard let bundleID = Bundle.main.bundleIdentifier, Bundle.main.bundleURL.pathExtension == "app" else {
-            throw CLIError(message: "请通过 Vorsmate.app 包内的可执行文件调用。")
+            throw CLIError(message: "请通过 Volair 安装包内的可执行文件调用。")
         }
         let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -114,10 +114,10 @@ final class AppCLI {
             $0.processIdentifier != pid && !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == path
         }
         guard running.count == 1, let target = running.first else {
-            throw CLIError(message: "请先打开同一路径的 Vorsmate.app，且只保留一个运行实例。")
+            throw CLIError(message: "请先打开同一路径的 Volair，且只保留一个运行实例。")
         }
         let folder = folder(for: target.processIdentifier)
-        guard isPrivateFolder(folder) else { throw CLIError(message: "此 Vorsmate 实例的命令入口未就绪。") }
+        guard isPrivateFolder(folder) else { throw CLIError(message: "此 Volair 实例的命令入口未就绪。") }
         let data = try JSONEncoder().encode(words)
         guard data.count <= maximumRequestBytes else { throw CLIError(message: "命令参数过长。") }
         let token = UUID().uuidString
@@ -138,7 +138,7 @@ final class AppCLI {
             if target.isTerminated { break }
             Thread.sleep(forTimeInterval: 0.025)
         }
-        throw CLIError(message: "未收到 Vorsmate 回执，请先用 status 核对当前状态。")
+        throw CLIError(message: "未收到 Volair 回执，请先用 status 核对当前状态。")
     }
 
     func start(model: AppModel) {
@@ -264,7 +264,7 @@ final class AppCLI {
         case .action:
             return try action(Array(words.dropFirst()), model: model)
         default:
-            throw CLIError(message: "命令或参数错误，请查看 Vorsmate --help。")
+            throw CLIError(message: "命令或参数错误，请查看 volair --help。")
         }
     }
 
@@ -290,7 +290,7 @@ final class AppCLI {
                     next.screenshotShortcut = try screenshotShortcut(
                         modifiers: words[2], key: words[3], label: words[4])
                 } else {
-                    throw CLIError(message: "快捷键参数错误，请查看 Vorsmate --help。")
+                    throw CLIError(message: "快捷键参数错误，请查看 volair --help。")
                 }
                 model.translation.updatePreferences(next)
                 guard model.translation.preferences.screenshotShortcut == next.screenshotShortcut
@@ -373,7 +373,7 @@ final class AppCLI {
             ]
             guard let choice = choices[words[2]], let id = Int(words[1]),
                 model.fan.snapshot.fans.contains(where: { $0.id == id })
-            else { throw CLIError(message: "风扇编号或档位无效，请查看 Vorsmate status 和 Vorsmate actions。") }
+            else { throw CLIError(message: "风扇编号或档位无效，请查看 volair status 和 volair actions。") }
             guard model.fan.helperEnabled, model.fan.controlConfirmed, model.fan.competingApp == nil, !model.fan.busy
             else { throw CLIError(message: "风扇控制当前不可用，请在面板确认助手和设备状态。") }
             model.fan.configure(id: id, profile: choice.profile(rpm: 0))
@@ -383,7 +383,7 @@ final class AppCLI {
             guard model.openList.pending == nil else { throw CLIError(message: "网盘正在处理。") }
             model.openList.perform(words[1] == "open" ? .start : .stop)
         default:
-            throw CLIError(message: "未知动作或参数错误，请查看 Vorsmate actions。")
+            throw CLIError(message: "未知动作或参数错误，请查看 volair actions。")
         }
         return CLIReply(values: ["action": words[0], "state": "accepted"])
     }

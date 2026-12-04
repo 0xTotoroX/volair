@@ -62,12 +62,13 @@ public struct ReleaseVersion: Comparable, Sendable {
 }
 
 public enum UpdatePolicy {
-    public static let feedURL = URL(string: "https://raw.githubusercontent.com/0xTotoroX/vorsmate/updates/appcast.xml")!
-    public static let releaseURL = URL(string: "https://github.com/0xTotoroX/vorsmate/releases")!
+    public static let feedURL = URL(string: "https://raw.githubusercontent.com/0xTotoroX/volair/updates/volair.xml")!
+    public static let releaseURL = URL(string: "https://github.com/0xTotoroX/volair/releases")!
 
     public static func accepts(downloadURL: URL?, version: String) -> Bool {
         guard ReleaseVersion(version) != nil, let address = downloadURL?.absoluteString else { return false }
-        let base = "https://github.com/0xTotoroX/vorsmate/releases/download/v\(version)/Vorsmate-\(version)"
-        return address == "\(base).dmg" || address == "\(base)-universal.dmg"
+        let current = "https://github.com/0xTotoroX/volair/releases/download/v\(version)/Volair-\(version).dmg"
+        let historical = "https://github.com/0xTotoroX/vorsmate/releases/download/v\(version)/Vorsmate-\(version)"
+        return address == current || address == "\(historical).dmg" || address == "\(historical)-universal.dmg"
     }
 }

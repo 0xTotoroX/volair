@@ -1,16 +1,16 @@
 <div align="center">
-  <img src="Resources/AppIcon.png" alt="Vorsmate" width="96" />
-  <h1>Vorsmate</h1>
+  <img src="Resources/AppIcon.png" alt="Volair" width="96" />
+  <h1>Volair</h1>
   <p>原生 Mac 菜单栏面板，集中管理输入法、音频设备、风扇、时间对照与常用系统工具。</p>
   <p>
     <strong>简体中文</strong> ·
     <a href="README.en.md">English</a> ·
     <a href="website/README.md">交互介绍页预览说明</a> ·
-    <a href="https://github.com/0xTotoroX/vorsmate/releases/latest">下载</a> ·
-    <a href="https://github.com/0xTotoroX/vorsmate/issues">问题反馈</a>
+    <a href="https://github.com/0xTotoroX/volair/releases/latest">下载</a> ·
+    <a href="https://github.com/0xTotoroX/volair/issues">问题反馈</a>
   </p>
   <p>
-    <a href="https://github.com/0xTotoroX/vorsmate/actions/workflows/ci.yml"><img src="https://github.com/0xTotoroX/vorsmate/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/0xTotoroX/volair/actions/workflows/ci.yml"><img src="https://github.com/0xTotoroX/volair/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   </p>
 </div>
@@ -42,11 +42,11 @@
 | GitHub 贡献 | 在信息页查看近一年的贡献次数和热力图。通过本机 GitHub CLI 当前登录的账号读取，登录后在「功能模块…」开启。 |
 | 待办 | 查看 Apple 提醒事项中 Project 分组的待办。点项目名旁的「＋」新增，点标题改名，点圆圈完成。需要单独安装提醒事项连接器，点「打开连接器」可从面板打开，Obsidian 和浏览器可共用同一连接。当前连接器适用于 Apple Silicon 和 macOS 27.2 及以上版本。 |
 | 截图与翻译 | 快捷键触发全屏窗口吸附框选，支持矩形、箭头与画笔标注，离线 OCR 复制、系统离线翻译或自定义 OpenAI 兼容接口原场景回填，以及可缩放调透明度的桌面贴图。 |
-| 窗口拖动 | 授予 Vorsmate 辅助功能权限后，按住 ⌥ Option，用左键拖动可移动窗口。可在「更多 → 快捷键…」更换触发键。 |
+| 窗口拖动 | 授予 Volair 辅助功能权限后，按住 ⌥ Option，用左键拖动可移动窗口。可在「更多 → 快捷键…」更换触发键。 |
 | 调度中心关闭窗口 | 进入调度中心，将指针移到窗口缩略图，点击左上角的 × 关闭该窗口。需要辅助功能权限，未保存文稿由应用提示。 |
 | 清理系统垃圾 | 点按后使用已安装的 Mole CLI 执行默认清理，收起面板后仍会继续，完成时显示释放空间。 |
 | 小米遥控器 | 将构建出的 `VorsmateRemote.app` 放在 `Vorsmate.app` 同目录后启用，为 RC003 按键配置分应用快捷键、手势与按住连发，支持通过 MiRemoteV 2ch 虚拟音频设备收音。 |
-| 收藏封面 | 把 Apple Music 正在播放或选中歌曲的原始封面收藏到 Eagle 的「音乐封面」，自动补充歌曲信息并去重。需要打开 Eagle，并允许 Vorsmate 访问「音乐」。 |
+| 收藏封面 | 把 Apple Music 正在播放或选中歌曲的原始封面收藏到 Eagle 的「音乐封面」，自动补充歌曲信息并去重。需要打开 Eagle，并允许 Volair 访问「音乐」。 |
 | 网盘 | 从工具页挂载或关闭网盘，也可直接打开 OpenList 首页和 rclone 管理页。需要先配置[本机连接器](docs/tool-integrations.md)。 |
 
 ## 安装
@@ -57,13 +57,15 @@ macOS 14 及以上，支持 Apple Silicon 与 Intel（Universal 通用安装包�
 
 ### 下载安装包
 
-1. 从 [GitHub Releases](https://github.com/0xTotoroX/vorsmate/releases/tag/v0.8.0) 下载 `Vorsmate-0.8.0.dmg`。
-2. 打开磁盘镜像，将 `Vorsmate.app` 拖入 `Applications`。
+1. 从 [GitHub Releases](https://github.com/0xTotoroX/volair/releases/tag/v1.0.0) 下载 `Volair-1.0.0.dmg`。
+2. 打开磁盘镜像，将 `Volair.app` 拖入 `Applications`。
 3. 从“应用程序”启动，点击菜单栏图标打开面板。
 
 ### 更新与升级
 
 应用会在启动一分钟后及每 12 小时自动检查固定签名源，也可在右上角菜单手动检查；更新清单与安装包均经过双重签名验证，升级保留配置与风扇助手授权。
+
+Volair 是 Vorsmate 的新名称。从已安装的 Vorsmate v0.8.0 检查更新，沿原入口升级至 Volair 1.0.0。首次升级保留现有应用位置和历史配置。
 
 从 `v0.3.2` 及更早版本升级时，因安装包命名规则变更，需从 Releases 手动安装一次 `v0.4.0` 或更新版本，之后恢复应用内自动更新。
 
@@ -72,8 +74,8 @@ macOS 14 及以上，支持 Apple Silicon 与 Intel（Universal 通用安装包�
 需要 Xcode 26+ 与 Swift 6 / macOS SDK。
 
 ```sh
-git clone https://github.com/0xTotoroX/vorsmate.git
-cd vorsmate
+git clone https://github.com/0xTotoroX/volair.git
+cd volair
 swift test
 bash scripts/dev.sh
 ```
@@ -102,6 +104,8 @@ bash scripts/package.sh
 - [本机命令行](docs/cli.md)
 - [更新机制与发布](docs/updates.md)
 - [菜单栏设计说明](DESIGN.md)
+- [Air 浏览器扩展与 Obsidian 插件](air/README.md)
+- [共享提醒事项连接器与 `rem` 命令](connector/README.md)
 
 ## 参与贡献与许可
 

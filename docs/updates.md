@@ -1,8 +1,9 @@
 # 应用更新
 
-v0.3.2 起，更新器在启动一分钟后、之后每 12 小时检查一次，菜单也可手动检查。固定更新源为：
+更新器在启动一分钟后、之后每 12 小时检查一次，菜单也可手动检查。
 
-`https://raw.githubusercontent.com/0xTotoroX/vorsmate/updates/appcast.xml`
+- Volair 1.0.0 及以后使用 `https://raw.githubusercontent.com/0xTotoroX/volair/updates/volair.xml`。
+- Vorsmate v0.8.0 内置 `https://raw.githubusercontent.com/0xTotoroX/vorsmate/updates/appcast.xml`。该清单保留至 1.0.0 的升级入口，因为旧更新器只接受原仓库路径和原安装包名。
 
 不再先请求 GitHub Releases API，也不使用只适用于正式版的 `/latest`。Sparkle 根据实际构建号选择更新并阻止降级。更新描述必须通过 Ed25519 签名验证，安装包也必须在解包前通过独立签名验证；只接受对应版本的官方 Universal DMG。不会因获取失败改用未签名或外部来源。
 
@@ -32,19 +33,23 @@ bash scripts/prepare-release.sh "$tag"
 
 脚本读取本机仓库设置 `vorsmate.signIdentity`，也接受 `VORSMATE_SIGN_IDENTITY`。日常使用的应用、当前分支及未提交的工作可继续使用。
 
-发布标题使用 `Vorsmate v<版本>`，设为常规发布；最新版本标记为 Latest。发布说明先完整英文、再完整中文，两个语言区块不交叉；仅列功能变化，不加入安装步骤、升级指引、测试数量、验收记录、签名 / 公证提示或机型限制段落。
+发布标题使用 `Volair v<版本>`，设为常规发布；最新版本标记为 Latest。发布说明先完整英文、再完整中文，两个语言区块不交叉；仅列功能变化。项目更名前已经发布的版本保留原记录。
 
-Release 仅上传 `Vorsmate-<版本>.dmg`，首字母大写，不添加架构后缀。同目录的双重签名 appcast.xml 单独发布到固定 updates 分支。所有版本、构建号、最低系统、地址与签名来自实际应用和载荷；先提交最终源码再构建，不覆盖既有安装包。钥匙串公钥不匹配时生成失败，不发布不完整更新。
+常规 Release 上传 `Volair-<版本>.dmg`，镜像中包含 `Volair.app`。1.0.0 另附字节完全相同的 `Vorsmate-1.0.0.dmg`，用于旧版更新器。签名更新清单单独发布至 updates 分支。以后只更新 `volair.xml`，让旧版仍能先升级至 1.0.0。版本、构建号、系统要求和签名都从最终产物取得。
 
 审核发布说明并推送已确认的版本标签后，使用同一份产物创建 Release。下面的 `notes` 为已审核的双语说明文件。Release 公开后，再发布该包对应的更新清单。
 
 ```sh
 release_dir="artifacts/releases/$tag"
-dmg="$release_dir/Vorsmate-${tag#v}.dmg"
-gh release create "$tag" "$dmg" --verify-tag --title "Vorsmate $tag" --notes-file "$notes" --latest
-bash scripts/publish-appcast.sh "$release_dir/appcast.xml" "$release_dir/Vorsmate.app" "$dmg"
+dmg="$release_dir/Volair-${tag#v}.dmg"
+attachments=("$dmg")
+if [ "$tag" = v1.0.0 ]; then
+    attachments+=("$release_dir/Vorsmate-1.0.0.dmg")
+fi
+gh release create "$tag" "${attachments[@]}" --verify-tag --title "Volair $tag" --notes-file "$notes" --latest
+bash scripts/publish-appcast.sh "$release_dir/volair.xml" "$release_dir/Vorsmate.app" "$dmg"
 ```
 
-该脚本先只用公钥检查 feed / 载荷签名、长度和版本，再核对公开 Release 的载荷摘要，最后用独立索引提交并推送 updates 分支。它不修改主分支，不创建 Release，不强推；并发更新被拒绝时先核对远端，不覆盖他人的 feed。上传后还需匿名下载固定源，确认字节与已验证文件一致。
+脚本先用公钥检查清单和载荷，再核对公开 Release 附件的摘要。1.0.0 的两份清单验证成功后，写进 updates 分支的同一次提交。发布后从新旧固定地址匿名下载清单及对应安装包，再从原版验证发现和下载。
 
 v0.3.0 / v0.3.1 使用匿名 API 发现更新。已发布的 v0.3.2 及更早版本限定旧安装包名，改名后它们的下一次升级需要手动安装包含命名兼容逻辑的新版本。当前源码接受对应官方版本的新文件名与旧 `-universal` 文件名，继续严格限制仓库、协议、路径与版本；不通过改名重新打包或覆盖旧版程序。应用标识和更新公钥继续保留。发布、完整升级与本机安装分别验收，见[验证范围](verification.md)。

@@ -4,13 +4,13 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleIdentifier</key><string>app.vorsmate.mac</string>
-    <key>CFBundleName</key><string>Vorsmate</string>
-    <key>CFBundleDisplayName</key><string>Vorsmate</string>
+    <key>CFBundleName</key><string>Volair</string>
+    <key>CFBundleDisplayName</key><string>Volair</string>
     <key>CFBundleExecutable</key><string>Vorsmate</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleShortVersionString</key><string>0.8.0</string>
-    <key>CFBundleVersion</key><string>12</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>13</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
@@ -18,8 +18,8 @@
     <key>NSAppleEventsUsageDescription</key><string>一键关机需要请求系统正常关机或重启，以应用窗口恢复设置。收藏封面需要读取“音乐”中当前播放或选中歌曲的封面。</string>
     <key>NSScreenCaptureUsageDescription</key><string>启用截图功能时，捕获所选屏幕区域用于标注、贴图、文字识别与翻译。</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Vorsmate contributors.</string>
-    <key>SUFeedURL</key><string>https://raw.githubusercontent.com/0xTotoroX/vorsmate/updates/appcast.xml</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Volair contributors.</string>
+    <key>SUFeedURL</key><string>https://raw.githubusercontent.com/0xTotoroX/volair/updates/volair.xml</string>
     <key>SUPublicEDKey</key><string>qmJx5moR/Z2KbskoHcF+rGf1I8fGQ58BtrTe4S8Gt7Q=</string>
     <key>SUEnableAutomaticChecks</key><false/>
     <key>SUAutomaticallyUpdate</key><false/>

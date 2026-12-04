@@ -1,0 +1,103 @@
+.air-library .air-library-page {
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: clamp(22px, 4vw, 54px) clamp(12px, 3vw, 32px);
+}
+.air-library h1 { margin: 0 0 20px; font-size: 1.45em; overflow-wrap: anywhere; }
+.air-library h1:focus { outline: none; }
+.air-library .air-entries { margin: 0; padding: 0; list-style: none; }
+.air-library .air-entries li { margin: 0; padding: 0; }
+.air-library button {
+  height: auto; background: transparent; box-shadow: none;
+  color: var(--text-normal); border: 0; cursor: pointer; font: inherit;
+}
+.air-library .air-entries button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%;
+  padding: 11px 8px; text-align: start; white-space: normal; overflow-wrap: anywhere;
+}
+.air-library .air-entry-icon { display: inline-flex; flex: none; color: var(--text-muted); }
+.air-library .air-entry-icon svg { width: 17px; height: 17px; }
+.air-library button:hover { background: var(--background-modifier-hover); }
+.air-library button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.air-library .air-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px; margin-bottom: 12px; }
+.air-library .air-trail button { white-space: normal; overflow-wrap: anywhere; padding: 4px; color: var(--text-muted); }
+.air-library .air-trail button + button::before { content: "/"; margin-inline-end: 8px; }
+.air-library .air-empty { color: var(--text-muted); }
+
+.air-library .air-library-page:has(.air-map) {
+  max-width: 78rem; container-type: inline-size; padding: clamp(24px, 5vh, 60px) clamp(12px, 3vw, 42px);
+}
+.air-map {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(4px, 1.5vw, 24px); row-gap: clamp(8px, 2vw, 32px);
+}
+.air-library .air-atlas {
+  position: relative; isolation: isolate; min-height: 100%;
+  --field-dot: color-mix(in srgb, var(--text-normal) 15%, transparent);
+}
+.air-field {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1;
+  color: var(--text-normal);
+  background-image: radial-gradient(circle, var(--field-dot) .7px, transparent .9px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(to bottom, transparent, black 35px, black calc(100% - 36px), transparent);
+}
+.air-field canvas {
+  position: absolute; inset: 0 auto auto 0; width: 252px; height: 252px;
+  opacity: 0; background: var(--background-primary); transition: opacity 140ms ease-out;
+  mask-image: radial-gradient(circle, black 50%, transparent 73%);
+}
+.air-field.is-active canvas { opacity: 1; }
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .air-field canvas { display: none; }
+}
+@container (max-width: 800px) { .air-map { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 505px) { .air-map { grid-template-columns: minmax(0, 1fr); } }
+.air-room {
+  --room-ink: color-mix(in srgb, var(--text-normal) 78%, var(--background-primary));
+  --paper: var(--background-primary);
+  position: relative; isolation: isolate; container-type: inline-size;
+  width: 100%; max-width: 29rem; justify-self: center; aspect-ratio: 360 / 208;
+}
+.air-library .air-room button {
+  position: absolute; margin: 0; border: 0; padding: 0; box-shadow: none;
+  background: transparent; color: var(--text-normal); line-height: 1.2; transform: none;
+}
+.air-library .air-room-open { inset: 0; display: block; width: 100%; height: 100%; }
+.air-section { display: block; width: 100%; height: 100%; overflow: visible; }
+.air-section path { stroke: color-mix(in srgb, var(--room-ink) 65%, transparent); stroke-width: .85; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.air-face-left { fill: color-mix(in srgb, var(--room-ink) 4%, var(--paper)); }
+.air-face-back { fill: color-mix(in srgb, var(--room-ink) 2%, var(--paper)); }
+.air-section .air-face-floor { fill: color-mix(in srgb, var(--paper) 82%, transparent); stroke: none; }
+.air-section .air-face-rim { fill: none; stroke-width: .7; stroke: color-mix(in srgb, var(--room-ink) 48%, transparent); }
+.air-room-sign {
+  position: absolute; left: 32%; top: 17%; display: flex; align-items: center; gap: .4em;
+  max-width: 58%; font-size: clamp(15px, 5.1cqw, 24px); font-weight: 650; line-height: 1.1;
+  transform: skewY(11.8deg); transform-origin: left center;
+}
+.air-room-sign span, .air-exhibit-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.air-room-sign svg { color: var(--room-ink); width: .77em; height: .77em; flex: none; }
+.air-library .air-exhibit {
+  left: calc(10% + var(--spot) * 23.5%); top: calc(38% + var(--spot) * 8%);
+  width: 27%; height: auto; min-height: 40px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: translate 150ms ease-out;
+}
+.air-object {
+  position: relative; display: grid; place-items: center; width: 100%; color: var(--room-ink);
+}
+.air-object svg { width: clamp(21px, 7.5cqw, 35px); height: auto; stroke-width: 1.5; position: relative; }
+.air-exhibit-name {
+  display: block; max-width: 100%; font-size: clamp(11px, 3.7cqw, 16px); padding: 1px 3px;
+  color: var(--text-normal); line-height: 1.3;
+}
+.air-library .air-room button:focus-visible { outline: 2px solid var(--room-ink); outline-offset: 1px; }
+.air-room-open:is(:hover,:focus-visible) .air-room-sign,
+.air-room-open:is(:hover,:focus-visible) .air-room-sign svg,
+.air-exhibit:is(:hover,:focus-visible) :is(.air-object, .air-exhibit-name) { color: var(--text-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .air-library .air-exhibit:is(:hover,:focus-visible) { translate: 0 -2px; }
+}
+
+.air-room.is-drop-target .air-room-sign { color: var(--text-accent); }
+.air-room.is-dragging .air-section { opacity: .55; }

@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Vorsmate 是原生 Mac 菜单栏工具。在网页里试用无人值守授权、麦克风排序和截图翻译，浏览全部 18 项功能。" data-en-content="Vorsmate is a native Mac menu bar app. Try unattended authorization, microphone priority and screenshot translation. Explore all 18 features.">
-  <title data-en="Vorsmate · Native Mac menu bar tools">Vorsmate · 原生 Mac 菜单栏工具</title>
+  <meta name="description" content="Volair 是原生 Mac 菜单栏工具。在网页里试用无人值守授权、麦克风排序和截图翻译，浏览全部 18 项功能。" data-en-content="Volair is a native Mac menu bar app. Try unattended authorization, microphone priority and screenshot translation. Explore all 18 features.">
+  <title data-en="Volair · Native Mac menu bar tools">Volair · 原生 Mac 菜单栏工具</title>
   <link rel="icon" href="./assets/wing.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="./assets/coast.webp" type="image/webp">
   <link rel="alternate" hreflang="zh-CN" href="?lang=zh">
@@ -80,7 +80,7 @@
   </svg>
 
   <header class="masthead">
-    <a class="brand" href="#top" aria-label="Vorsmate 首页" data-en-label="Vorsmate home"><img src="./assets/wing.svg" alt="" width="46" height="14"><span>Vorsmate</span></a>
+    <a class="brand" href="#top" aria-label="Volair 首页" data-en-label="Volair home"><img src="./assets/wing.svg" alt="" width="46" height="14"><span>Volair</span></a>
     <nav aria-label="网站导航" data-en-label="Site navigation">
       <a href="#guide"><span class="wide-label" data-en="Features">功能总览</span><span class="short-label" data-en="Features">功能</span></a>
       <a href="#start"><span class="wide-label" data-en="Getting started">使用入门</span><span class="short-label" data-en="Guides">入门</span></a>
@@ -97,17 +97,17 @@
           <div class="system-bar">
             <div class="finder" aria-hidden="true"><strong data-en="Finder">访达</strong><span data-en="File">文件</span><span data-en="Edit">编辑</span><span data-en="View">显示</span></div>
             <div class="status-items">
-              <button id="status-wing" aria-label="菜单栏的 Vorsmate 展翼图标" data-en-label="Vorsmate wing icon in the menu bar" aria-expanded="true" aria-controls="native-panel" title="打开或收起 Vorsmate" data-en-title="Open or close the Vorsmate panel"><img src="./assets/wing.svg" width="26" height="10" alt=""></button>
+              <button id="status-wing" aria-label="菜单栏的 Volair 展翼图标" data-en-label="Volair wing icon in the menu bar" aria-expanded="true" aria-controls="native-panel" title="打开或收起 Volair" data-en-title="Open or close the Volair panel"><img src="./assets/wing.svg" width="26" height="10" alt=""></button>
               <svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg>
               <svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg>
               <span id="menu-clock" aria-hidden="true"></span>
             </div>
           </div>
           <div class="pitch">
-            <h1 id="product" lang="en" tabindex="-1">Vorsmate</h1>
+            <h1 id="product" lang="en" tabindex="-1">Volair</h1>
             <p class="purpose" data-en="Check status, choose devices and use tools from your Mac menu bar.">从 Mac 菜单栏看状态、选设备、用工具。</p>
             <div class="get-app">
-              <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+              <a class="download" href="https://github.com/0xTotoroX/volair/releases/download/v1.0.0/Volair-1.0.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
               <span class="compat">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></span>
             </div>
           </div>
@@ -116,7 +116,7 @@
             <div id="native-panel" class="native-panel glass-popover">
               <div id="overview">
                 <div class="native-head">
-                  <img class="panel-wing" src="./assets/wing.svg" alt="Vorsmate" width="40" height="13">
+                  <img class="panel-wing" src="./assets/wing.svg" alt="Volair" width="40" height="13">
                   <button id="more" class="icon-button" aria-label="更多" data-en-label="More" title="更多" data-en-title="More" aria-expanded="false" aria-controls="more-menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
                   <div id="more-menu" class="more-menu" hidden>
                     <button id="manage" data-en="Modules…">功能模块…</button>
@@ -174,7 +174,7 @@
               </div>
 
               <div id="manager" class="subpage" hidden>
-                <button id="manager-back" class="back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Vorsmate</button>
+                <button id="manager-back" class="back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Volair</button>
                 <h2 data-en="Modules">功能模块</h2>
                 <p data-en="Choose which modules appear in this demo.">选择本次网页演示显示的模块。</p>
                 <div id="module-switches"></div>
@@ -292,21 +292,21 @@
 
       <section class="install" id="install" aria-labelledby="install-title">
         <div class="download-letter content-width">
-          <h2 id="install-title"><img src="./assets/app-icon.png" alt="" width="64" height="64" loading="lazy"><span lang="en">Vorsmate</span><span class="sr-only" data-en=" for Mac"> Mac 版下载</span></h2>
+          <h2 id="install-title"><img src="./assets/app-icon.png" alt="" width="64" height="64" loading="lazy"><span lang="en">Volair</span><span class="sr-only" data-en=" for Mac"> Mac 版下载</span></h2>
           <p class="install-platform">macOS 14+ · <span data-en="Apple silicon and Intel">Apple 芯片与 Intel</span><br><span data-en="The Mac app uses Simplified Chinese.">Mac 应用界面为简体中文。</span></p>
-          <a class="download" href="https://github.com/0xTotoroX/vorsmate/releases/download/v0.7.0/Vorsmate-0.7.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
-          <span class="download-version">v0.7.0 · DMG</span>
+          <a class="download" href="https://github.com/0xTotoroX/volair/releases/download/v1.0.0/Volair-1.0.0.dmg"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+          <span class="download-version">v1.0.0 · DMG</span>
         </div>
         <footer class="install-help content-width">
           <details class="install-instructions"><summary data-en="How to install">怎么安装</summary>
             <ol class="install-steps"><li data-en="Open the downloaded DMG.">打开下载的 DMG。</li>
-              <li data-en="Drag Vorsmate into Applications and open it.">把 Vorsmate 拖到「应用程序」并打开。</li>
+              <li data-en="Drag Volair into Applications and open it.">把 Volair 拖到「应用程序」并打开。</li>
               <li data-en="Click the wing icon in your Mac menu bar.">点菜单栏里的展翼图标。</li></ol>
             <p data-en="Enable the modules you use under More → Modules (更多 → 功能模块…). Each feature guide lists its permissions.">在「更多 → 功能模块…」启用需要的项目。每项功能的使用说明列有对应权限。</p>
           </details>
           <nav class="install-links" aria-label="下载帮助" data-en-label="Download help"><a href="#start" data-en="Getting started">使用入门</a>
-            <a href="https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0" data-en="Release notes">版本记录</a>
-            <a href="https://github.com/0xTotoroX/vorsmate" data-en="Source code">源码</a></nav>
+            <a href="https://github.com/0xTotoroX/volair/releases/tag/v1.0.0" data-en="Release notes">版本记录</a>
+            <a href="https://github.com/0xTotoroX/volair" data-en="Source code">源码</a></nav>
         </footer>
       </section>
     </div>
@@ -340,6 +340,6 @@
       </div>
     </section>
   </main>
-  <footer id="library-footer" class="library-footer content-width" hidden><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="36" height="12"><span>Vorsmate</span></a><a href="https://github.com/0xTotoroX/vorsmate"><span data-en="View source on GitHub">在 GitHub 查看源码</span> <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a></footer>
+  <footer id="library-footer" class="library-footer content-width" hidden><a class="brand" href="#top"><img src="./assets/wing.svg" alt="" width="36" height="12"><span>Volair</span></a><a href="https://github.com/0xTotoroX/volair"><span data-en="View source on GitHub">在 GitHub 查看源码</span> <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a></footer>
 </body>
 </html>
