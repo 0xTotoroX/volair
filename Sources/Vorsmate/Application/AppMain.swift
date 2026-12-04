@@ -12,8 +12,8 @@ import VorsmateFan
 @MainActor
 enum VorsmateMain {
     static func main() {
-        if CommandLine.arguments.dropFirst().first == "--cli" {
-            exit(AppCLI.run(CommandLine.arguments.dropFirst(2)))
+        if let status = AppCLI.runIfRequested(CommandLine.arguments.dropFirst()) {
+            exit(status)
         }
         if CommandLine.arguments.dropFirst().first == "--development-fan-helper" {
             DevelopmentFanHelper.run()
