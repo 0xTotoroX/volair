@@ -1,3 +1,7 @@
+// [INPUT]: Quartz 鼠标事件、当前关闭按钮位置及主线程回调。
+// [OUTPUT]: 配对鼠标按下、拖动与松手，只派发确认过的关闭按钮点按。
+// [POS]: 调度中心鼠标输入线程，窗口查询与 AppKit 留在主线程。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 // 全局回调只读取已显示的按钮并配对鼠标事件。窗口查询和 AppKit 不进入输入线程。
 import CoreGraphics
 import Foundation

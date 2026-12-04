@@ -1,6 +1,7 @@
 // [INPUT]: 宿主继承的控制管道，或显式的本地预览 / 验收入口。
 // [OUTPUT]: 可选插件进程，宿主管道断开后释放遥控器。
 // [POS]: 不注册登录项，不更改第三方偏好；裸开仅看预览。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Combine
 import SwiftUI

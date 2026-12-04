@@ -1,6 +1,7 @@
 // [INPUT]: Blender 正交投影的 13 个实体按压区域。
 // [OUTPUT]: 同一外形用于命中和系统强调色描边；摇杆上、下半独立。
 // [POS]: 下拉菜单也可用键盘和 VoiceOver 选择。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 

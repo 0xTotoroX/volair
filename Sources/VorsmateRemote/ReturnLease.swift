@@ -1,6 +1,7 @@
 // [INPUT]: RC003 的 HID 键盘服务、当前映射表和本机恢复记录。
 // [OUTPUT]: 只映射该设备已配置的按键，保留其他来源和其他键的映射。
 // [POS]: 读取回验后才允许派发；异常退出后按启动会话和服务 ID 收回本插件的条目。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import IOKit.hidsystem
 import VorsmateCore

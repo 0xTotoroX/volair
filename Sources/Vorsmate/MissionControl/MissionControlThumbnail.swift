@@ -1,6 +1,7 @@
 // [INPUT]: 调度中心中鼠标的 Quartz 坐标、缩略图和所属应用的辅助功能窗口。
 // [OUTPUT]: 对应可见窗口的编号、缩略图位置及该窗口自己的关闭按钮。
 // [POS]: 系统适配边界。无法精确对应时不提供关闭操作。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import ApplicationServices
 

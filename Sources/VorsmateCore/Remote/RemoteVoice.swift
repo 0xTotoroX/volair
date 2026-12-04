@@ -1,5 +1,7 @@
 // [INPUT]: RC003 能力通知、同步点及高半字节优先的 IMA ADPCM 音频。
 // [OUTPUT]: 16 kHz 单声道 PCM；输入排序沿用现有虚拟设备 UID。
+// [POS]: 配套应用使用的纯音频解码和语音会话规则。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 package struct RemoteVoicePress {

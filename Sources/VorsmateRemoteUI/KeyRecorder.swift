@@ -1,4 +1,7 @@
+// [INPUT]: 选中原生录键视图收到的键盘事件。
 // [OUTPUT]: 只在本地视图获得焦点时录入一次组合，保留左右修饰键。
+// [POS]: 两个遥控器界面共用的 AppKit 焦点录入组件。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 

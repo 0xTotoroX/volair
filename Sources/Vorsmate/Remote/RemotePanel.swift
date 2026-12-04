@@ -1,5 +1,7 @@
 // [INPUT]: 已验证插件回读的配置、连接与权限状态，及同目录插件的 RC003 投影。
 // [OUTPUT]: 菜单栏内的全键总览、位置选键和单手势编辑。
+// [POS]: 宿主菜单栏的遥控器编辑界面，配置提交通过配套进程。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import SwiftUI
 import VorsmateCore

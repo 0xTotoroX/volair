@@ -1,6 +1,7 @@
 // [INPUT]: RC003 专用 HID 管理器、设备映射租约与蓝牙语音连接。
 // [OUTPUT]: 实际按键与蓝牙状态，以及独立的单次动作派发。
 // [POS]: 主运行循环串行处理报告；断连、竞争、停用均清理按键状态。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import IOKit.hid
 import VorsmateCore

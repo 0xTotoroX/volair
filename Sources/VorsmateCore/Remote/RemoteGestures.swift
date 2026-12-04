@@ -1,6 +1,7 @@
 // [INPUT]: 去重的实体键快照、单调毫秒时间以及键位配置。
 // [OUTPUT]: 胜出的按键/手势组合和最近一个判定截止时间。
 // [POS]: 报告与定时器共用状态机；断连或停用时丢弃整份状态。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 public struct RemoteStroke: Equatable, Sendable {
     public let button: RemoteButton
     public let gesture: RemoteGesture

@@ -1,6 +1,7 @@
 // [INPUT]: 模块启停、鼠标左键和调度中心当前命中的缩略图。
 // [OUTPUT]: 悬停关闭按钮，以及仅针对同一窗口的原生关闭请求。
 // [POS]: 主线程核对窗口与呈现按钮，独立输入线程配对点击。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import ApplicationServices
 import Combine

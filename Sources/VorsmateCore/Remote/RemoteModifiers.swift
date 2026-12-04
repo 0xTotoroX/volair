@@ -1,5 +1,7 @@
 // [INPUT]: macOS 虚拟键码及 NSEvent 原始通用 / 左右修饰位。
 // [OUTPUT]: 可显示和逐键发送的修饰键组合，兼容旧配置中的通用标志。
+// [POS]: 遥控器规则核心，供键位显示、录入和事件派发共用。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import CoreGraphics
 
 public struct RemoteModifier: Equatable, Sendable {

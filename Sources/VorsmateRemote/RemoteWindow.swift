@@ -1,6 +1,7 @@
 // [INPUT]: 实际插件配置、当前实体键和所选手势。
 // [OUTPUT]: 实体键点选、快捷键录入、动作编辑和独立验收输入框。
 // [POS]: 原生键位窗口；预览只写内存，运行时写入本插件配置。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import SwiftUI
 import VorsmateCore

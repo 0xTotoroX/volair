@@ -1,3 +1,7 @@
+// [INPUT]: 合成鼠标位置、点击次数与窗口快照。
+// [OUTPUT]: 点击配对、遮挡与重复点击行为的断言。
+// [POS]: 不访问实际窗口的 AppKit 输入规则测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import CoreGraphics
 import Testing
 

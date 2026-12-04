@@ -1,3 +1,7 @@
+// [INPUT]: 新旧版本的模块偏好样例。
+// [OUTPUT]: 跨版本启停和排序的兼容性断言。
+// [POS]: 不接触系统的配置回归测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
 import VorsmateCore

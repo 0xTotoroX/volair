@@ -1,6 +1,7 @@
 // [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
 // [OUTPUT]: 可选插件的发现、子进程状态与面板编辑管道。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Security
 import SwiftUI

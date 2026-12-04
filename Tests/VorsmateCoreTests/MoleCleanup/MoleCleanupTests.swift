@@ -1,3 +1,7 @@
+// [INPUT]: 模拟 Mole 路径、命令执行与回执。
+// [OUTPUT]: 默认清理参数、错误和清理量的验证。
+// [POS]: 使用替身测试系统客户端，不执行真实清理。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
 import VorsmateCore

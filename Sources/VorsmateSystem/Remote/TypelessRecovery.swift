@@ -1,6 +1,7 @@
 // [INPUT]: 系统按键状态、Typeless 进程和 RC003 的已确认映射。
 // [OUTPUT]: 只读诊断快照、私有本地记录和固定应用的正常退出／打开操作。
 // [POS]: 不创建键盘监听，不读取或写入音频与键位配置。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import CoreGraphics
 import IOKit.hidsystem

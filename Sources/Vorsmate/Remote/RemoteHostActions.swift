@@ -1,5 +1,7 @@
 // [INPUT]: 来自已验签遥控器插件的固定动作。
 // [OUTPUT]: 使用运行中的 Vorsmate 控制器执行，并保留原有权限、确认与设备回读。
+// [POS]: 宿主动作派发层，将遥控器请求交给既有插件控制器。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import VorsmateCore
 import VorsmateSystem
