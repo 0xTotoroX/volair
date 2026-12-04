@@ -16,7 +16,6 @@ struct TasksSummaryRow: View {
                 symbol: PluginID.tasks.symbol,
                 status: model.summaryStatus,
                 value: model.summaryValue ?? "",
-                navigation: .detail,
                 pending: model.loading && model.connectionState == .connecting
             )
         }

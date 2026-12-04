@@ -69,8 +69,7 @@ struct TimeComparisonView: View {
             } label: {
                 PanelSummaryRow(
                     title: PluginID.time.title, symbol: PluginID.time.symbol, status: status,
-                    value: isExpanded ? "" : "\(value.local.time) / \(value.pacific.time)",
-                    navigation: .disclosure(expanded: isExpanded))
+                    value: isExpanded ? "" : "\(value.local.time) / \(value.pacific.time)")
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.time.title)
