@@ -29,7 +29,7 @@
 - MoleCleanup/MoleCleanup.swift：调用本机 Mole 默认系统清理、跨进程互斥与空间回执。
 - LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程与回环 HTTP 边界。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
-- Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；保存诊断快照并提供 Typeless 的正常退出和打开操作。
+- Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；提供简明诊断摘要、保存完整快照并提供 Typeless 的正常退出和打开操作。
 
 适配器不录音、不监听按键；测试通过 SourceDriver 替身驱动控制器。
 

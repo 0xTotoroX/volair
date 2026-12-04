@@ -15,14 +15,12 @@ struct PanelView: View {
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
     @State private var previewCategoryOverride: PluginCategory?
     @State private var expandedSection: PluginID?
-    @State private var showingTypelessRecovery = false
     private enum SettingsPage: Hashable {
         case modules, shortcuts
     }
     private enum ScrollPage: Hashable {
         case category(PluginCategory)
         case settings(SettingsPage)
-        case typelessRecovery
     }
     @State private var settingsPage: SettingsPage?
     @State private var contentHeight: CGFloat = 360
@@ -66,7 +64,7 @@ struct PanelView: View {
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if settingsPage == nil, !showingTypelessRecovery, categories.count > 1 {
+                        if settingsPage == nil, categories.count > 1 {
                             CategoryScrollReceiver { step in
                                 guard let current = categories.firstIndex(of: category),
                                     categories.indices.contains(current + step)
@@ -91,7 +89,6 @@ struct PanelView: View {
         .onChange(of: model.panelVisible) { _, visible in
             if !visible {
                 expandedSection = nil
-                showingTypelessRecovery = false
                 settingsPage = nil
             }
         }
@@ -100,7 +97,7 @@ struct PanelView: View {
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
     {
         let page: ScrollPage =
-            if showingTypelessRecovery { .typelessRecovery } else if let settingsPage {
+            if let settingsPage {
                 .settings(settingsPage)
             } else { .category(category) }
         let showsOverview = page == .category(category)
@@ -129,10 +126,6 @@ struct PanelView: View {
                             ShortcutSettingsView(model: model, protectInteraction: protectInteraction) {
                                 settingsPage = nil
                             }
-                        case .typelessRecovery:
-                            TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
-                                showingTypelessRecovery = false
-                            }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -150,7 +143,7 @@ struct PanelView: View {
                     guard showsOverview, let section else { return }
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(35))
-                        guard expandedSection == section, settingsPage == nil, !showingTypelessRecovery else { return }
+                        guard expandedSection == section, settingsPage == nil else { return }
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
                             scrollProxy.scrollTo(section, anchor: .top)
                         }
@@ -196,14 +189,6 @@ struct PanelView: View {
                         if !model.preview && !model.development {
                             UpdateMenuItem(model: model.updates)
                         }
-                        if model.preview {
-                            Button("Typeless 诊断与恢复") {
-                                expandedSection = nil
-                                model.typelessRecovery.refresh()
-                                showingTypelessRecovery = true
-                            }.accessibilityIdentifier("typeless.open")
-                        }
-
                         Button("关于 Vorsmate") {
                             NSApp.orderFrontStandardAboutPanel(options: [
                                 .applicationName: "Vorsmate",

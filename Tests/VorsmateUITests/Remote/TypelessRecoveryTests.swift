@@ -1,5 +1,5 @@
 // [INPUT]: 仅内存诊断和 App 操作替身。
-// [OUTPUT]: 验证故障提示、保存和确认顺序、退出超时与取消。
+// [OUTPUT]: 验证检查写日志、故障摘要、确认顺序、退出超时与取消。
 // [POS]: 菜单栏诊断恢复流程的界面模型测试。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Testing
@@ -13,17 +13,38 @@ struct TypelessRecoveryTests {
     @Test("键盘故障和遥控器接管失败给出各自的排查入口")
     func routes() {
         let keyboard = TypelessRecoveryModel.preview(remoteFault: false, timesOut: false)
-        keyboard.refresh()
+        keyboard.check()
         #expect(keyboard.snapshot?.listener == .disabled)
         #expect(keyboard.snapshot?.modifiers == ["左 Control", "Fn"])
-        #expect(keyboard.snapshot?.guidance.contains("重新打开 Typeless") == true)
+        #expect(keyboard.snapshot?.summary == "快捷键监听已停用")
+        #expect(keyboard.snapshot?.suggestsReopening == true)
 
         let remote = TypelessRecoveryModel.preview(remoteFault: true, timesOut: false)
-        remote.refresh()
+        remote.check()
         #expect(remote.snapshot?.listener == .enabled)
         #expect(remote.snapshot?.remoteConnection == .connected)
         #expect(remote.snapshot?.remoteTakeover == .inactive)
-        #expect(remote.snapshot?.guidance.contains("尚未接管") == true)
+        #expect(remote.snapshot?.summary == "遥控器尚未接管")
+        #expect(remote.snapshot?.suggestsReopening == false)
+    }
+
+    @Test("每次明确检查写入诊断，写入失败后可重试，检查不重开应用")
+    func checkLogsWithoutRestarting() async {
+        let operations = Operations()
+        operations.saveFails = true
+        let model = operations.model()
+        model.check()
+        #expect(operations.events == ["save"])
+        guard case .failed = model.phase else {
+            Issue.record("应显示保存失败")
+            return
+        }
+        operations.saveFails = false
+        model.check()
+        await model.confirm()
+        #expect(model.phase == .idle)
+        #expect(model.snapshot?.summary == "快捷键监听已停用")
+        #expect(operations.events == ["save", "save"])
     }
 
     @Test("先保存，明确确认后正常退出，确认重复提交只执行一次")
