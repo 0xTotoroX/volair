@@ -1,4 +1,4 @@
-// [INPUT]: AppKit 生命周期、PanelView、AppModel、BrandIcon、PanelAutomation。
+// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸与动画选择、AppModel、BrandIcon、PanelAutomation。
 // [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -146,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self?.panelEditing = active
                 self?.updateDismissalBehavior()
             },
-            onHeightChange: { [weak self] height in self?.resizePanel(to: height) })
+            onHeightChange: { [weak self] height, animate in self?.resizePanel(to: height, animate: animate) })
         let host = NSHostingController(rootView: view)
         if preview && !previewOptions.popover {
             let window = NSWindow(contentViewController: host)
@@ -246,12 +246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             dismissal.resumeOutsideDismissal()
         }
     }
-    private func resizePanel(to height: CGFloat) {
+    private func resizePanel(to height: CGFloat, animate: Bool) {
         guard abs(panelHeight - height) > 0.5 else { return }
         panelHeight = height
         let size = NSSize(width: 386, height: height)
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let previous = popover.animates
+        popover.animates = animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.contentSize = size
+        popover.animates = previous
         if let window = previewWindow {
             var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
             frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)

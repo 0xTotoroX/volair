@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 顶部分类切换栏、可直接拖动的模块列表、单项展开与模块顺序管理。
+// [OUTPUT]: 固定分类栏、可拖动的模块列表、单项原地展开，以及当前面板高度与系统缩放动画选择。
 // [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -11,7 +11,7 @@ struct PanelView: View {
     @ObservedObject var model: AppModel
     let maximumHeight: CGFloat
     var protectInteraction: (Bool) -> Void
-    var onHeightChange: (CGFloat) -> Void
+    var onHeightChange: (CGFloat, Bool) -> Void
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
     @State private var previewCategoryOverride: PluginCategory?
     @State private var expandedSection: PluginID?
@@ -23,7 +23,6 @@ struct PanelView: View {
         case settings(SettingsPage)
     }
     @State private var settingsPage: SettingsPage?
-    @State private var contentHeight: CGFloat = 360
     @State private var overviewHeaderHeight: CGFloat = 100
     private struct ScrollMeasurement: Equatable {
         let page: ScrollPage
@@ -31,12 +30,20 @@ struct PanelView: View {
         let height: CGFloat
     }
     @State private var scrollMeasurement: ScrollMeasurement?
+    @State private var followsDisclosure = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var measuredPanelHeight: CGFloat {
+        guard let scrollMeasurement else { return min(360, maximumHeight) }
+        let header: CGFloat = if case .category = scrollMeasurement.page { overviewHeaderHeight } else { 0 }
+        return min(maximumHeight, scrollMeasurement.height + header)
+    }
 
     init(
         model: AppModel,
         maximumHeight: CGFloat,
         protectInteraction: @escaping (Bool) -> Void,
-        onHeightChange: @escaping (CGFloat) -> Void
+        onHeightChange: @escaping (CGFloat, Bool) -> Void
     ) {
         self.model = model
         self.maximumHeight = maximumHeight
@@ -64,7 +71,7 @@ struct PanelView: View {
         let category = activeCategory(in: categories)
         return Group {
             if !model.panelVisible {
-                Color.clear.frame(height: min(contentHeight, maximumHeight))
+                Color.clear.frame(height: measuredPanelHeight)
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
@@ -80,13 +87,8 @@ struct PanelView: View {
             }
         }
         .frame(width: 386)
+        .frame(maxHeight: .infinity, alignment: .top)
         .modifier(PanelMaterial())
-        .onPreferenceChange(PanelHeightKey.self) { measured in
-            guard measured > 0 else { return }
-            let height = ceil(measured)
-            if contentHeight != height { contentHeight = height }
-            onHeightChange(min(height, maximumHeight))
-        }
         .onChange(of: order) { _, enabled in
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
@@ -110,7 +112,8 @@ struct PanelView: View {
         let viewport = max(1, maximumHeight - headerHeight)
         // 切页、展开或收起后只采用新内容的测量值，测量前沿用当前面板高度。
         let measured = scrollMeasurement.flatMap { $0.page == page && $0.section == measuredSection ? $0 : nil }
-        let scrollHeight = min(measured?.height ?? max(1, contentHeight - headerHeight), viewport)
+        let scrollHeight = min(max(1, measuredPanelHeight - headerHeight), viewport)
+        let tracksRows = followsDisclosure && scrollMeasurement?.page == page && !reduceMotion
 
         return VStack(spacing: 0) {
             if showsOverview {
@@ -140,13 +143,17 @@ struct PanelView: View {
                     .onGeometryChange(for: ScrollMeasurement.self) {
                         ScrollMeasurement(page: page, section: measuredSection, height: ceil($0.size.height))
                     } action: { measurement in
+                        followsDisclosure =
+                            showsOverview && scrollMeasurement?.page == page
+                            && scrollMeasurement?.section != measurement.section
                         scrollMeasurement = measurement
                     }
                 }
                 .id(page)
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(width: 386, height: scrollHeight, alignment: .top)
+                .modifier(PanelViewport(height: scrollHeight))
+                .animation(tracksRows ? PanelMotion.moduleDisclosure : nil, value: scrollHeight)
                 .task(id: measured?.section) {
                     guard let measured, let section = measured.section, measured.height > viewport else { return }
                     await Task.yield()
@@ -155,10 +162,11 @@ struct PanelView: View {
                 }
             }
         }
-        .background(
-            GeometryReader { geometry in
-                Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
-            })
+        .onGeometryChange(for: CGFloat.self) {
+            ceil($0.size.height)
+        } action: { height in
+            if height > 0 { onHeightChange(min(height, maximumHeight), !tracksRows && !reduceMotion) }
+        }
     }
 
     private func overviewHeader(categories: [PluginCategory], category: PluginCategory) -> some View {
@@ -271,7 +279,9 @@ struct PanelView: View {
                 } row: { id in
                     pluginView(id)
                         .environment(\.panelModuleExpanded, expandedSection == id)
+                        .clipped()
                 }
+                .animation(reduceMotion ? nil : PanelMotion.moduleDisclosure, value: expandedSection)
                 .id(category)
                 PanelSectionCard { rows }
                     .padding(.horizontal, 16)
@@ -348,9 +358,18 @@ struct PanelView: View {
 
 }
 
-private struct PanelHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+// 内容取最终布局；视口逐帧揭示它，原生外框直接跟随该尺寸。
+private struct PanelViewport: AnimatableModifier {
+    var height: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(width: 386, height: height, alignment: .top)
+    }
 }
 
 private struct PanelMaterial: ViewModifier {
