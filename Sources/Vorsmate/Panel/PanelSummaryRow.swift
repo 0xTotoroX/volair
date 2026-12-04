@@ -22,28 +22,14 @@ struct PanelSummaryRow: View {
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
     let value: String
-    let navigation: Navigation?
     var pending = false
     var horizontalPadding: CGFloat? = nil
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
 
-    enum Navigation {
-        case disclosure(expanded: Bool)
-        case detail
-
-        var symbol: String {
-            switch self {
-            case .disclosure(let expanded): expanded ? "chevron.up" : "chevron.down"
-            case .detail: "chevron.right"
-            }
-        }
-    }
-
     var body: some View {
         PanelRowContent(
             title: title, symbol: symbol, status: status,
-            statusSymbol: statusSymbol, statusColor: statusColor, value: value,
-            navigation: navigation?.symbol, pending: pending
+            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending
         )
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
@@ -118,10 +104,8 @@ struct PanelRowContent: View {
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
     var value: String? = nil
-    var navigation: String? = nil
     var pending = false
     @Environment(\.panelTitleDrag) private var reorder
-    @State private var hovering = false
 
     private var readout: String {
         [status, value ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -135,17 +119,8 @@ struct PanelRowContent: View {
                 .frame(width: Self.iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
-                        .fixedSize(horizontal: true, vertical: false)
-                    if let navigation {
-                        Image(systemName: navigation)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .opacity(hovering ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                }
+                Text(title).font(.system(size: 14, weight: .semibold))
+                    .fixedSize(horizontal: true, vertical: false)
                 if pending || !readout.isEmpty {
                     HStack(spacing: 4) {
                         if pending { ProgressView().controlSize(.mini) }
@@ -162,7 +137,6 @@ struct PanelRowContent: View {
                 }
             }
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
             .simultaneousGesture(reorder?.gesture)
             .accessibilityActions {
                 if let up = reorder?.up { Button("上移", action: up) }
@@ -311,9 +285,10 @@ struct PanelInlineCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let inset: CGFloat = 12
         content()
-            .padding(.leading, PanelRowContent.titleInset - leadingContentInset)
-            .padding(.trailing, 12)
+            .padding(.leading, inset - leadingContentInset)
+            .padding(.trailing, inset)
             .padding(.vertical, verticalPadding)
             .background(
                 Color.primary.opacity(0.035),
@@ -323,6 +298,7 @@ struct PanelInlineCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
+            .padding(.leading, PanelRowContent.titleInset - inset)
     }
 }
 

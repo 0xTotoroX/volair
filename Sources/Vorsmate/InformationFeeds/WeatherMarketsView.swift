@@ -34,8 +34,7 @@ struct WeatherSection: View {
             } label: {
                 PanelSummaryRow(
                     title: "天气", symbol: PluginID.weather.symbol, status: summary,
-                    value: feed.value.map { degrees($0.temperature) + "C" } ?? "—",
-                    navigation: .disclosure(expanded: expanded))
+                    value: feed.value.map { degrees($0.temperature) + "C" } ?? "—")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("weather.summary")
@@ -144,8 +143,7 @@ struct MarketsSection: View {
             } label: {
                 PanelSummaryRow(
                     title: PluginID.markets.title, symbol: PluginID.markets.symbol,
-                    status: "纳指 100 · SOL · 美元汇率", value: "",
-                    navigation: .disclosure(expanded: expanded))
+                    status: "纳指 100 · SOL · 美元汇率", value: "")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("markets.summary")
