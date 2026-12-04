@@ -109,12 +109,13 @@ final class TypelessRecoveryModel: ObservableObject {
 struct TypelessRecoveryPanel: View {
     @ObservedObject var model: TypelessRecoveryModel
     let preview: Bool
+    var backTitle = "Vorsmate"
     let back: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
-                Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
+                Button(action: back) { Label(backTitle, systemImage: "chevron.left") }
                     .buttonStyle(PanelBorderlessButtonStyle())
                     .accessibilityIdentifier("typeless.back")
                 Text("Typeless 诊断与恢复").font(.title2.weight(.semibold))

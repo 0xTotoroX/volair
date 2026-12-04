@@ -1,6 +1,6 @@
-// [INPUT]: 截图快捷键偏好和面板交互保护回调。
-// [OUTPUT]: 功能模块页的快捷键查看、录入与清除。
-// [POS]: 复用现有截图配置与全局热键注册。
+// [INPUT]: 本机触发键、遥控器配置和面板交互保护回调。
+// [OUTPUT]: 同页编辑截图、窗口拖动及遥控器快捷键。
+// [POS]: 复用现有快捷键注册和遥控器配置通道。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -8,7 +8,7 @@ import VorsmateCore
 struct ShortcutSettingsView: View {
     @ObservedObject var model: AppModel
     let protectInteraction: (Bool) -> Void
-    let openRemoteKeys: () -> Void
+    let openTypeless: () -> Void
     let back: () -> Void
 
     var body: some View {
@@ -40,20 +40,18 @@ struct ShortcutSettingsView: View {
                         }
                         .accessibilityIdentifier("windowDrag.modifier")
                     }
-                    if model.availablePlugins.contains(.remote) {
-                        HStack {
-                            Text("遥控器").font(.callout)
-                            Spacer(minLength: 8)
-                            Button("键位", action: openRemoteKeys)
-                                .buttonStyle(PanelCommandButtonStyle())
-                                .disabled(!model.enabledPlugins.contains(.remote))
-                                .accessibilityIdentifier("shortcuts.remoteKeys")
-                        }
-                    }
                 }
                 .padding(14)
             }
             .padding(.horizontal, 16)
+
+            if model.availablePlugins.contains(.remote) {
+                RemoteShortcutSettings(
+                    plugin: model.remote, model: model, protectInteraction: protectInteraction,
+                    onOpenTypeless: openTypeless
+                )
+                .padding(.horizontal, 16)
+            }
         }
         .padding(.vertical, 14)
     }

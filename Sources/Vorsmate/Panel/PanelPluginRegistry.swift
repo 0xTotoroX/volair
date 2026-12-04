@@ -23,25 +23,30 @@ struct PanelPluginRegistration {
         let configurationAvailable: Bool
         let protectInteraction: (Bool) -> Void
         let openDetail: () -> Void
-        let openRemotePreset: (String?) -> Void
+        let openShortcuts: () -> Void
     }
 
     let plugin: any VorsmatePlugin
     let changes: ObservableObjectPublisher?
     let available: () -> Bool
     let indicator: () -> PanelPluginIndicator
+    let attentionOnly: Bool
     let row: (RowContext) -> AnyView
+
+    var showsInOverview: Bool { !attentionOnly || indicator() == .error }
 
     init<Row: View>(
         plugin: any VorsmatePlugin, changes: ObservableObjectPublisher? = nil,
         available: @escaping () -> Bool = { true },
         indicator: @escaping () -> PanelPluginIndicator = { .none },
+        attentionOnly: Bool = false,
         @ViewBuilder row: @escaping (RowContext) -> Row
     ) {
         self.plugin = plugin
         self.changes = changes
         self.available = available
         self.indicator = indicator
+        self.attentionOnly = attentionOnly
         self.row = { context in AnyView(row(context)) }
     }
 }
@@ -131,13 +136,24 @@ extension AppModel {
                     visibility: { if $0 { windowDrag.refresh() } }),
                 changes: windowDrag.objectWillChange,
                 indicator: { windowDrag.status.needsAttention ? .error : .none },
+                attentionOnly: true,
                 row: { _ in
                     WindowDragSectionView(monitor: windowDrag)
                 }),
             PanelPluginRegistration(
                 plugin: remote, changes: remote.objectWillChange, available: { remote.available },
+                indicator: { remote.attentionMessage == nil ? .none : .error },
+                attentionOnly: true,
                 row: { context in
-                    RemoteRow(plugin: remote, open: context.openRemotePreset)
+                    if let message = remote.attentionMessage {
+                        PanelActionSummaryRow(
+                            title: PluginID.remote.title, symbol: PluginID.remote.symbol, status: message,
+                            statusColor: .red, value: nil
+                        ) {
+                            Button("设置", action: context.openShortcuts)
+                                .accessibilityIdentifier("remote.attention.settings")
+                        }
+                    }
                 }),
             PanelPluginRegistration(
                 plugin: translation, changes: translation.objectWillChange,

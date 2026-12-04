@@ -1,5 +1,5 @@
 // [INPUT]: 关闭窗口模块生命周期和辅助功能权限状态。
-// [OUTPUT]: 工具分类的模块登记、使用提示与权限入口。
+// [OUTPUT]: 后台模块登记和工具页的权限／重试入口。
 // [POS]: 模块管理页共用 PluginHost 的持久化开关。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -13,6 +13,7 @@ extension MissionControlCloseMonitor {
                 visibility: { if $0 { self.refresh() } }),
             changes: objectWillChange,
             indicator: { self.status == .permissionRequired || self.status == .unavailable ? .error : .none },
+            attentionOnly: true,
             row: { _ in MissionControlCloseSection(monitor: self) })
     }
 }

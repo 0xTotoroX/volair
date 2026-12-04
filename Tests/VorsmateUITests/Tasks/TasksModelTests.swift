@@ -125,8 +125,27 @@ struct TasksModelTests {
         await waitUntil { !model.mutating }
         #expect(saved == 2)
 
-        model.completeItem(initialItem)
+        var completionFeedback = 0
+        var completionsSettled = 0
+        await mock.setFailure(.httpError(500))
+        model.completeItem(initialItem, beforeRemoving: { completionFeedback += 1 }) { completionsSettled += 1 }
+        await waitUntil { completionsSettled == 1 }
+        #expect(completionFeedback == 0)
+        #expect(model.projection.totalIncompleteCount == 2)
+
+        await mock.setFailure(nil)
+        model.completeItem(
+            initialItem,
+            beforeRemoving: {
+                #expect(await mock.completedIDs == [initialItem.id])
+                #expect(model.projection.totalIncompleteCount == 2)
+                completionFeedback += 1
+                await mock.setFailure(.httpError(500))
+            }
+        ) { completionsSettled += 1 }
+        await waitUntil { completionsSettled == 2 }
         await waitUntil { model.projection.totalIncompleteCount == 1 }
+        #expect(completionFeedback == 1)
         #expect(await mock.completedIDs == [initialItem.id])
         #expect(model.projection.buckets.map(\.list.title) == ["Vorsmate"])
 

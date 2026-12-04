@@ -219,6 +219,9 @@ final class AppModel: ObservableObject {
     var enabledPlugins: [PluginID] { availablePlugins.filter { !plugins.disabledPlugins.contains($0) } }
     var orderedAvailablePlugins: [PluginID] { preferences.resolvedOrder(from: availablePlugins) }
     var orderedEnabledPlugins: [PluginID] { preferences.resolvedOrder(from: enabledPlugins) }
+    var orderedOverviewPlugins: [PluginID] {
+        orderedEnabledPlugins.filter { panelPlugins[$0]?.showsInOverview == true }
+    }
     var hasCustomPluginOrder: Bool { !preferences.pluginOrder.isEmpty }
 
     func setPlugin(_ id: PluginID, enabled: Bool) {
@@ -237,7 +240,8 @@ final class AppModel: ObservableObject {
 
     func movePlugin(_ id: PluginID, in category: PluginCategory, by offset: Int, visibleOnly: Bool = false) {
         let nextOrder = preferences.reorderedPluginOrder(
-            moving: id, within: category, by: offset, available: visibleOnly ? enabledPlugins : availablePlugins)
+            moving: id, within: category, by: offset, available: visibleOnly ? orderedOverviewPlugins : availablePlugins
+        )
         guard nextOrder != preferences.pluginOrder else { return }
         do {
             try save { $0.pluginOrder = nextOrder }
