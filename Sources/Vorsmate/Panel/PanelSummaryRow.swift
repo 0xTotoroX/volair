@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 固定的图标与标题行、统一摘要与从标题下方显现的详情，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
+// [OUTPUT]: 固定的图标与标题行、统一摘要与从标题下方显现的详情，行内命令的系统玻璃底面，以及分组卡片、沿图标列原位淡入的展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角、弹簧动效与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -400,7 +400,7 @@ struct PanelInlineCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
-            .transition(reduceMotion ? .identity : .offset(y: -6).combined(with: .opacity))
+            .transition(reduceMotion ? .identity : .opacity)
     }
 }
 
