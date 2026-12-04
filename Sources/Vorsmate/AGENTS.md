@@ -32,8 +32,8 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Tasks/TasksModel.swift 管理读写、完成确认后移除、改名冲突与连接器入口。停用时取消轮询与在途请求。
-- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单，支持行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
+- Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突与连接器入口。停用时取消轮询与在途请求。
+- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单。可写清单提供行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
 - Screenshot/SystemTranslationBridge.swift：macOS 15+ Apple `Translation` 框架 `.translationTask` 离线批量翻译桥接与离线预览替身。
 - Screenshot/ScreenshotOverlayWindow.swift：全屏框选与浮动贴图协调器（OverlayKeyWindow、ScreenshotOverlayController）。
 - Screenshot/ScreenshotCaptureCanvas.swift：全屏窗口吸附框选画布、三分线与实时矢量标注绘制（CaptureCanvasView）。

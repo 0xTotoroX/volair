@@ -13,7 +13,7 @@
 - Configuration/PluginID.swift：模块标识、名称、图标、信息／待办／工具／系统归属和分类内排序规则。待办仅属一级待办分类，旧设备页选择映射到系统。
 - WindowDrag/WindowDragModifier.swift：窗口拖动的持久化修饰键、显示名和 Quartz 通用修饰位匹配。
 - Tasks/RemindersConnectorRuntime.swift：发现共享连接器、兼容旧配对位置并解析本机地址。
-- Tasks/ReminderTree.swift：兼容新旧 Reminders tree 数据，保留原标题与原始字段。
+- Tasks/ReminderTree.swift：兼容新旧 Reminders tree 数据，保留原标题、清单写入权限与原始字段。
 - Tasks/TasksPolicy.swift：Project 分组投影与待办面板摘要。
 - Power/ShutdownPolicy.swift：关机 / 重启动作、强制退出 / 窗口恢复偏好、按 Bundle ID 聚合的应用条目与菜单栏倒计时格式化。
 - Authorization/UnattendedAuthPolicy.swift：无人值守授权的弹窗分类（常规管理员 / 隐私与安全 / 软件权限许可 / 密码与通行密钥）、自动批准选项（默认全开）、可选截止策略、上次开关选择、状态文案格式化、脱敏摘要与本机有界活动记录存储；不持有或落盘密码。
