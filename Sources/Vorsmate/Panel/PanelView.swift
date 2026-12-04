@@ -1,6 +1,6 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
 // [OUTPUT]: 固定分类栏、可拖动的模块列表、单项原地展开，以及当前面板高度与系统缩放动画选择。
-// [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开和面板级设置导航。
+// [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开、首行定位和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
 import SwiftUI
@@ -31,6 +31,7 @@ struct PanelView: View {
     }
     @State private var scrollMeasurement: ScrollMeasurement?
     @State private var followsDisclosure = false
+    @State private var viewportAtLimit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var measuredPanelHeight: CGFloat {
@@ -114,6 +115,7 @@ struct PanelView: View {
         let measured = scrollMeasurement.flatMap { $0.page == page && $0.section == measuredSection ? $0 : nil }
         let scrollHeight = min(max(1, measuredPanelHeight - headerHeight), viewport)
         let tracksRows = followsDisclosure && scrollMeasurement?.page == page && !reduceMotion
+        let revealSection = viewportAtLimit ? measured?.section : nil
 
         return VStack(spacing: 0) {
             if showsOverview {
@@ -154,11 +156,17 @@ struct PanelView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .modifier(PanelViewport(height: scrollHeight))
                 .animation(tracksRows ? PanelMotion.moduleDisclosure : nil, value: scrollHeight)
-                .task(id: measured?.section) {
-                    guard let measured, let section = measured.section, measured.height > viewport else { return }
+                .onGeometryChange(for: Bool.self) { geometry in
+                    geometry.size.height >= viewport - 0.5
+                } action: { atLimit in
+                    viewportAtLimit = atLimit
+                }
+                .task(id: revealSection) {
+                    guard let measured, let section = revealSection, measured.height > viewport else { return }
                     await Task.yield()
                     guard !Task.isCancelled, expandedSection == section else { return }
-                    scrollProxy.scrollTo(section)
+                    // 视口长到上限后才定位首行，已可见时保持滚动位置。
+                    scrollProxy.scrollTo(PanelDisclosureFirstRow(section: section))
                 }
             }
         }

@@ -114,6 +114,7 @@ struct TranslationSectionView: View {
                 }
                 .accessibilityIdentifier("translate.engine")
             }
+            .panelDisclosureFirstRow(.translate)
 
             if model.preferences.engine == .openAICompatible {
                 openAIConfigFields

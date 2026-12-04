@@ -18,6 +18,7 @@ struct RemotePanel: View {
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let protectInteraction: (Bool) -> Void
+    let revealsFirstRow: Bool
     @Binding var recording: UUID?
     @State private var editing: Editing?
     @State private var showsFace = false
@@ -44,10 +45,12 @@ struct RemotePanel: View {
                 }
             } else if let issue = plugin.editorError {
                 Text(issue).font(.callout)
+                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
                 Button("重新连接") { plugin.beginEditing() }
                     .buttonStyle(PanelCommandButtonStyle())
             } else {
                 ProgressView("正在读取按键配置").controlSize(.small)
+                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,6 +63,7 @@ struct RemotePanel: View {
         return VStack(alignment: .leading, spacing: 10) {
             if let face = plugin.face {
                 facePicker(face, highlighted: highlighted)
+                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
             }
 
             keyMatrix(state, mapping: mapping, highlighted: highlighted)
@@ -109,6 +113,7 @@ struct RemotePanel: View {
             .font(PanelControlMetrics.font)
             .foregroundStyle(.secondary)
             .frame(height: 28)
+            .panelDisclosureFirstRow(.remote, when: revealsFirstRow && plugin.face == nil)
 
             ForEach(buttons) { key in
                 let binding = mapping.buttons[key.rawValue] ?? RemoteBinding()

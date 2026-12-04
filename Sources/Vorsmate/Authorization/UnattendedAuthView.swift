@@ -207,16 +207,22 @@ struct UnattendedAuthView: View {
                 controller: controller, expanded: expanded, open: { expanded.toggle() }, enable: enable,
                 invalidDeadline: expanded && invalidDeadline)
             if expanded {
+                let activeDeadline = controller.isEnabled ? controller.deadline : nil
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 14) {
-                        if controller.isEnabled, let deadline = controller.deadline {
+                        if let deadline = activeDeadline {
                             LabeledContent(
                                 "剩余时间",
                                 value: UnattendedAuthStatusFormatter.remainingText(until: deadline, now: controller.now)
-                            ).monospacedDigit()
+                            ).monospacedDigit().panelDisclosureFirstRow(.unattendedAuth)
                         }
-                        if controller.hasSavedPassword { passwordMenu }
-                        if showsPasswordEditor { passwordBar }
+                        if controller.hasSavedPassword {
+                            passwordMenu.panelDisclosureFirstRow(.unattendedAuth, when: activeDeadline == nil)
+                        }
+                        if showsPasswordEditor {
+                            passwordBar.panelDisclosureFirstRow(
+                                .unattendedAuth, when: activeDeadline == nil && !controller.hasSavedPassword)
+                        }
                         if !controller.accessibilityTrusted { accessibilityBar }
                         if !controller.isEnabled && !controller.offersSessionRestore {
                             deadlineBar.disabled(controller.isStarting)

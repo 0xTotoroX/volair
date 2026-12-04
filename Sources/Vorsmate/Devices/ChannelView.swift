@@ -89,19 +89,35 @@ struct ChannelView: View {
     }
 
     private var sources: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !status.isEmpty { Text(status).font(.callout).foregroundStyle(.secondary) }
+        let priorityCount = controller.policy.priority.count
+        let section = controller.channel.pluginID
+        let showsStatus = !status.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            if showsStatus {
+                Text(status).font(.callout).foregroundStyle(.secondary)
+                    .panelDisclosureFirstRow(section)
+            }
             SourceList(controller: controller)
                 .opacity(controller.mode == "off" ? 0.65 : 1)
                 .frame(
-                    height: (controller.policy.priority.count > 8 ? 7.5 : CGFloat(controller.policy.priority.count))
-                        * 44)
+                    height: (priorityCount > 8 ? 7.5 : CGFloat(priorityCount)) * SourceListView.rowHeight
+                )
+                .overlay(alignment: .top) {
+                    if !showsStatus && priorityCount > 0 {
+                        // 设备列表来自 AppKit，面板只定位其第一行。
+                        Color.clear.frame(height: SourceListView.rowHeight)
+                            .panelDisclosureFirstRow(section)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
 
-            if controller.policy.priority.isEmpty {
+            if priorityCount == 0 {
                 Text("暂无可用项目")
                     .foregroundStyle(.secondary)
                     .padding(.leading, SourceList.titleInset)
                     .padding(.vertical, 6)
+                    .panelDisclosureFirstRow(section, when: !showsStatus)
             }
         }
     }

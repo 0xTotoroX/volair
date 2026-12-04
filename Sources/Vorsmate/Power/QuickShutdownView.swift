@@ -183,6 +183,7 @@ private struct QuickShutdownSettings: View {
             if apps.isEmpty {
                 Text(controller.apps.isEmpty ? "当前没有需要提前退出的应用" : "没有匹配的应用")
                     .font(.callout).foregroundStyle(.secondary).padding(.vertical, 15)
+                    .panelDisclosureFirstRow(.quickShutdown)
             } else {
                 VStack(spacing: 0) {
                     ForEach(apps) { app in
@@ -195,20 +196,23 @@ private struct QuickShutdownSettings: View {
                                 .font(.system(size: 17, weight: .medium))
                                 .foregroundStyle(included ? Color.accentColor : Color.secondary)
                         }.frame(minHeight: 36).contentShape(Rectangle())
-                        if busy {
-                            row.accessibilityElement(children: .ignore).accessibilityLabel(app.name)
+                        Group {
+                            if busy {
+                                row.accessibilityElement(children: .ignore).accessibilityLabel(app.name)
+                                    .accessibilityValue(included ? "提前退出" : "跳过")
+                            } else {
+                                Button {
+                                    controller.toggleExcluded(app.id)
+                                } label: {
+                                    row
+                                }
+                                .buttonStyle(ShutdownAppRowStyle()).accessibilityLabel(app.name)
                                 .accessibilityValue(included ? "提前退出" : "跳过")
-                        } else {
-                            Button {
-                                controller.toggleExcluded(app.id)
-                            } label: {
-                                row
+                                .accessibilityAddTraits(included ? .isSelected : [])
+                                .accessibilityIdentifier("shutdown.app." + app.id)
                             }
-                            .buttonStyle(ShutdownAppRowStyle()).accessibilityLabel(app.name)
-                            .accessibilityValue(included ? "提前退出" : "跳过")
-                            .accessibilityAddTraits(included ? .isSelected : [])
-                            .accessibilityIdentifier("shutdown.app." + app.id)
                         }
+                        .panelDisclosureFirstRow(.quickShutdown, when: app.id == apps.first?.id)
                     }
                 }
             }
