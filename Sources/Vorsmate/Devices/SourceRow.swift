@@ -8,6 +8,7 @@ import VorsmateCore
 
 @MainActor
 final class SourceRow: NSView {
+    static let titleInset: CGFloat = 8
     private let name = NSTextField(wrappingLabelWithString: "")
     private let state = NSTextField(labelWithString: "")
     private let tick = NSImageView()
@@ -46,7 +47,7 @@ final class SourceRow: NSView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.titleInset),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -85,7 +86,7 @@ final class SourceRow: NSView {
 
     func move(to y: CGFloat, animated: Bool, velocity: CGFloat = 0) {
         guard let layer else {
-            setFrameOrigin(NSPoint(x: 3, y: y))
+            setFrameOrigin(NSPoint(x: SourceListView.rowInset, y: y))
             return
         }
         if animated, abs(frame.minY - y) < 0.01 { return }
@@ -93,7 +94,7 @@ final class SourceRow: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.removeAnimation(forKey: "source-position")
-        setFrameOrigin(NSPoint(x: 3, y: y))
+        setFrameOrigin(NSPoint(x: SourceListView.rowInset, y: y))
         CATransaction.commit()
         guard animated, !reduceMotion, abs(previous.y - layer.position.y) > 0.01 else { return }
         let animation = spring("position.y", from: previous.y, to: layer.position.y)

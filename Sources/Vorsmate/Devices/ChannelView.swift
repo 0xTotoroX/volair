@@ -21,6 +21,13 @@ struct ChannelView: View {
         }
     }
     private var currentName: String { controller.snapshot.selected?.name ?? "暂无可用项目" }
+    private var modeTitle: String {
+        switch controller.mode {
+        case "auto": "自动"
+        case "locked": "锁定"
+        default: "关闭"
+        }
+    }
     private func waitingMessage(_ name: String) -> String {
         guard let id = controller.policy.lockedID, let availability = controller.snapshot.availability[id] else {
             return "等待 \(name) 接入"
@@ -49,7 +56,7 @@ struct ChannelView: View {
             .accessibilityIdentifier("selection.\(controller.channel.rawValue)")
 
             if expanded {
-                PanelInlineCard {
+                PanelInlineCard(padding: 0) {
                     controls
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -63,11 +70,13 @@ struct ChannelView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
-                .padding(.horizontal, horizontalPadding)
+                .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                .padding(.trailing, horizontalPadding)
                 .padding(.bottom, 12)
             } else if let waiting = controller.waitingName {
-                PanelInlineNotice(text: waitingMessage(waiting), symbol: "clock")
-                    .padding(.horizontal, horizontalPadding)
+                PanelInlineNotice(text: waitingMessage(waiting))
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
                     .padding(.bottom, 12)
             }
         }
@@ -75,16 +84,24 @@ struct ChannelView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker(
-                controller.channel.title + "模式",
-                selection: Binding(get: { controller.mode }, set: { controller.setMode($0) })
-            ) {
-                Text("关闭").tag("off")
-                Text("自动").tag("auto")
-                Text("锁定").tag("locked")
+            HStack {
+                Text("管理模式").font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                PanelChoiceMenu(title: controller.channel.title + "管理模式", current: modeTitle) {
+                    Picker(
+                        "管理模式",
+                        selection: Binding(get: { controller.mode }, set: { controller.setMode($0) })
+                    ) {
+                        Text("关闭").tag("off")
+                        Text("自动").tag("auto")
+                        Text("锁定").tag("locked")
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                .accessibilityIdentifier("selection.mode.\(controller.channel.rawValue)")
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
+            .padding(.leading, SourceList.titleInset)
 
             SourceList(controller: controller)
                 .opacity(controller.mode == "off" ? 0.65 : 1)
@@ -95,16 +112,22 @@ struct ChannelView: View {
             if controller.policy.priority.isEmpty {
                 Text("暂无可用项目")
                     .foregroundStyle(.secondary)
+                    .padding(.leading, SourceList.titleInset)
                     .padding(.vertical, 6)
             } else if controller.mode == "off" {
                 Text("由系统管理，点击项目将切换并锁定")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .padding(.leading, SourceList.titleInset)
             } else if controller.mode == "auto", controller.policy.priority.count > 1 {
                 Text("拖动项目可调整自动切换优先级")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+                    .padding(.leading, SourceList.titleInset)
             }
         }
+        .padding(.leading, PanelRowContent.titleInset - SourceList.titleInset)
+        .padding(.trailing, 12)
+        .padding(.vertical, 10)
     }
 }

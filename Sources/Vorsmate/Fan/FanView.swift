@@ -1,5 +1,5 @@
 // [INPUT]: FanModel 实测状态、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
-// [OUTPUT]: 单风扇行内选档、多风扇菜单与实测读数；展开后可按风扇查看和调速。
+// [OUTPUT]: 单风扇和多风扇档位菜单与实测读数；展开后可按风扇查看和调速。
 // [POS]: 总览中的风扇模块，摘要与展开区共用模式选择和模型提交。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -60,13 +60,6 @@ struct FanView: View {
         return "暂无风扇"
     }
 
-    private var singleFanWithMode: FanReading? {
-        guard model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first,
-            fan.selectedChoice(profile: model.snapshot.profiles[fan.id] ?? FanProfile()) != nil
-        else { return nil }
-        return fan
-    }
-
     private var reading: String {
         guard !model.snapshot.fans.isEmpty else { return "暂无读数" }
         let rpm = model.snapshot.fans.map { Int($0.actualRPM).formatted() }.joined(separator: " / ") + " RPM"
@@ -82,11 +75,12 @@ struct FanView: View {
                 pending: model.busy,
                 summaryIdentifier: "fans.expand",
                 accessibilityValue: "\(reading)，\(status)，\(expanded ? "已展开" : "已收起")",
-                statusBelowControls: showsModes && singleFanWithMode != nil,
                 open: { expanded.toggle() }
             ) {
                 if showsModes && !model.snapshot.fans.isEmpty {
-                    quickMode.disabled(model.busy)
+                    modeMenu
+                        .accessibilityIdentifier("fans.quickMode")
+                        .disabled(model.busy)
                 }
             }
             .help(
@@ -94,7 +88,7 @@ struct FanView: View {
                     ?? "核心热点温度。此 Mac 暂无已核验的增强参考温度，自动模式由系统控制。")
 
             if expanded {
-                PanelInlineCard {
+                PanelInlineCard(padding: 0) {
                     VStack(alignment: .leading, spacing: 12) {
                         if !model.helperEnabled {
                             HStack {
@@ -117,6 +111,9 @@ struct FanView: View {
                             .disabled(!showsModes || model.busy)
                         }
                     }
+                    .padding(.leading, PanelRowContent.titleInset)
+                    .padding(.trailing, 12)
+                    .padding(.vertical, 12)
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)
@@ -127,32 +124,15 @@ struct FanView: View {
                     text: message,
                     isError: message != model.snapshot.safetyPause?.message
                 )
-                .padding(.horizontal, horizontalPadding)
+                .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                .padding(.trailing, horizontalPadding)
                 .padding(.bottom, 12)
             }
         }
     }
 
-    @ViewBuilder
-    private var quickMode: some View {
-        if let fan = singleFanWithMode {
-            ViewThatFits(in: .horizontal) {
-                FanModePicker(
-                    fan: fan, current: model.snapshot.profiles[fan.id] ?? FanProfile(),
-                    select: { select($0, for: fan) }
-                )
-                .fixedSize()
-                modeMenu
-            }
-            .layoutPriority(1)
-            .accessibilityIdentifier("fans.quickMode")
-        } else {
-            modeMenu.accessibilityIdentifier("fans.quickMode")
-        }
-    }
-
     private var modeMenu: some View {
-        Menu {
+        PanelChoiceMenu(title: "风扇档位", current: status) {
             if model.snapshot.fans.count == 1, let fan = model.snapshot.fans.first {
                 modeOptions(for: fan)
             } else {
@@ -160,37 +140,13 @@ struct FanView: View {
                     Menu("风扇 \(fan.id + 1)") { modeOptions(for: fan) }
                 }
             }
-        } label: {
-            HStack(spacing: 5) {
-                Text(status)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-            }
-            .modifier(PanelControlSurface())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .controlSize(.small)
-        .fixedSize()
-        .accessibilityLabel("风扇档位")
-        .accessibilityValue(status)
     }
 
-    @ViewBuilder
     private func modeOptions(for fan: FanReading) -> some View {
-        let current = model.snapshot.profiles[fan.id] ?? FanProfile()
-        let selected = fan.selectedChoice(profile: current)
-        ForEach(FanControlChoice.allCases, id: \.self) { choice in
-            Button {
-                select(choice, for: fan)
-            } label: {
-                if choice == selected {
-                    Label(choice.title, systemImage: "checkmark")
-                } else {
-                    Text(choice.title)
-                }
-            }
-            .disabled(choice == .custom && !fan.hasValidRange)
-        }
+        FanModeOptions(
+            fan: fan, current: model.snapshot.profiles[fan.id] ?? FanProfile(),
+            select: { select($0, for: fan) })
     }
 
     private func select(_ choice: FanControlChoice, for fan: FanReading) {
@@ -214,27 +170,25 @@ extension FanReading {
     }
 }
 
-private struct FanModePicker: View {
+private struct FanModeOptions: View {
     let fan: FanReading
     let current: FanProfile
     let select: (FanControlChoice) -> Void
 
     var body: some View {
-        Picker(
-            "风扇 \(fan.id + 1) 模式",
-            selection: Binding(
-                get: { fan.selectedChoice(profile: current) }, set: { if let choice = $0 { select(choice) } })
-        ) {
-            ForEach(FanControlChoice.allCases, id: \.self) { choice in
-                Text(choice.title).tag(Optional(choice)).disabled(choice == .custom && !fan.hasValidRange)
+        let selected = fan.selectedChoice(profile: current)
+        ForEach(FanControlChoice.allCases, id: \.self) { choice in
+            Button {
+                select(choice)
+            } label: {
+                if choice == selected {
+                    Label(choice.title, systemImage: "checkmark")
+                } else {
+                    Text(choice.title)
+                }
             }
+            .disabled(choice == .custom && !fan.hasValidRange)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .controlSize(.small)
-        .tint(Color(nsColor: .darkGray))
-        .modifier(PanelControlSurface(horizontalPadding: 2))
-        .help("自动由系统调速，增强比均衡更早增加散热，自定义设置固定转速。")
     }
 }
 
@@ -249,9 +203,14 @@ private struct FanControlRow: View {
         VStack(alignment: .leading, spacing: 10) {
             if showsPicker {
                 HStack {
-                    if model.snapshot.fans.count > 1 { Text("风扇 \(fan.id + 1)") }
-                    FanModePicker(fan: fan, current: current, select: { setChoice($0) })
-                        .accessibilityIdentifier("fans.mode.\(fan.id)")
+                    Text(model.snapshot.fans.count > 1 ? "风扇 \(fan.id + 1)" : "档位")
+                    Spacer(minLength: 8)
+                    PanelChoiceMenu(
+                        title: "风扇 \(fan.id + 1) 档位", current: fan.selectedChoice(profile: current)?.title ?? "外部控制"
+                    ) {
+                        FanModeOptions(fan: fan, current: current, select: setChoice)
+                    }
+                    .accessibilityIdentifier("fans.mode.\(fan.id)")
                 }
             }
             if current.mode == .fixed, fan.hasValidRange {

@@ -230,9 +230,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func movePlugin(_ id: PluginID, in category: PluginCategory, by offset: Int) {
+    func movePlugin(_ id: PluginID, in category: PluginCategory, by offset: Int, visibleOnly: Bool = false) {
         let nextOrder = preferences.reorderedPluginOrder(
-            moving: id, within: category, by: offset, available: availablePlugins)
+            moving: id, within: category, by: offset, available: visibleOnly ? enabledPlugins : availablePlugins)
         guard nextOrder != preferences.pluginOrder else { return }
         do {
             try save { $0.pluginOrder = nextOrder }

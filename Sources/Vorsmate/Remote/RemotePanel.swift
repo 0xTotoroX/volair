@@ -102,9 +102,18 @@ struct RemotePanel: View {
     }
 
     private var gestures: some View {
-        Picker("手势", selection: $gesture) {
-            ForEach(RemoteGesture.allCases) { Text($0.name).tag($0) }
-        }.pickerStyle(.segmented).labelsHidden()
+        HStack {
+            Text("手势").font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            PanelChoiceMenu(title: "遥控器按键手势", current: gesture.name) {
+                Picker("手势", selection: $gesture) {
+                    ForEach(RemoteGesture.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            .accessibilityIdentifier("remote.gesture")
+        }
     }
 
     private func overview(_ state: RemoteEditorState) -> some View {

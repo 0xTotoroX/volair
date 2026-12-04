@@ -8,6 +8,8 @@ import VorsmateCore
 import VorsmateSystem
 
 struct SourceList: NSViewRepresentable {
+    static let titleInset = SourceListView.rowInset + SourceRow.titleInset
+
     @ObservedObject var controller: ChannelController
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -90,6 +92,7 @@ private final class SilentScrollView: NSScrollView {
 @MainActor
 final class SourceListView: NSView {
     static let rowHeight: CGFloat = 44
+    static let rowInset: CGFloat = 3
     var choose: ((String) -> Void)?
     var forget: ((String) -> Void)?
     var reorder: ((Int, Int) -> Void)?
@@ -140,7 +143,8 @@ final class SourceListView: NSView {
                 rows[source.id] = row
                 addSubview(row)
                 row.frame = NSRect(
-                    x: 3, y: CGFloat(index) * Self.rowHeight, width: bounds.width - 6, height: Self.rowHeight)
+                    x: Self.rowInset, y: CGFloat(index) * Self.rowHeight,
+                    width: bounds.width - 2 * Self.rowInset, height: Self.rowHeight)
             }
             let online = snapshot.sources.contains { $0.id == source.id }
             row.configure(source: source, index: index, online: online, snapshot: snapshot, lockedID: policy.lockedID)
@@ -155,7 +159,9 @@ final class SourceListView: NSView {
 
     override func layout() {
         super.layout()
-        for row in rows.values { row.setFrameSize(NSSize(width: max(0, bounds.width - 6), height: Self.rowHeight)) }
+        for row in rows.values {
+            row.setFrameSize(NSSize(width: max(0, bounds.width - 2 * Self.rowInset), height: Self.rowHeight))
+        }
     }
 
     private func positionRows(animated: Bool) {
