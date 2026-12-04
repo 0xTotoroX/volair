@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 固定的图标与标题行、收起时的统一摘要，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
+// [OUTPUT]: 固定的图标与标题行、与详情交替淡入淡出的统一摘要，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角、弹簧动效与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -109,6 +109,7 @@ struct PanelRowContent: View {
     var iconImage: NSImage? = nil
     @Environment(\.panelTitleDrag) private var reorder
     @Environment(\.panelModuleExpanded) private var expanded
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var readout: String {
         [status, value ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -119,16 +120,16 @@ struct PanelRowContent: View {
             PanelModuleIcon(symbol: symbol, image: iconImage, size: 18)
                 .foregroundStyle(.primary)
                 .frame(width: Self.iconWidth, height: PanelControlMetrics.height)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text(title).font(.system(size: 14, weight: .semibold))
                         .fixedSize(horizontal: true, vertical: false)
                     if expanded && pending { ProgressView().controlSize(.mini) }
                 }
                 .frame(minHeight: PanelControlMetrics.height)
-                if !expanded && (pending || !readout.isEmpty) {
+                if pending || !readout.isEmpty {
                     HStack(spacing: 4) {
-                        if pending { ProgressView().controlSize(.mini) }
+                        if pending && !expanded { ProgressView().controlSize(.mini) }
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
                         if !readout.isEmpty {
                             Text(readout)
@@ -139,6 +140,13 @@ struct PanelRowContent: View {
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(statusColor)
+                    .padding(.top, 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(expanded ? 0 : 1)
+                    .animation(reduceMotion ? nil : PanelMotion.disclosureText, value: expanded)
+                    .frame(height: expanded ? 0 : nil, alignment: .topLeading)
+                    .allowsHitTesting(!expanded)
+                    .accessibilityHidden(expanded)
                 }
             }
             .contentShape(Rectangle())
@@ -271,6 +279,7 @@ struct PanelChoiceMenu<Choices: View>: View {
 }
 
 enum PanelMotion {
+    static let disclosureText = Animation.easeInOut(duration: 0.20)
     static let disclosure = Animation.spring(duration: 0.25, bounce: 0.04)
     static let selection = Animation.spring(duration: 0.24, bounce: 0.20)
     static let reorder = Animation.spring(duration: 0.29, bounce: 0.12)
@@ -390,7 +399,7 @@ struct PanelInlineCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
-            .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.14)))
+            .transition(reduceMotion ? .identity : .opacity.animation(PanelMotion.disclosureText))
     }
 }
 
