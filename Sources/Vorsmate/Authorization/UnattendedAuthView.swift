@@ -17,7 +17,7 @@ struct UnattendedAuthSummary: View {
             if let deadline = controller.deadline {
                 return "至 \(UnattendedAuthStatusFormatter.deadlineClockText(deadline, now: controller.now))"
             }
-            return "手动关闭"
+            return controller.isScreenLocked ? "屏幕已锁定" : ""
         }
         if controller.offersSessionRestore { return "待恢复" }
         if controller.passwordInvalidated { return "密码已失效" }

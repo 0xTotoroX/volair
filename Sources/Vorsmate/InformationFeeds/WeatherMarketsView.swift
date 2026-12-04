@@ -18,7 +18,7 @@ struct WeatherSection: View {
     @State private var changingCity = false
 
     private var summary: String {
-        guard let city else { return "选择城市" }
+        guard let city else { return "未设城市" }
         if feed.failed { return city.name + (feed.value == nil ? " · 暂不可用" : " · 上次数据") }
         return city.name + (feed.value.map { " · " + $0.condition } ?? " · 正在获取")
     }
@@ -34,7 +34,7 @@ struct WeatherSection: View {
             } label: {
                 PanelSummaryRow(
                     title: "天气", symbol: PluginID.weather.symbol, status: summary,
-                    value: feed.value.map { degrees($0.temperature) + "C" } ?? "—")
+                    value: feed.value.map { degrees($0.temperature) + "C" } ?? "")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("weather.summary")
@@ -143,7 +143,7 @@ struct MarketsSection: View {
             } label: {
                 PanelSummaryRow(
                     title: PluginID.markets.title, symbol: PluginID.markets.symbol,
-                    status: "纳指 100 · SOL · 美元汇率", value: "")
+                    status: "", value: "")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("markets.summary")

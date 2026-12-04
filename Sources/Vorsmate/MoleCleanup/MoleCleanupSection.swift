@@ -63,7 +63,7 @@ struct MoleCleanupSection: View {
             PanelActionSummaryRow(
                 title: model.id.title,
                 symbol: model.id.symbol,
-                status: model.failed ? "清理失败" : (model.status.isEmpty ? "包含 AI 工具缓存" : model.status),
+                status: model.failed ? "清理失败" : model.status,
                 statusColor: model.failed ? .red : .secondary,
                 value: nil,
                 pending: model.busy
