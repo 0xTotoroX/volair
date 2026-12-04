@@ -113,40 +113,43 @@ struct TypelessRecoveryPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 12) {
-                Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
-                    .buttonStyle(PanelBorderlessButtonStyle())
-                    .accessibilityIdentifier("typeless.back")
-                Text("Typeless 诊断与恢复").font(.title2.weight(.semibold))
-            }
-            .padding(.horizontal, 20)
+            Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
+                .buttonStyle(PanelBorderlessButtonStyle())
+                .accessibilityIdentifier("typeless.back")
+            Text("Typeless 诊断与恢复").font(.title2.weight(.semibold))
+            TypelessRecoveryContent(model: model, preview: preview)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
+struct TypelessRecoveryContent: View {
+    @ObservedObject var model: TypelessRecoveryModel
+    let preview: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if let snapshot = model.snapshot {
-                PanelSectionCard {
-                    VStack(alignment: .leading, spacing: 9) {
-                        diagnosticRow("Typeless", snapshot.running ? "运行中" : "未运行", id: "running")
-                        diagnosticRow("快捷键监听", snapshot.listener.title, id: "listener")
-                        diagnosticRow(
-                            "系统检测到按下",
-                            snapshot.modifiers.isEmpty
-                                ? "未检测到 Control、Option 或 Fn" : snapshot.modifiers.joined(separator: "、"),
-                            id: "modifiers")
-                        diagnosticRow("小米遥控器", snapshot.remoteConnection.title, id: "remote")
-                        diagnosticRow("Vorsmate 接管", snapshot.remoteTakeover.title, id: "takeover")
-                    }
-                    .padding(14)
+                VStack(alignment: .leading, spacing: 9) {
+                    diagnosticRow("Typeless", snapshot.running ? "运行中" : "未运行", id: "running")
+                    diagnosticRow("快捷键监听", snapshot.listener.title, id: "listener")
+                    diagnosticRow(
+                        "系统检测到按下",
+                        snapshot.modifiers.isEmpty
+                            ? "未检测到 Control、Option 或 Fn" : snapshot.modifiers.joined(separator: "、"),
+                        id: "modifiers")
+                    diagnosticRow("小米遥控器", snapshot.remoteConnection.title, id: "remote")
+                    diagnosticRow("Vorsmate 接管", snapshot.remoteTakeover.title, id: "takeover")
                 }
-                .padding(.horizontal, 16)
 
                 Text(snapshot.guidance).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
                     .accessibilityIdentifier("typeless.guidance")
             }
             actions
-                .padding(.horizontal, 20)
         }
-        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear(perform: model.cancelConfirmation)
     }

@@ -7,6 +7,8 @@ import SwiftUI
 import VorsmateCore
 import VorsmateSystem
 
+private let forceExitWarning = "强制退出可能丢失未保存的更改。"
+
 struct ShutdownSummary: View {
     @ObservedObject var controller: ShutdownController
     @Binding var expanded: Bool
@@ -54,7 +56,7 @@ struct ShutdownSummary: View {
                 }
             }
             if forceCloseApps && controller.canCancel {
-                PanelInlineNotice(text: "已开启强制退出，未保存的更改可能丢失。")
+                PanelInlineNotice(text: forceExitWarning)
                     .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
                     .padding(.trailing, horizontalPadding)
                     .padding(.bottom, 10)
@@ -129,6 +131,7 @@ private struct QuickShutdownSettings: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("提前退出").font(.headline)
+                    .help("未选的应用由系统在关机或重启时退出。")
                 Text("\(controller.appCount)/\(controller.apps.count)").monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel("已选 \(controller.appCount) 个，共 \(controller.apps.count) 个应用")
                 Spacer()
@@ -203,16 +206,13 @@ private struct QuickShutdownSettings: View {
                     }
                 }
             }
-            if controller.appCount < controller.apps.count {
-                Text("未选的应用由系统在关机或重启时退出。").font(.callout).foregroundStyle(.secondary)
-            }
         }
     }
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 12) {
-            setting("强制退出应用", hint: "应用未能正常退出时强制结束，可能丢失未保存的更改。", key: \.forceCloseApps, id: "force")
-            setting("下次开机不恢复窗口", hint: "关闭此项时，沿用 macOS 的窗口恢复设置。", key: \.disableReopenWindows, id: "windows")
+            setting("强制退出应用", hint: "应用没有响应退出请求时强制结束。", key: \.forceCloseApps, id: "force")
+            setting("下次开机不恢复窗口", hint: "关闭后沿用 macOS 的窗口恢复设置。", key: \.disableReopenWindows, id: "windows")
         }
         .disabled(busy)
     }
@@ -220,24 +220,22 @@ private struct QuickShutdownSettings: View {
     private func setting(_ title: String, hint: String, key: WritableKeyPath<ShutdownPolicy, Bool>, id: String)
         -> some View
     {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.body.weight(.medium))
-                Spacer()
-                Toggle(
-                    title,
-                    isOn: Binding(
-                        get: { controller.policy[keyPath: key] },
-                        set: {
-                            var policy = controller.policy
-                            policy[keyPath: key] = $0
-                            controller.updatePolicy(policy)
-                        })
-                ).labelsHidden().toggleStyle(.switch).accessibilityLabel(title).accessibilityIdentifier(
-                    "shutdown." + id)
-            }
-            Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack {
+            Text(title).font(.body.weight(.medium))
+            Spacer()
+            Toggle(
+                title,
+                isOn: Binding(
+                    get: { controller.policy[keyPath: key] },
+                    set: {
+                        var policy = controller.policy
+                        policy[keyPath: key] = $0
+                        controller.updatePolicy(policy)
+                    })
+            ).labelsHidden().toggleStyle(.switch).accessibilityLabel(title).accessibilityHint(hint)
+                .accessibilityIdentifier("shutdown." + id)
         }
+        .help(hint)
     }
 
     @ViewBuilder
@@ -251,7 +249,7 @@ private struct QuickShutdownSettings: View {
             }
         } else {
             if controller.policy.forceCloseApps && controller.appCount > 0 {
-                PanelInlineNotice(text: "强制退出可能丢失未保存的更改。", symbol: "exclamationmark.triangle")
+                PanelInlineNotice(text: forceExitWarning, symbol: "exclamationmark.triangle")
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
