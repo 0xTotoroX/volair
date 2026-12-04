@@ -1,5 +1,5 @@
 // [INPUT]: 已验证插件回读的配置、连接与权限状态，及同目录插件的 RC003 投影。
-// [OUTPUT]: 工具页原地展开的三手势键位矩阵、机身选键和按格编辑。
+// [OUTPUT]: 工具页原地展开的三手势键位矩阵、居中缩放的机身选键和按格编辑。
 // [POS]: 遥控器总览行下的内容，配置提交通过配套进程。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -17,7 +17,6 @@ struct RemotePanel: View {
     @Binding var appID: String?
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var faceGeometry
     let protectInteraction: (Bool) -> Void
     @State private var editing: Editing?
     @State private var showsFace = false
@@ -106,44 +105,27 @@ struct RemotePanel: View {
     }
 
     private func facePicker(_ image: NSImage, highlighted: Set<RemoteButton>) -> some View {
-        Group {
-            if showsFace {
-                RemoteFace(
-                    selected: Binding(
-                        get: { editing?.key ?? .ok },
-                        set: { key in
-                            if editing?.key != key { select(Editing(key: key, gesture: .single)) }
-                        }),
-                    image: image, scale: 0.15, highlighted: highlighted, onBackgroundClick: toggleFace
-                )
-                .matchedGeometryEffect(id: "body", in: faceGeometry, anchor: .topLeading)
-                .accessibilityRepresentation {
-                    Button("小米遥控器", action: toggleFace)
-                        .accessibilityValue("已放大")
-                        .accessibilityIdentifier("remote.position")
-                }
-            } else {
-                Button(action: toggleFace) {
-                    RemoteFaceArtwork(
-                        image: image, scale: 47 / 1440,
-                        highlighted: highlighted.union(pressedRow.map { [$0] } ?? [])
-                    )
-                    .matchedGeometryEffect(id: "body", in: faceGeometry, anchor: .topLeading)
-                    .frame(minWidth: 36, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("小米遥控器")
-                .accessibilityValue("已缩小")
-                .accessibilityIdentifier("remote.position")
+        RemoteFaceZoom(progress: showsFace ? 1 : 0) { scale in
+            RemoteFace(
+                selected: Binding(
+                    get: { editing?.key ?? .ok },
+                    set: { key in
+                        if editing?.key != key { select(Editing(key: key, gesture: .single)) }
+                    }),
+                image: image, scale: scale,
+                highlighted: highlighted.union(pressedRow.map { [$0] } ?? []),
+                allowsKeySelection: showsFace, onBackgroundClick: toggleFace
+            )
+            .accessibilityRepresentation {
+                Button("小米遥控器", action: toggleFace)
+                    .accessibilityValue(showsFace ? "已放大" : "已缩小")
+                    .accessibilityIdentifier("remote.position")
             }
         }
-        .transition(.identity)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func toggleFace() {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28, extraBounce: 0)) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.42)) {
             showsFace.toggle()
         }
     }
@@ -511,6 +493,29 @@ struct RemotePanel: View {
             action.label = app.name
         }
         setAction(action, target: target, revision: revision)
+    }
+}
+
+private struct RemoteFaceZoom<Content: View>: View, Animatable {
+    var progress: CGFloat
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let progress = min(1, max(0, self.progress))
+        let thumbnailScale = 47 / RemoteFaceLayout.size(at: 1).height
+        let scale = thumbnailScale + (0.15 - thumbnailScale) * progress
+        let size = RemoteFaceLayout.size(at: scale)
+        GeometryReader { geometry in
+            let centeredOffset = max(0, geometry.size.width - size.width) / 2
+            content(scale)
+                .offset(x: centeredOffset * progress)
+        }
+        .frame(height: size.height)
     }
 }
 

@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 共用标题、单色线框图标与读数，行内命令的系统玻璃底面，以及分组卡片、展开卡片与提示。
+// [OUTPUT]: 共用标题、单色线框图标与读数，行内命令的系统玻璃底面，以及分组卡片、图标列对齐的展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -375,6 +375,7 @@ struct PanelInlineCard<Content: View>: View {
             .padding(.leading, inset - leadingContentInset)
             .padding(.trailing, inset)
             .padding(.vertical, verticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 Color.primary.opacity(0.035),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -383,7 +384,6 @@ struct PanelInlineCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
-            .padding(.leading, PanelRowContent.titleInset - inset)
     }
 }
 
