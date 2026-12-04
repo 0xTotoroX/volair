@@ -131,10 +131,8 @@ extension AppModel {
                     visibility: { if $0 { windowDrag.refresh() } }),
                 changes: windowDrag.objectWillChange,
                 indicator: { windowDrag.status.needsAttention ? .error : .none },
-                row: { [weak self] context in
-                    WindowDragSectionView(
-                        monitor: windowDrag, expanded: context.expanded,
-                        setModifier: { [weak self] in self?.setWindowDragModifier($0) })
+                row: { _ in
+                    WindowDragSectionView(monitor: windowDrag)
                 }),
             PanelPluginRegistration(
                 plugin: remote, changes: remote.objectWillChange, available: { remote.available },

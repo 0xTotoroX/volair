@@ -23,6 +23,7 @@ struct RemotePanel: View {
     @Binding var gesture: RemoteGesture
     @Binding var appID: String?
     let protectInteraction: (Bool) -> Void
+    var backTitle = "Vorsmate"
     var onOpenTypeless: (() -> Void)? = nil
     @State private var recording: UUID?
     @State private var pressedRow: RemoteButton?
@@ -39,7 +40,7 @@ struct RemotePanel: View {
                 cancelCapture()
                 page = page == .overview ? .home : .overview
             } label: {
-                Label(page == .overview ? "Vorsmate" : "遥控器", systemImage: "chevron.left")
+                Label(page == .overview ? backTitle : "遥控器", systemImage: "chevron.left")
             }.buttonStyle(PanelBorderlessButtonStyle()).accessibilityIdentifier("remote.back")
 
             if let state = plugin.editor {

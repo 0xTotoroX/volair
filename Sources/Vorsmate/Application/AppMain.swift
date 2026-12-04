@@ -1,5 +1,5 @@
 // [INPUT]: AppKit 生命周期、PanelView、AppModel、BrandIcon、PanelAutomation。
-// [OUTPUT]: 原生菜单栏（含一键关机倒计时与无人值守授权状态及右键操作）、开发实例交接、自动化交互保护、独立预览与只读 JSON 检查。
+// [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -12,6 +12,9 @@ import VorsmateFan
 @MainActor
 enum VorsmateMain {
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--cli" {
+            exit(AppCLI.run(CommandLine.arguments.dropFirst(2)))
+        }
         if CommandLine.arguments.dropFirst().first == "--development-fan-helper" {
             DevelopmentFanHelper.run()
         }
@@ -111,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var panelEditing = false
     private var defaultStatusFont: NSFont?
     private var statusItemActivity: AnyCancellable?
+    private let cli = AppCLI()
     private lazy var panelAutomation = PanelAutomation { [weak self] in
         self?.automationDidChange()
     }
@@ -134,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             self?.popover.performClose(nil)
         }
         self.model = model
+        cli.start(model: model)
         let maximumHeight = min(760, max(320, (NSScreen.main?.visibleFrame.height ?? 800) - 72))
         let view = PanelView(
             model: model, maximumHeight: maximumHeight,
@@ -395,6 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return true
     }
     func applicationWillTerminate(_ notification: Notification) {
+        cli.stop()
         panelAutomation.stop()
         dismissal.stop()
         model?.stop()

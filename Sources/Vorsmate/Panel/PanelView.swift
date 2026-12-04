@@ -34,6 +34,7 @@ struct PanelView: View {
         self.onHeightChange = onHeightChange
         _expandedSection = State(initialValue: model.previewOptions.initialSection)
         _previewCategoryOverride = State(initialValue: model.previewOptions.initialCategory)
+        _showingPluginManager = State(initialValue: model.previewOptions.pluginManager)
     }
 
     private func activeCategory(in visibleCategories: [PluginCategory]) -> PluginCategory {
@@ -135,8 +136,14 @@ struct PanelView: View {
         ScrollViewReader { scrollProxy in
             ScrollView {
                 Group {
-                    if showingPluginManager {
-                        PluginOrderManagerView(model: model) {
+                    if showingPluginManager && remotePage == .home {
+                        PluginOrderManagerView(
+                            model: model, protectInteraction: protectInteraction,
+                            openRemoteKeys: {
+                                remoteAppID = nil
+                                remotePage = .overview
+                            }
+                        ) {
                             showingPluginManager = false
                         }
                     } else if showingTypelessRecovery {
@@ -149,6 +156,7 @@ struct PanelView: View {
                         RemotePanel(
                             plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
                             protectInteraction: protectInteraction,
+                            backTitle: showingPluginManager ? "功能模块" : "Vorsmate",
                             onOpenTypeless: {
                                 expandedSection = nil
                                 model.typelessRecovery.refresh()
@@ -162,7 +170,7 @@ struct PanelView: View {
                         Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
                     })
             }
-            .id(showingPluginManager ? -2 : (showingTypelessRecovery ? -1 : remotePage.scrollID))
+            .id(showingPluginManager && remotePage == .home ? -2 : (showingTypelessRecovery ? -1 : remotePage.scrollID))
             .scrollIndicators(.never)
             .scrollDisabled(contentHeight <= maximumHeight)
             .frame(width: 386, height: min(contentHeight, maximumHeight))
