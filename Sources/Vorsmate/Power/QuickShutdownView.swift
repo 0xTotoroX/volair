@@ -43,12 +43,15 @@ struct ShutdownSummary: View {
                     .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
                 } else if !controller.executing {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 0) {
                         Button("关机") { controller.start(.shutdown) }
                             .accessibilityIdentifier("shutdown.summary.start")
+                        Divider().frame(height: 12).accessibilityHidden(true)
                         Button("重启") { controller.start(.restart) }
                             .accessibilityIdentifier("shutdown.summary.restart")
                     }
+                    .buttonStyle(PanelCommandButtonStyle(grouped: true))
+                    .modifier(PanelControlSurface(horizontalPadding: 0))
                 }
             }
             if forceCloseApps && controller.canCancel {

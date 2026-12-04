@@ -29,7 +29,7 @@ struct WindowDragSectionView: View {
                 PanelSummaryRow(
                     title: PluginID.windowDrag.title, symbol: PluginID.windowDrag.symbol, status: statusText,
                     statusColor: monitor.status.needsAttention ? .red : .secondary,
-                    value: monitor.modifier.summaryTitle, navigation: .disclosure(expanded: expanded))
+                    value: monitor.modifier.summaryTitle, navigation: .selection(expanded: expanded))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.windowDrag.title)
