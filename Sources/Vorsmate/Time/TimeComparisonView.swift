@@ -6,8 +6,6 @@ import SwiftUI
 import VorsmateCore
 
 struct TimeComparisonView: View {
-    private let clockHorizontalPadding: CGFloat = 8
-
     @Binding var isExpanded: Bool
     let panelVisible: Bool
     var protectInteraction: (Bool) -> Void = { _ in }
@@ -89,54 +87,49 @@ struct TimeComparisonView: View {
     private func comparisonDetail(_ value: TimeComparison, at date: Date) -> some View {
         let day = LocalDayTimeline(
             at: date, region: editingRegion, localTimeZone: localTimeZone, comparisonZone: comparisonZone)
-        return VStack(spacing: 8) {
-            HStack(spacing: 12) {
-                clock("当地", reading: value.local, region: .local, showsDate: value.pacificDayDifference != 0)
-                Divider().frame(height: 42)
-                clock(
-                    comparisonZone.title, reading: value.pacific, region: .pacific,
-                    showsDate: value.pacificDayDifference != 0)
-            }
-            .padding(.leading, PanelRowContent.titleInset - clockHorizontalPadding)
-            .padding(.trailing, 12)
-            HStack(spacing: 8) {
-                Text(
-                    value.pacificDayDifference == 0
-                        ? value.differenceLabel : "\(value.differenceLabel) · \(value.dayLabel)")
-                Spacer(minLength: 4)
-                if selectedDate != nil {
-                    Button("现在") {
-                        selectedDate = nil
-                        isExpanded = false
-                    }
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .accessibilityIdentifier("time.now")
+        return PanelInlineCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    clock("当地", reading: value.local, region: .local, showsDate: value.pacificDayDifference != 0)
+                    Divider().frame(height: 42)
+                    clock(
+                        comparisonZone.title, reading: value.pacific, region: .pacific,
+                        showsDate: value.pacificDayDifference != 0)
                 }
-            }
-            .font(.system(size: 13))
-            .foregroundStyle(.secondary)
-            .padding(.leading, PanelRowContent.titleInset)
-            .padding(.trailing, 12)
 
-            PanelInlineCard {
-                VStack(spacing: 10) {
-                    dateEditor(region: editingRegion, date: date)
-                    HStack(spacing: 10) {
-                        Image(systemName: "clock")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Slider(
-                            value: Binding(
-                                get: { day.minute(at: date) },
-                                set: { selectedDate = day.instant(at: $0) }
-                            ), in: 0...day.lastMinute
-                        )
-                        .accessibilityLabel("对齐\(editingRegion == .local ? "当地" : comparisonZone.title)当天时间")
-                        .accessibilityValue(
-                            "当地 \(value.local.time)，\(comparisonZone.title) \(value.pacific.time)，\(value.dayLabel)"
-                        )
-                        .accessibilityIdentifier("time.slider")
+                HStack(spacing: 8) {
+                    Text(
+                        value.pacificDayDifference == 0
+                            ? value.differenceLabel : "\(value.differenceLabel) · \(value.dayLabel)")
+                    Spacer(minLength: 4)
+                    if selectedDate != nil {
+                        Button("现在") {
+                            selectedDate = nil
+                            isExpanded = false
+                        }
+                        .buttonStyle(PanelCommandButtonStyle())
+                        .accessibilityIdentifier("time.now")
                     }
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+
+                dateEditor(region: editingRegion, date: date)
+                HStack(spacing: 10) {
+                    Image(systemName: "clock")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Slider(
+                        value: Binding(
+                            get: { day.minute(at: date) },
+                            set: { selectedDate = day.instant(at: $0) }
+                        ), in: 0...day.lastMinute
+                    )
+                    .accessibilityLabel("对齐\(editingRegion == .local ? "当地" : comparisonZone.title)当天时间")
+                    .accessibilityValue(
+                        "当地 \(value.local.time)，\(comparisonZone.title) \(value.pacific.time)，\(value.dayLabel)"
+                    )
+                    .accessibilityIdentifier("time.slider")
                 }
             }
         }
@@ -163,7 +156,6 @@ struct TimeComparisonView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, clockHorizontalPadding)
             .padding(.vertical, 7)
             .contentShape(Rectangle())
         }

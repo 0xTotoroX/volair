@@ -6,6 +6,10 @@ import SwiftUI
 import VorsmateCore
 
 package enum RemoteFaceLayout {
+    package static func size(at scale: CGFloat) -> CGSize {
+        CGSize(width: 460 * scale, height: 1440 * scale)
+    }
+
     package static func key(at location: CGPoint, scale: CGFloat) -> RemoteButton? {
         let point = CGPoint(x: location.x / scale, y: location.y / scale)
         return RemoteButton.allCases.first { region($0).contains(point) }
@@ -62,6 +66,7 @@ package struct RemoteFaceArtwork: View {
         self.highlighted = highlighted
     }
     package var body: some View {
+        let size = RemoteFaceLayout.size(at: scale)
         ZStack {
             if let image { Image(nsImage: image).resizable().interpolation(.high) }
             Canvas { context, _ in
@@ -75,7 +80,7 @@ package struct RemoteFaceArtwork: View {
                     context.stroke(path, with: .color(.blue), lineWidth: 2.4 / scale)
                 }
             }
-        }.frame(width: 460 * scale, height: 1440 * scale).accessibilityHidden(true)
+        }.frame(width: size.width, height: size.height).accessibilityHidden(true)
     }
 }
 
@@ -90,27 +95,41 @@ package struct RemoteFace: View {
     private let scale: CGFloat
     private let image: NSImage?
     private let highlighted: Set<RemoteButton>
+    private let allowsKeySelection: Bool
     private let onBackgroundClick: (() -> Void)?
 
     package init(
         selected: Binding<RemoteButton>, image: NSImage? = NSImage(named: "RC003"), scale: CGFloat = 0.29,
-        highlighted: Set<RemoteButton> = [], onBackgroundClick: (() -> Void)? = nil
+        highlighted: Set<RemoteButton> = [], allowsKeySelection: Bool = true,
+        onBackgroundClick: (() -> Void)? = nil
     ) {
         _selected = selected
         self.image = image
         self.scale = scale
         self.highlighted = highlighted
+        self.allowsKeySelection = allowsKeySelection
         self.onBackgroundClick = onBackgroundClick
     }
     private func hit(_ drag: DragGesture.Value) -> RemoteButton? {
+        guard allowsKeySelection else { return nil }
         let key = RemoteFaceLayout.key(at: drag.startLocation, scale: scale)
         return key == RemoteFaceLayout.key(at: drag.location, scale: scale) ? key : nil
     }
+
+    private func clickedBackground(_ drag: DragGesture.Value) -> Bool {
+        guard abs(drag.translation.width) < 3, abs(drag.translation.height) < 3 else { return false }
+        guard allowsKeySelection else { return true }
+        return RemoteFaceLayout.key(at: drag.startLocation, scale: scale) == nil
+            && RemoteFaceLayout.key(at: drag.location, scale: scale) == nil
+    }
+
     package var body: some View {
         let mouseKey = pressed ?? click?.key
         RemoteFaceArtwork(
-            image: image, scale: scale, selected: selected, highlighted: highlighted.union(mouseKey.map { [$0] } ?? [])
+            image: image, scale: scale, selected: allowsKeySelection ? selected : nil,
+            highlighted: highlighted.union(mouseKey.map { [$0] } ?? [])
         )
+        .frame(minWidth: allowsKeySelection ? 0 : 36, alignment: .leading)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -119,10 +138,7 @@ package struct RemoteFace: View {
                     if let key = hit(drag) {
                         click = Click(key: key)
                         selected = key
-                    } else if abs(drag.translation.width) < 3, abs(drag.translation.height) < 3,
-                        RemoteFaceLayout.key(at: drag.startLocation, scale: scale) == nil,
-                        RemoteFaceLayout.key(at: drag.location, scale: scale) == nil
-                    {
+                    } else if clickedBackground(drag) {
                         onBackgroundClick?()
                     }
                 }
