@@ -235,7 +235,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
                     self.fetchGeneration == requestID
                 else { return }
                 self.apply(tree: tree)
-                self.loading = false
+                if self.loading { self.loading = false }
                 self.fetchTask = nil
             } catch is CancellationError {
                 return
@@ -277,9 +277,9 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
 
     private func apply(tree: ReminderTree) {
         let next = ProjectTasksProjection.project(from: tree)
-        projection = next
-        connectionState = .connected
-        actionError = nil
+        if next != projection { projection = next }
+        if connectionState != .connected { connectionState = .connected }
+        if actionError != nil { actionError = nil }
     }
 
     private func handleFailure(_ error: Error) {

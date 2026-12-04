@@ -134,6 +134,7 @@ final class SourceListView: NSView {
         if draggingID == nil { displayedIDs = policy.priority.map(\.id) }
         let wanted = Set(displayedIDs)
         for id in Array(rows.keys) where !wanted.contains(id) { rows.removeValue(forKey: id)?.removeFromSuperview() }
+        let onlineIDs = Set(snapshot.sources.map(\.id))
         for (index, source) in policy.priority.enumerated() {
             let row: SourceRow
             if let existing = rows[source.id] {
@@ -146,7 +147,7 @@ final class SourceListView: NSView {
                     x: Self.rowInset, y: CGFloat(index) * Self.rowHeight,
                     width: bounds.width - 2 * Self.rowInset, height: Self.rowHeight)
             }
-            let online = snapshot.sources.contains { $0.id == source.id }
+            let online = onlineIDs.contains(source.id)
             row.configure(source: source, index: index, online: online, snapshot: snapshot, lockedID: policy.lockedID)
             row.onRemove = { [weak self] in self?.forget?(source.id) }
             row.onChoose = { [weak self] in self?.select(source.id) }

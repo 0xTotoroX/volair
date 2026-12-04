@@ -1,6 +1,6 @@
 // [INPUT]: FanModel 实测状态、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
 // [OUTPUT]: 单风扇和多风扇档位菜单与实测读数；展开后可按风扇查看和调速。
-// [POS]: 总览中的风扇模块，摘要与展开区共用模式选择和模型提交。
+// [POS]: 总览中的风扇模块，档位由总览菜单管理，展开区承载各台风扇的状态与参数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -68,7 +68,7 @@ struct FanView: View {
 
     var body: some View {
         let controls = model.snapshot.fans.map { fan in
-            FanControlRow(model: model, fan: fan, showsPicker: model.snapshot.fans.count > 1 || !showsModes)
+            FanControlRow(model: model, fan: fan)
         }.filter(\.hasContent)
         let hasDetails = !model.helperEnabled || model.competingApp != nil || !controls.isEmpty
         VStack(alignment: .leading, spacing: 0) {
@@ -195,28 +195,20 @@ private struct FanModeOptions: View {
 private struct FanControlRow: View {
     @ObservedObject var model: FanModel
     let fan: FanReading
-    let showsPicker: Bool
     @State private var rpm = 2000.0
     private var current: FanProfile { model.snapshot.profiles[fan.id] ?? FanProfile() }
     private var showsFixedSpeed: Bool { current.mode == .fixed && fan.hasValidRange }
     private var showsLegacyCurve: Bool { current.mode == .curve && current.preset == nil }
     private var showsExternalControl: Bool { fan.hardwareMode == 1 && current.mode == .system }
 
-    var hasContent: Bool { showsPicker || showsFixedSpeed || showsLegacyCurve || showsExternalControl }
+    var hasContent: Bool {
+        model.snapshot.fans.count > 1 || showsFixedSpeed || showsLegacyCurve || showsExternalControl
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if showsPicker {
-                HStack {
-                    Text(model.snapshot.fans.count > 1 ? "风扇 \(fan.id + 1)" : "档位")
-                    Spacer(minLength: 8)
-                    PanelChoiceMenu(
-                        title: "风扇 \(fan.id + 1) 档位", current: fan.selectedChoice(profile: current)?.title ?? "外部控制"
-                    ) {
-                        FanModeOptions(fan: fan, current: current, select: setChoice)
-                    }
-                    .accessibilityIdentifier("fans.mode.\(fan.id)")
-                }
+            if model.snapshot.fans.count > 1 {
+                LabeledContent("风扇 \(fan.id + 1)", value: fan.selectedChoice(profile: current)?.title ?? "外部控制")
             }
             if showsFixedSpeed {
                 VStack(alignment: .leading, spacing: 4) {
@@ -253,12 +245,7 @@ private struct FanControlRow: View {
                         .foregroundStyle(.secondary)
                 }
             } else if showsExternalControl {
-                HStack {
-                    Text("当前为外部手动转速").font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("恢复自动") { setChoice(.automatic) }
-                        .buttonStyle(PanelCommandButtonStyle())
-                }
+                Text("当前为外部手动转速").font(.callout).foregroundStyle(.secondary)
             }
         }
         .onAppear {

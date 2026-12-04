@@ -81,6 +81,7 @@ struct ShutdownSummary: View {
 private struct QuickShutdownSettings: View {
     @ObservedObject var controller: ShutdownController
     let protectInteraction: (Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var options = false
     @State private var search = ""
     @FocusState private var searchFocused: Bool
@@ -97,7 +98,7 @@ private struct QuickShutdownSettings: View {
             if !controller.apps.isEmpty { selectionHeader }
             applications
             Button {
-                options.toggle()
+                withAnimation(reduceMotion ? nil : PanelMotion.disclosure) { options.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: options ? "chevron.down" : "chevron.right")
@@ -247,22 +248,8 @@ private struct QuickShutdownSettings: View {
                     .accessibilityIdentifier("shutdown.cancel")
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-        } else {
-            if controller.policy.forceCloseApps && controller.appCount > 0 {
-                PanelInlineNotice(text: forceExitWarning, symbol: "exclamationmark.triangle")
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Button("关机") { controller.start(.shutdown) }
-                    .buttonStyle(
-                        PanelCommandButtonStyle(
-                            tint: controller.policy.forceCloseApps && controller.appCount > 0 ? .red : .accentColor)
-                    )
-                    .accessibilityIdentifier("shutdown.start")
-                Button("重启") { controller.start(.restart) }
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .accessibilityIdentifier("shutdown.restart")
-            }
+        } else if controller.policy.forceCloseApps && controller.appCount > 0 {
+            PanelInlineNotice(text: forceExitWarning, symbol: "exclamationmark.triangle")
         }
     }
 }

@@ -26,7 +26,6 @@ struct TasksPageView: View {
     @State private var drafts: [Target: Draft] = [:]
     @State private var completingItemID: String?
     @State private var fadingCompletion = false
-    @State private var hoveredItemID: String?
     @FocusState private var focused: Target?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -129,8 +128,10 @@ struct TasksPageView: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.background)
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
                 }
+                .animation(reduceMotion ? nil : PanelMotion.selection, value: completing)
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
@@ -169,14 +170,7 @@ struct TasksPageView: View {
                 .accessibilityIdentifier("tasks.edit.\(item.id)")
             }
         }
-        .background {
-            if hoveredItemID == item.id && !completing {
-                RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.045))
-            }
-        }
-        .onHover { hovering in
-            if hovering { hoveredItemID = item.id } else if hoveredItemID == item.id { hoveredItemID = nil }
-        }
+        .modifier(TaskRowHover(completing: completing))
         .opacity(fading ? 0 : 1)
         .animation(reduceMotion ? nil : .easeOut(duration: Self.fadeDuration), value: fading)
     }
@@ -305,5 +299,20 @@ struct TasksPageView: View {
 private struct TasksTitleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+private struct TaskRowHover: ViewModifier {
+    let completing: Bool
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if hovering && !completing {
+                    RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.045))
+                }
+            }
+            .onHover { hovering = $0 }
     }
 }

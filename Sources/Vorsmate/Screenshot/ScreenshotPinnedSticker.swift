@@ -55,7 +55,8 @@ final class StickerHUDState: ObservableObject {
         hideTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(850))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) {
+            let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            withAnimation(reduced ? nil : .easeOut(duration: 0.2)) {
                 self?.hudKind = nil
                 self?.toastText = nil
             }
