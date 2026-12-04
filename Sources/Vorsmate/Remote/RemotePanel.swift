@@ -14,16 +14,14 @@ struct RemotePanel: View {
     }
 
     @ObservedObject var plugin: RemoteCompanion
-    @Binding var appID: String?
+    let appID: String?
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let protectInteraction: (Bool) -> Void
+    @Binding var recording: UUID?
     @State private var editing: Editing?
     @State private var showsFace = false
-    @State private var recording: UUID?
     @State private var pressedRow: RemoteButton?
-    @State private var addingID: String?
-    @State private var deleting: (id: String, revision: UUID)?
 
     private let buttons: [RemoteButton] = [
         .ok, .power, .up, .down, .left, .right, .back, .home, .volumeUp, .volumeDown, .menu, .tv,
@@ -53,41 +51,7 @@ struct RemotePanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: appID) { _, _ in cancelCapture() }
-        .onChange(of: plugin.editor?.revision) { _, _ in
-            guard let state = plugin.editor else { return }
-            if let addingID, state.profile.applications?[addingID] != nil {
-                appID = addingID
-                self.addingID = nil
-            } else if let appID, state.profile.applications?[appID] == nil {
-                self.appID = nil
-            }
-        }
-        .confirmationDialog(
-            "移除这个应用的专属键位？",
-            isPresented: Binding(
-                get: { deleting != nil },
-                set: {
-                    if !$0 {
-                        deleting = nil
-                        protectInteraction(false)
-                    }
-                })
-        ) {
-            if let deleting {
-                Button("移除方案", role: .destructive) {
-                    plugin.configure(.removeApp(id: deleting.id), revision: deleting.revision)
-                }
-            }
-            Button("取消", role: .cancel) {}
-        }
-        .onDisappear {
-            cancelCapture()
-            if deleting != nil {
-                deleting = nil
-                protectInteraction(false)
-            }
-        }
+        .onDisappear(perform: cancelCapture)
     }
 
     private func overview(_ state: RemoteEditorState) -> some View {
@@ -98,7 +62,6 @@ struct RemotePanel: View {
                 facePicker(face, highlighted: highlighted)
             }
 
-            scopePicker(state)
             keyMatrix(state, mapping: mapping, highlighted: highlighted)
             voiceRow(state, highlighted: highlighted.contains(.voice))
         }
@@ -424,70 +387,17 @@ struct RemotePanel: View {
 
     private func beginCapture(_ revision: UUID?) {
         guard let revision else { return }
-        protectInteraction(true)
         recording = revision
     }
 
     private func cancelCapture() {
-        if recording != nil {
-            recording = nil
-            protectInteraction(false)
-        }
-    }
-
-    private func scopePicker(_ state: RemoteEditorState) -> some View {
-        let maps = state.profile.applications ?? [:]
-        let active = state.frontApp.flatMap { maps[$0]?.name } ?? "默认"
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text("键位方案")
-                Spacer()
-                PanelChoiceMenu(title: "键位方案", current: appID.flatMap { maps[$0]?.name } ?? "默认") {
-                    Button("默认") { appID = nil }
-                    ForEach(maps.keys.sorted(), id: \.self) { id in
-                        Button(maps[id]?.name ?? id) { appID = id }
-                    }
-                    Button("添加应用方案…") {
-                        guard let app = pickApplication() else { return }
-                        if maps[app.id] != nil {
-                            appID = app.id
-                            return
-                        }
-                        addingID = app.id
-                        plugin.configure(.addApp(id: app.id, name: app.name), revision: state.revision)
-                    }
-                    if let appID, let revision = state.revision {
-                        Button("移除当前应用方案…") {
-                            cancelCapture()
-                            protectInteraction(true)
-                            deleting = (appID, revision)
-                        }
-                    }
-                }.disabled(plugin.pending != nil).accessibilityIdentifier("remote.scope")
-            }
-            if state.frontApp.flatMap({ maps[$0] == nil ? nil : $0 }) != appID {
-                Text("当前生效 · " + active).font(.caption).foregroundStyle(.secondary)
-            }
-        }
+        if recording != nil { recording = nil }
     }
 
     private func setAction(_ value: RemoteAction?, target: Editing, revision: UUID?) {
         guard editing == target else { return }
         plugin.configure(
             .action(app: appID, button: target.key, gesture: target.gesture, value: value), revision: revision)
-    }
-
-    private func pickApplication() -> (id: String, name: String, url: URL)? {
-        cancelCapture()
-        protectInteraction(true)
-        defer { protectInteraction(false) }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
-            let id = bundle.bundleIdentifier
-        else { return nil }
-        return (id, url.deletingPathExtension().lastPathComponent, url)
     }
 
     private func choose(_ kind: RemoteAction.Kind, target: Editing, revision: UUID?) {
@@ -499,13 +409,26 @@ struct RemotePanel: View {
         }
         var action = RemoteAction(kind)
         if kind == .openApplication {
-            guard let app = pickApplication() else { return }
+            guard let app = pickRemoteApplication(protectInteraction: protectInteraction) else { return }
             action.bundleID = app.id
             action.path = app.url.path
             action.label = app.name
         }
         setAction(action, target: target, revision: revision)
     }
+}
+
+@MainActor
+func pickRemoteApplication(protectInteraction: (Bool) -> Void) -> (id: String, name: String, url: URL)? {
+    protectInteraction(true)
+    defer { protectInteraction(false) }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.applicationBundle]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
+        let id = bundle.bundleIdentifier
+    else { return nil }
+    return (id, url.deletingPathExtension().lastPathComponent, url)
 }
 
 private struct RemoteFaceZoom<Content: View>: View, Animatable {

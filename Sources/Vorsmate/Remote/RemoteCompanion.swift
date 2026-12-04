@@ -1,5 +1,5 @@
 // [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件的发现、子进程状态与面板编辑管道。
+// [OUTPUT]: 可选插件的发现、面板编辑管道与工具页的统一预设菜单。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -281,18 +281,25 @@ struct RemoteRow: View {
     let protectInteraction: (Bool) -> Void
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     @State private var appID: String?
+    @State private var recording: UUID?
+    @State private var addingID: String?
+    @State private var deleting: (id: String, revision: UUID)?
 
     var body: some View {
-        let applications = plugin.editor?.profile.applications ?? [:]
-        let active = plugin.editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
+        let editor = plugin.editor
+        let applications = editor?.profile.applications ?? [:]
+        let active = editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
         let status = plugin.actionError ?? plugin.status
-        VStack(alignment: .leading, spacing: 0) {
+        let editingName = appID.flatMap { applications[$0]?.name } ?? "默认方案"
+        let profileStatus =
+            expanded && editor != nil && appID != active ? "编辑 " + editingName : plugin.activeProfileLabel
+        return VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: "遥控器", symbol: PluginID.remote.symbol, status: status,
                 statusColor: plugin.actionError == nil ? .secondary : .red,
-                value: plugin.activeProfileLabel,
+                value: profileStatus,
                 summaryIdentifier: "remote.open",
-                accessibilityValue: [status, plugin.activeProfileLabel, expanded ? "已展开" : "已收起"]
+                accessibilityValue: [status, profileStatus, expanded ? "已展开" : "已收起"]
                     .compactMap { $0 }.joined(separator: "，"),
                 open: { expanded.toggle() }
             ) {
@@ -300,33 +307,106 @@ struct RemoteRow: View {
                     Button {
                         open(nil)
                     } label: {
-                        presetLabel("默认方案", selected: active == nil)
+                        presetLabel("默认方案", selected: appID == nil)
                     }
                     ForEach(applications.keys.sorted(), id: \.self) { id in
                         if let preset = applications[id] {
                             Button {
                                 open(id)
                             } label: {
-                                presetLabel(preset.name, selected: active == id)
+                                presetLabel(preset.name, selected: appID == id)
                             }
                         }
                     }
+                    if let revision = editor?.revision {
+                        Divider()
+                        Button("添加应用方案…") { addPreset(revision: revision) }
+                            .accessibilityIdentifier("remote.presets.add")
+                        if let appID, applications[appID] != nil {
+                            Button("移除当前应用方案…", role: .destructive) {
+                                setRecording(nil)
+                                protectInteraction(true)
+                                deleting = (appID, revision)
+                            }
+                            .accessibilityIdentifier("remote.presets.remove")
+                        }
+                    }
                 }
+                .disabled(plugin.pending != nil)
                 .accessibilityIdentifier("remote.presets")
             }
             if expanded {
                 PanelInlineCard {
-                    RemotePanel(plugin: plugin, appID: $appID, model: model, protectInteraction: protectInteraction)
+                    RemotePanel(
+                        plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
+                        recording: Binding(get: { recording }, set: setRecording))
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)
             }
         }
+        .onChange(of: editor?.profile.applications, initial: true) { _, applications in
+            guard plugin.editor != nil else { return }
+            if let addingID, applications?[addingID] != nil {
+                self.addingID = nil
+                open(addingID)
+            } else if let appID, applications?[appID] == nil {
+                setRecording(nil)
+                self.appID = nil
+            }
+        }
+        .onChange(of: plugin.editorError) { _, error in
+            if error != nil { addingID = nil }
+        }
+        .confirmationDialog(
+            "移除这个应用的专属键位？",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { dismissRemoval() } })
+        ) {
+            if let deleting {
+                Button("移除方案", role: .destructive) {
+                    expanded = true
+                    plugin.configure(.removeApp(id: deleting.id), revision: deleting.revision)
+                }
+                .accessibilityIdentifier("remote.presets.confirmRemove")
+            }
+            Button("取消", role: .cancel) {}
+                .accessibilityIdentifier("remote.presets.cancelRemove")
+        }
+        .onDisappear {
+            setRecording(nil)
+            dismissRemoval()
+        }
     }
 
     private func open(_ app: String?) {
+        setRecording(nil)
         appID = app
         expanded = true
+    }
+
+    private func addPreset(revision: UUID) {
+        setRecording(nil)
+        guard let app = pickRemoteApplication(protectInteraction: protectInteraction) else { return }
+        if plugin.editor?.profile.applications?[app.id] != nil {
+            open(app.id)
+            return
+        }
+        expanded = true
+        addingID = app.id
+        plugin.configure(.addApp(id: app.id, name: app.name), revision: revision)
+        if plugin.pending == nil { addingID = nil }
+    }
+
+    private func setRecording(_ revision: UUID?) {
+        let changed = (recording != nil) != (revision != nil)
+        recording = revision
+        if changed { protectInteraction(revision != nil) }
+    }
+
+    private func dismissRemoval() {
+        guard deleting != nil else { return }
+        deleting = nil
+        protectInteraction(false)
     }
 
     @ViewBuilder
