@@ -49,6 +49,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     let value: String?
     var pending = false
     var prominentReadout = false
+    var iconImage: NSImage? = nil
     var horizontalPadding: CGFloat? = nil
     var summaryIdentifier: String? = nil
     var accessibilityLabel: String? = nil
@@ -91,7 +92,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
         PanelRowContent(
             title: title, symbol: symbol, status: status,
             statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending,
-            prominentReadout: prominentReadout
+            prominentReadout: prominentReadout, iconImage: iconImage
         )
         .contentShape(Rectangle())
     }
@@ -110,6 +111,7 @@ struct PanelRowContent: View {
     var value: String? = nil
     var pending = false
     var prominentReadout = false
+    var iconImage: NSImage? = nil
     @Environment(\.panelTitleDrag) private var reorder
 
     private var readout: String {
@@ -118,11 +120,9 @@ struct PanelRowContent: View {
 
     var body: some View {
         HStack(spacing: Self.columnSpacing) {
-            Image(systemName: symbol)
-                .font(.system(size: 18))
+            PanelModuleIcon(symbol: symbol, image: iconImage, size: 18)
                 .foregroundStyle(.primary)
                 .frame(width: Self.iconWidth)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .semibold))
                     .fixedSize(horizontal: true, vertical: false)
@@ -151,6 +151,31 @@ struct PanelRowContent: View {
             Spacer(minLength: 0)
 
         }
+    }
+}
+
+struct PanelModuleIcon: View {
+    let symbol: String
+    let image: NSImage?
+    let size: CGFloat
+
+    static let github: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "mark-github", withExtension: "svg"),
+            let image = NSImage(contentsOf: url)
+        else { return nil }
+        image.isTemplate = true
+        return image
+    }()
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit().frame(width: size, height: size)
+            } else {
+                Image(systemName: symbol).font(.system(size: size))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

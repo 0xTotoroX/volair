@@ -27,7 +27,7 @@ struct GitHubContributionsView: View {
             PanelActionSummaryRow(
                 title: PluginID.githubContributions.title, symbol: PluginID.githubContributions.symbol,
                 status: summary, statusColor: stale || feed.value == nil ? .secondary : .primary,
-                value: nil, prominentReadout: true
+                value: nil, prominentReadout: true, iconImage: PanelModuleIcon.github
             ) {
                 if feed.failed {
                     Button("重试") {
