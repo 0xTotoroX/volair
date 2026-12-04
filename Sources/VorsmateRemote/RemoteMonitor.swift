@@ -11,6 +11,7 @@ final class RemoteMonitor: ObservableObject {
     @Published private(set) var sent = 0
     @Published private(set) var needsPermission = false
     var report: (String) -> Void = { _ in }
+    var performHostAction: (@MainActor (RemoteHostAction) throws -> Void)?
     var onActiveProfileChanged: ((String) -> Void)?
     private var lastReportedProfileName: String?
     @Published private(set) var voiceStatus = "等待遥控器麦克风"
@@ -507,7 +508,7 @@ final class RemoteMonitor: ObservableObject {
                     return
                 }
                 do {
-                    try await ActionOutput.send(action) { [weak self] in
+                    try await ActionOutput.send(action, performHostAction: performHostAction) { [weak self] in
                         guard let self else { return true }
                         return self.generation != current || self.refreshFrontmost() || self.sourceID == nil
                             || self.competing || !self.lease.isSuppressed()

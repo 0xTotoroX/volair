@@ -22,7 +22,7 @@ struct UnattendedAuthSummary: View {
         if controller.offersSessionRestore { return "待恢复" }
         if controller.passwordInvalidated { return "密码已失效" }
         if !controller.hasSavedPassword { return "未设密码" }
-        return "关闭"
+        return ""
     }
 
     private var statusSymbol: String? {
@@ -70,6 +70,14 @@ struct UnattendedAuthSummary: View {
                     }
                     .accessibilityLabel("关闭无人值守授权")
                     .accessibilityIdentifier("unattendedAuth.summary.disable")
+                } else if controller.preferences.offerRestoreOnLaunch == true {
+                    Button("保持关闭") { controller.keepSessionClosed() }
+                } else if controller.isStarting {
+                    Button("取消开启") { controller.cancelStart() }
+                } else {
+                    Button("开启", action: enable)
+                        .accessibilityLabel("开启无人值守授权")
+                        .accessibilityIdentifier("unattendedAuth.summary.enable")
                 }
             }
 
@@ -94,6 +102,19 @@ struct UnattendedAuthSummary: View {
                 .accessibilityIdentifier("unattendedAuth.summary.notice")
             }
         }
+    }
+
+    private func enable() {
+        let choice = controller.preferredDeadlineChoice
+        guard controller.hasSavedPassword, !controller.passwordInvalidated, controller.accessibilityTrusted else {
+            open()
+            return
+        }
+        if case .specificDate(let deadline) = choice, deadline <= controller.now {
+            open()
+            return
+        }
+        controller.requestEnable(deadlineChoice: choice)
     }
 }
 

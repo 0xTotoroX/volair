@@ -13,6 +13,7 @@ extension RemoteAction.Kind {
         case .playPause: "播放 / 暂停"
         case .previousTrack: "上一首"
         case .nextTrack: "下一首"
+        case .vorsmate: "Vorsmate"
         }
     }
 }
@@ -21,7 +22,45 @@ extension RemoteAction {
     package var title: String {
         if kind == .typeless { return editableAction.title }
         if kind == .openApplication { return label ?? "打开应用" }
+        if let hostAction { return hostAction.title(label: label) }
         guard kind == .shortcut else { return kind.title }
         return RemoteModifier.display(code: keyCode ?? 0, flags: flags ?? 0, label: label)
+    }
+}
+
+extension RemoteHostAction {
+    package func title(label: String? = nil) -> String {
+        switch self {
+        case .screenshot: "截图"
+        case .cleanup: "清理系统垃圾"
+        case .cover: "收藏音乐封面"
+        case .toggleKeepAwake: "切换防锁屏"
+        case .drive(let open): open ? "打开网盘" : "关闭网盘"
+        case .fan(_, let preset): (label ?? "风扇") + " · " + preset.title
+        case .deviceMode(let channel, let mode): channel.title + " · " + mode.title
+        case .selectDevice(let channel, _): channel.title + " · " + (label ?? "指定设备")
+        case .power(let action): action.title
+        case .cancelPower: "取消电源操作"
+        }
+    }
+}
+
+extension RemoteHostAction.FanPreset {
+    package var title: String {
+        switch self {
+        case .automatic: "自动"
+        case .balanced: "均衡"
+        case .enhanced: "增强"
+        }
+    }
+}
+
+extension RemoteHostAction.DeviceMode {
+    package var title: String {
+        switch self {
+        case .off: "关闭管理"
+        case .auto: "自动"
+        case .locked: "锁定当前"
+        }
     }
 }

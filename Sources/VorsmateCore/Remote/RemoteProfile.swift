@@ -66,7 +66,8 @@ public enum RemoteButton: String, CaseIterable, Codable, Sendable, Identifiable 
 public struct RemoteAction: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case none, typeless, shortcut, openApplication, volumeUp, volumeDown, mute, playPause, previousTrack, nextTrack
-        package static var choices: [Self] { allCases.filter { $0 != .typeless } }
+        case vorsmate
+        package static var choices: [Self] { allCases.filter { $0 != .typeless && $0 != .vorsmate } }
     }
     public var kind: Kind
     public var keyCode: UInt16?
@@ -74,7 +75,16 @@ public struct RemoteAction: Codable, Equatable, Sendable {
     public var label: String?
     public var bundleID: String?
     public var path: String?
+    package var hostAction: RemoteHostAction?
     public init(_ kind: Kind) { self.kind = kind }
+
+    package init(hostAction: RemoteHostAction, label: String? = nil) {
+        self.init(.vorsmate)
+        self.hostAction = hostAction
+        self.label = label
+    }
+
+    package var canRepeat: Bool { kind != .none && kind != .vorsmate }
 
     package static let dictationShortcut: Self = {
         var action = Self(.shortcut)
@@ -167,7 +177,9 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
                 // Keep configured Return and explicitly disabled keys suppressed even without posting access.
                 if !canPost && button != .ok {
                     let actions = RemoteGesture.allCases.map { binding[$0].kind }.filter { $0 != .none }
-                    if !actions.isEmpty && !actions.contains(.openApplication) && !actions.contains(.typeless) {
+                    if !actions.isEmpty,
+                        actions.allSatisfy({ $0 != .openApplication && $0 != .typeless && $0 != .vorsmate })
+                    {
                         continue
                     }
                 }
@@ -178,12 +190,12 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
     }
 
     public func validate() throws {
-        guard (1...2).contains(version), (1...3000).contains(doubleMilliseconds), (1...5000).contains(longMilliseconds)
+        guard (1...3).contains(version), (1...3000).contains(doubleMilliseconds), (1...5000).contains(longMilliseconds)
         else {
             throw CocoaError(.fileReadCorruptFile)
         }
         for (id, map) in applications ?? [:] {
-            guard version == 2, !id.isEmpty, !map.name.isEmpty,
+            guard version >= 2, !id.isEmpty, !map.name.isEmpty,
                 map.buttons.allSatisfy({ key, override in
                     guard let button = RemoteButton(rawValue: key), button != .voice else { return false }
                     return override.actions.keys.allSatisfy { RemoteGesture(rawValue: $0) != nil }
@@ -199,6 +211,11 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
             if binding.hold != nil && version < 2 { throw CocoaError(.fileReadCorruptFile) }
             for gesture in RemoteGesture.allCases {
                 let action = binding[gesture]
+                if (action.kind == .vorsmate) != (action.hostAction != nil)
+                    || (action.kind == .vorsmate && version < 3)
+                {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
                 if action.kind == .shortcut && action.keyCode.map({ $0 <= 127 }) != true {
                     throw CocoaError(.fileReadCorruptFile)
                 }
@@ -213,15 +230,26 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
     public static var location: URL { URL.applicationSupportDirectory.appending(path: "VorsmateRemote/buttons.json") }
     // Preserve the existing v1 file for the previous app when advanced mappings are first saved.
     package static func advancedLocation(for url: URL) -> URL {
+        versionedLocation(for: url, suffix: "-v2")
+    }
+
+    package static func hostActionsLocation(for url: URL) -> URL {
+        versionedLocation(for: url, suffix: "-v3")
+    }
+
+    private static func versionedLocation(for url: URL, suffix: String) -> URL {
         let stem = url.deletingPathExtension().lastPathComponent
-        if stem.hasSuffix("-v2") { return url }
-        return url.deletingLastPathComponent().appending(path: stem + "-v2.json")
+        if stem.hasSuffix(suffix) { return url }
+        let versioned = stem.hasSuffix("-v2") || stem.hasSuffix("-v3")
+        return url.deletingLastPathComponent().appending(
+            path: (versioned ? String(stem.dropLast(3)) : stem) + suffix + ".json")
     }
 
     public static func read(from base: URL = location) throws -> Self {
+        let host = hostActionsLocation(for: base)
         let advanced = advancedLocation(for: base)
-        let url = FileManager.default.fileExists(atPath: advanced.path) ? advanced : base
-        guard FileManager.default.fileExists(atPath: url.path) else { return Self() }
+        let url = [host, advanced, base].first(where: { FileManager.default.fileExists(atPath: $0.path) })
+        guard let url else { return Self() }
         let p = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
         try p.validate()
         return p
@@ -233,8 +261,14 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
         let data = try encoder.encode(self)
         try withConfigurationWriteLock(at: url) {
             guard try Self.read(from: url) == previous else { throw PreferenceError.changedOnDisk }
+            let host = Self.hostActionsLocation(for: url)
             let advanced = Self.advancedLocation(for: url)
-            let destination = version >= 2 || FileManager.default.fileExists(atPath: advanced.path) ? advanced : url
+            let destination =
+                if version >= 3 || FileManager.default.fileExists(atPath: host.path) {
+                    host
+                } else if version >= 2 || FileManager.default.fileExists(atPath: advanced.path) { advanced } else {
+                    url
+                }
             try data.write(to: destination, options: .atomic)
         }
     }

@@ -80,6 +80,8 @@ def convert(data):
 def write_profile(profile, target, *, automatic):
     if automatic:
         base = target
+        if base.with_name("buttons-v3.json").exists():
+            raise ValueError("目标已有键位配置。请用 --output 选择新文件，不会替换已有编辑。")
         advanced = base.with_name("buttons-v2.json")
         target = advanced if advanced.exists() or profile["version"] == 2 else base
         if profile["version"] == 2 and base.exists() and not advanced.exists():

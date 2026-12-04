@@ -59,6 +59,7 @@ extension RemoteProfile {
             next.applications?.removeValue(forKey: id)
         case .action(let app, let button, let gesture, let value):
             guard button != .voice else { throw PreferenceError.changedOnDisk }
+            if value?.kind == .vorsmate { next.version = 3 }
             if let app {
                 try next.changeOverride(app, button) { $0.actions[gesture.rawValue] = value }
             } else {
@@ -75,7 +76,7 @@ extension RemoteProfile {
         }
         if next.applications?.isEmpty == true { next.applications = nil }
         if next.applications != nil || next.buttons.values.contains(where: { $0.hold != nil }) {
-            next.version = 2
+            next.version = max(next.version, 2)
         }
         try next.validate()
         return next

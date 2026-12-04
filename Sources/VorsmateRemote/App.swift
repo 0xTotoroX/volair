@@ -37,6 +37,13 @@ final class RemoteApp: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
                 return
             }
+            if embeddedEditor && CommandLine.arguments.contains("--host-actions-v1") {
+                monitor.performHostAction = { action in
+                    var data = try JSONEncoder().encode(RemoteEditorReply.perform(action))
+                    data.append(0x0a)
+                    try FileHandle.standardOutput.write(contentsOf: data)
+                }
+            }
             monitor.onActiveProfileChanged = { [weak self] name in
                 let sanitized =
                     name

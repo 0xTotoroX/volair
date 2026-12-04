@@ -3,6 +3,49 @@ import Foundation
 import Testing
 import VorsmateCore
 
+@Test("Vorsmate 键位保存到独立档案，保留旧配置和无发送按键权限时的动作")
+func hostActionProfile() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "buttons.json")
+    let previous = RemoteProfile()
+    try previous.save(replacing: previous, at: url)
+    let oldData = try Data(contentsOf: url)
+    let original = try previous.applying(.hold(app: nil, button: .power, mode: .repeatSingle))
+    var profile = try original.applying(
+        .action(app: nil, button: .power, gesture: .single, value: .init(hostAction: .power(.restart))))
+    profile = try profile.applying(.addApp(id: "com.example.browser", name: "浏览器"))
+    #expect(profile.version == 3)
+    try profile.save(replacing: previous, at: url)
+    #expect(try Data(contentsOf: url) == oldData)
+    #expect(FileManager.default.fileExists(atPath: RemoteProfile.hostActionsLocation(for: url).path))
+    let saved = try RemoteProfile.read(from: url)
+    #expect(saved == profile)
+    #expect(saved.action(for: .ok, gesture: .single) == previous.action(for: .ok, gesture: .single))
+    #expect(saved.deviceMap(canPost: false)[UInt64(7) << 32 | UInt64(RemoteButton.power.usage)] == 0)
+
+    let reply = RemoteEditorReply.perform(.power(.restart))
+    let decoded = try JSONDecoder().decode(RemoteEditorReply.self, from: JSONEncoder().encode(reply))
+    guard case .perform(let received) = decoded else {
+        Issue.record("未收到宿主动作")
+        return
+    }
+    #expect(received == .power(.restart))
+}
+
+@Test("旧连发设置遇到宿主动作时按住只执行一次")
+func hostActionDoesNotRepeat() throws {
+    var profile = try RemoteProfile().applying(
+        .action(app: nil, button: .power, gesture: .single, value: .init(hostAction: .power(.shutdown))))
+    profile = try profile.applying(.hold(app: nil, button: .power, mode: .repeatSingle))
+    var gestures = RemoteGestures()
+    #expect(gestures.ingest([.power], at: 0, profile: profile).isEmpty)
+    #expect(gestures.advance(to: profile.longMilliseconds) == [RemoteStroke(.power, .single)])
+    #expect(gestures.advance(to: profile.longMilliseconds + 1000).isEmpty)
+    #expect(gestures.ingest([], at: profile.longMilliseconds + 1100, profile: profile).isEmpty)
+}
+
 @Test("应用只覆盖指定手势，显式无动作、恢复继承和移除方案可区分")
 func applicationInheritance() throws {
     let id = "com.example.browser"

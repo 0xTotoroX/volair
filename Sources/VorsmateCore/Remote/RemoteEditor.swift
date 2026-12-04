@@ -37,6 +37,7 @@ package struct RemoteEditorState: Codable, Equatable {
 package enum RemoteEditorReply: Codable {
     case state(RemoteEditorState)
     case saved(UUID, state: RemoteEditorState, error: String?)
+    case perform(RemoteHostAction)
 }
 
 extension RemoteProfile {

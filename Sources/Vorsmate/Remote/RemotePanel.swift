@@ -22,6 +22,7 @@ struct RemotePanel: View {
     @Binding var page: RemotePanelPage
     @Binding var gesture: RemoteGesture
     @Binding var appID: String?
+    @ObservedObject var model: AppModel
     let protectInteraction: (Bool) -> Void
     var backTitle = "Vorsmate"
     var onOpenTypeless: (() -> Void)? = nil
@@ -231,6 +232,10 @@ struct RemotePanel: View {
             let override = appID.flatMap { state.profile.applications?[$0]?.buttons[key.rawValue] }
             let saved = binding[gesture]
             let action = saved.editableAction
+            let selectedTitle = action.kind == .vorsmate ? action.title : action.kind.title
+            let menuTitle =
+                appID != nil && override?.actions[gesture.rawValue] == nil
+                ? "沿用默认 · " + selectedTitle : selectedTitle
             PanelSectionCard {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -238,11 +243,14 @@ struct RemotePanel: View {
                         Spacer()
                         PanelChoiceMenu(
                             title: "按键动作",
-                            current: appID != nil && override?.actions[gesture.rawValue] == nil
-                                ? "沿用默认 · " + action.kind.title : action.kind.title
+                            current: menuTitle.count > 22 ? String(menuTitle.prefix(22)) + "…" : menuTitle
                         ) {
                             if appID != nil {
                                 Button("沿用默认动作") { setAction(nil, key: key, revision: state.revision) }
+                            }
+                            if plugin.supportsHostActions {
+                                Menu("Vorsmate") { hostActionMenu(key, revision: state.revision) }
+                                    .accessibilityIdentifier("remote.hostActions")
                             }
                             ForEach(RemoteAction.Kind.choices, id: \.self) { kind in
                                 Button(kind.title) { choose(kind, key: key, revision: state.revision) }
@@ -291,14 +299,18 @@ struct RemotePanel: View {
                                     plugin.configure(
                                         .hold(app: appID, button: key, mode: mode), revision: state.revision)
                                 }.disabled(
-                                    (mode == .repeatSingle && binding.single.kind == .none)
-                                        || (mode == .repeatLong && binding.long.kind == .none))
+                                    (mode == .repeatSingle && !binding.single.canRepeat)
+                                        || (mode == .repeatLong && !binding.long.canRepeat))
                             }
                         }.accessibilityIdentifier("remote.hold")
                     }
                     if let mode = binding.hold, mode != .once {
                         let repeated = mode == .repeatSingle ? binding.single : binding.long
-                        Text(repeated.kind == .none ? "先设置要连发的动作" : "按住后连续执行「" + repeated.title + "」，松手停止")
+                        let note =
+                            if repeated.kind == .none { "先设置要连发的动作" } else if repeated.canRepeat {
+                                "按住后连续执行「" + repeated.title + "」，松手停止"
+                            } else { "按住只执行一次「" + repeated.title + "」" }
+                        Text(note)
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     if binding.rapid {
@@ -307,6 +319,66 @@ struct RemotePanel: View {
                 }
                 .padding(14)
             }.disabled(plugin.pending != nil || state.problem != nil)
+        }
+    }
+
+    @ViewBuilder
+    private func hostActionMenu(_ key: RemoteButton, revision: UUID?) -> some View {
+        hostActionButton(.screenshot, key: key, revision: revision)
+        hostActionButton(.cleanup, key: key, revision: revision)
+        hostActionButton(.toggleKeepAwake, key: key, revision: revision)
+        hostActionButton(.cover, key: key, revision: revision)
+        Menu("网盘") {
+            hostActionButton(.drive(open: true), key: key, revision: revision)
+            hostActionButton(.drive(open: false), key: key, revision: revision)
+        }
+        let fans = model.fan.snapshot.fans
+        Menu("风扇") {
+            if let fan = fans.first, fans.count == 1 {
+                fanActions(fan.id, label: nil, key: key, revision: revision)
+            } else {
+                ForEach(fans) { fan in
+                    let label = "风扇 \(fan.id + 1)"
+                    Menu(label) { fanActions(fan.id, label: label, key: key, revision: revision) }
+                }
+            }
+        }
+        .disabled(fans.isEmpty)
+        ForEach(Channel.allCases) { channel in
+            Menu(channel.title) {
+                ForEach(RemoteHostAction.DeviceMode.allCases, id: \.self) { mode in
+                    hostActionButton(.deviceMode(channel, mode), title: mode.title, key: key, revision: revision)
+                }
+                if let snapshot = model.controllers.first(where: { $0.channel == channel })?.snapshot {
+                    ForEach(snapshot.sources.filter { snapshot.isAvailable($0.id) }) { source in
+                        hostActionButton(
+                            .selectDevice(channel, id: source.id), title: source.name, label: source.name,
+                            key: key, revision: revision)
+                    }
+                }
+            }
+        }
+        Menu("电源") {
+            ForEach(ShutdownAction.allCases, id: \.self) { action in
+                hostActionButton(.power(action), key: key, revision: revision)
+            }
+            hostActionButton(.cancelPower, key: key, revision: revision)
+        }
+    }
+
+    private func fanActions(_ id: Int, label: String?, key: RemoteButton, revision: UUID?) -> some View {
+        ForEach(RemoteHostAction.FanPreset.allCases, id: \.self) { preset in
+            hostActionButton(
+                .fan(id: id, preset: preset), title: preset.title, label: label, key: key, revision: revision)
+        }
+    }
+
+    private func hostActionButton(
+        _ action: RemoteHostAction, title: String? = nil, label: String? = nil, key: RemoteButton, revision: UUID?
+    ) -> some View {
+        Button(title ?? action.title(label: label)) {
+            cancelCapture()
+            setAction(RemoteAction(hostAction: action, label: label), key: key, revision: revision)
         }
     }
 
