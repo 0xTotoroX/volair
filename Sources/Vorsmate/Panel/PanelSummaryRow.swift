@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 共用标题与读数、设备选择入口和行内命令的中性底面，以及分组卡片、展开卡片与提示。
+// [OUTPUT]: 共用标题与读数、设备选择与行内命令的系统玻璃底面，以及分组卡片、展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -209,21 +209,39 @@ struct PanelRowContent: View {
 struct PanelControlSurface: ViewModifier {
     var horizontalPadding: CGFloat = 9
     var highlighted = false
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        content
+        let label =
+            content
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, horizontalPadding)
             .frame(minHeight: 24)
             .background {
-                if reduceTransparency { shape.fill(Color(nsColor: .controlBackgroundColor)) }
-                shape.fill(Color.primary.opacity(highlighted ? 0.12 : 0.06))
+                if highlighted && enabled { shape.fill(Color.primary.opacity(0.06)) }
             }
-            .overlay { shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.10), lineWidth: 1) }
             .contentShape(shape)
+
+        Group {
+            if #available(macOS 26.0, *), !reduceTransparency {
+                label.glassEffect(.regular.interactive(enabled), in: shape)
+            } else {
+                label.background(
+                    reduceTransparency
+                        ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor))
+                        : AnyShapeStyle(.regularMaterial),
+                    in: shape)
+            }
+        }
+        .overlay {
+            if reduceTransparency || contrast == .increased {
+                shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.12), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
