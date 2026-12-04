@@ -93,13 +93,9 @@ struct TranslationSectionView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
 
-                Divider().padding(.horizontal, 12)
-
                 engineRow
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-
-                Divider().padding(.horizontal, 12)
 
                 targetLanguageRow
                     .padding(.horizontal, 12)

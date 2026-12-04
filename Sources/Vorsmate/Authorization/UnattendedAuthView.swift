@@ -47,7 +47,6 @@ struct UnattendedAuthSummary: View {
             PanelActionSummaryRow(
                 title: PluginID.unattendedAuth.title,
                 symbol: controller.isEnabled ? "lock.shield.fill" : PluginID.unattendedAuth.symbol,
-                symbolColor: controller.isEnabled ? Color.accentColor : Color.primary,
                 status: statusText,
                 statusSymbol: statusSymbol,
                 statusColor: statusColor,
@@ -242,9 +241,6 @@ struct UnattendedAuthView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     PanelSectionCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            let hasControlsAboveOptions =
-                                showsPasswordEditor || !controller.accessibilityTrusted
-                                || (!controller.isEnabled && !controller.offersSessionRestore)
                             if showsPasswordEditor {
                                 passwordBar
                             }
@@ -255,10 +251,6 @@ struct UnattendedAuthView: View {
 
                             if !controller.isEnabled && !controller.offersSessionRestore {
                                 deadlineBar.disabled(controller.isStarting)
-                            }
-
-                            if hasControlsAboveOptions {
-                                Divider()
                             }
 
                             approvalOptionsSection
@@ -606,21 +598,18 @@ struct UnattendedAuthView: View {
                         key: \.approvePrivacySettings,
                         id: "privacySettings"
                     )
-                    Divider()
                     approvalOptionRow(
                         "软件权限许可",
                         hint: "应用访问提醒事项、文件等系统许可弹窗",
                         key: \.approveAppPermissions,
                         id: "appPermissions"
                     )
-                    Divider()
                     approvalOptionRow(
                         "密码与通行密钥",
                         hint: "通行密钥、Apple 密码及应用内验证",
                         key: \.approveCredentialAndAppAuth,
                         id: "credentialAndAppAuth"
                     )
-                    Divider()
                     approvalOptionRow(
                         "已弹出的请求",
                         hint: "开启前屏幕上已出现的弹窗",
@@ -697,11 +686,9 @@ struct UnattendedAuthView: View {
 
             if let current = controller.currentSession, !current.events.isEmpty {
                 sessionRow(current, isCurrent: true)
-                if !controller.history.isEmpty { Divider() }
             }
 
-            ForEach(Array(controller.history.enumerated()), id: \.element.id) { index, session in
-                if index > 0 { Divider() }
+            ForEach(controller.history) { session in
                 sessionRow(session, isCurrent: false)
             }
         }

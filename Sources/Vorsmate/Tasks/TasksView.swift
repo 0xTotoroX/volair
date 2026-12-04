@@ -264,7 +264,6 @@ struct TasksDetailView: View {
                 .disabled(model.mutating)
             }
             .buttonStyle(.plain)
-            .overlay(alignment: .bottom) { Divider() }
             if let notice = drafts[target]?.notice {
                 Text(notice).font(.caption).foregroundStyle(.secondary)
             }

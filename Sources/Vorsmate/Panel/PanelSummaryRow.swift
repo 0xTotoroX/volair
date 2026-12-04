@@ -18,7 +18,6 @@ extension EnvironmentValues {
 struct PanelSummaryRow: View {
     let title: String
     let symbol: String
-    var symbolColor: Color = .primary
     let status: String
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
@@ -46,7 +45,7 @@ struct PanelSummaryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             PanelRowContent(
-                title: title, symbol: symbol, symbolColor: symbolColor, status: status,
+                title: title, symbol: symbol, status: status,
                 statusSymbol: statusSymbol, statusColor: statusColor, value: showsSelection ? nil : value,
                 valueColor: valueColor)
             if showsSelection {
@@ -87,7 +86,6 @@ struct PanelSummaryRow: View {
 struct PanelActionSummaryRow<Trailing: View>: View {
     let title: String
     let symbol: String
-    var symbolColor: Color = .primary
     let status: String
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
@@ -148,7 +146,7 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     private var summaryContent: some View {
         HStack(spacing: 8) {
             PanelRowContent(
-                title: title, symbol: symbol, symbolColor: symbolColor, status: statusBelowControls ? "" : status,
+                title: title, symbol: symbol, status: statusBelowControls ? "" : status,
                 statusSymbol: statusSymbol, statusColor: statusColor, value: value)
             if showsDetailIndicator {
                 Image(systemName: "chevron.right")
@@ -164,7 +162,6 @@ struct PanelActionSummaryRow<Trailing: View>: View {
 struct PanelRowContent: View {
     let title: String
     let symbol: String
-    var symbolColor: Color = .primary
     let status: String
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
@@ -175,7 +172,7 @@ struct PanelRowContent: View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 18))
-                .foregroundStyle(symbolColor)
+                .foregroundStyle(.primary)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

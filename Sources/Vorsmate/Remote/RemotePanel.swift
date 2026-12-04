@@ -158,7 +158,6 @@ struct RemotePanel: View {
                             }
                         ).accessibilityLabel("\(key.name)，\(value)").accessibilityIdentifier(
                             "remote.key.\(key.rawValue)")
-                        if key != buttons.last { Divider().padding(.horizontal, 14) }
                     }
                 }
             }
@@ -227,7 +226,6 @@ struct RemotePanel: View {
                         ) {
                             if appID != nil {
                                 Button("沿用默认动作") { setAction(nil, key: key, revision: state.revision) }
-                                Divider()
                             }
                             ForEach(RemoteAction.Kind.choices, id: \.self) { kind in
                                 Button(kind.title) { choose(kind, key: key, revision: state.revision) }
@@ -235,7 +233,6 @@ struct RemotePanel: View {
                         }.fixedSize().accessibilityIdentifier("remote.action")
                     }
                     if let revision = recording {
-                        Divider()
                         HStack {
                             KeyRecorder { captured in
                                 guard recording != nil else { return }
@@ -245,7 +242,6 @@ struct RemotePanel: View {
                             Button("取消") { cancelCapture() }
                         }
                     } else if action.kind == .shortcut {
-                        Divider()
                         HStack {
                             Text("快捷键")
                             Spacer()
@@ -272,7 +268,6 @@ struct RemotePanel: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
-                    Divider()
                     HStack {
                         Text("按住时")
                         Spacer()
@@ -284,7 +279,6 @@ struct RemotePanel: View {
                                     plugin.configure(
                                         .hold(app: appID, button: key, mode: nil), revision: state.revision)
                                 }
-                                Divider()
                             }
                             ForEach(RemoteHoldMode.allCases, id: \.self) { mode in
                                 Button(mode.title) {
@@ -335,7 +329,6 @@ struct RemotePanel: View {
                     ForEach(maps.keys.sorted(), id: \.self) { id in
                         Button(maps[id]?.name ?? id) { appID = id }
                     }
-                    Divider()
                     Button("添加应用方案…") {
                         guard let app = pickApplication() else { return }
                         if maps[app.id] != nil {

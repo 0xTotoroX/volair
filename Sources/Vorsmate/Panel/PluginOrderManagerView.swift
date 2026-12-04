@@ -54,9 +54,6 @@ struct PluginOrderManagerView: View {
                                         let enabled = model.enabledPlugins.contains(id)
                                         let canMoveUp = category.canReorder(id) && index > 0
                                         let canMoveDown = index < movableCount - 1
-                                        if index > 0 {
-                                            Divider().padding(.horizontal, 14)
-                                        }
                                         HStack(spacing: 10) {
                                             Image(systemName: id.symbol)
                                                 .font(.system(size: 14))

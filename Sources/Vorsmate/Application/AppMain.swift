@@ -338,7 +338,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 title: model.shutdown.menuBarTitle ?? model.shutdown.status, action: nil, keyEquivalent: "")
             statusItem.isEnabled = false
             menu.addItem(statusItem)
-            menu.addItem(.separator())
             let cancelItem = NSMenuItem(
                 title: "取消\(action.title)",
                 action: #selector(cancelShutdownFromMenu),
@@ -347,13 +346,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             cancelItem.target = self
             cancelItem.isEnabled = true
             menu.addItem(cancelItem)
-            if hasUnattended { menu.addItem(.separator()) }
         }
         if hasUnattended {
             let statusItem = NSMenuItem(title: model.unattendedAuth.fullStatusText, action: nil, keyEquivalent: "")
             statusItem.isEnabled = false
             menu.addItem(statusItem)
-            if !hasShutdown { menu.addItem(.separator()) }
             let disableItem = NSMenuItem(
                 title: "关闭无人值守授权",
                 action: #selector(disableUnattendedAuthFromMenu),
