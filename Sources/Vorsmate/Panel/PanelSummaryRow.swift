@@ -1,8 +1,9 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 共用标题与读数、设备选择与行内命令的系统玻璃底面，以及分组卡片、展开卡片与提示。
+// [OUTPUT]: 共用标题、单色线框图标与读数，行内命令的系统玻璃底面，以及分组卡片、展开卡片与提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
+import VorsmateCore
 
 private struct PanelRowHorizontalPaddingKey: EnvironmentKey {
     static let defaultValue: CGFloat = 20
@@ -171,11 +172,65 @@ struct PanelModuleIcon: View {
         Group {
             if let image {
                 Image(nsImage: image).resizable().scaledToFit().frame(width: size, height: size)
+            } else if let outline = PanelOutlineIcon(symbol: symbol) {
+                outline.stroke(style: StrokeStyle(lineWidth: size / 12, lineCap: .round, lineJoin: .round))
+                    .frame(width: size, height: size)
             } else {
                 Image(systemName: symbol).font(.system(size: size))
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+private enum PanelOutlineIcon: Shape {
+    case windowDrag, coverArchive, missionControlClose
+
+    init?(symbol: String) {
+        switch symbol {
+        case PluginID.windowDrag.symbol: self = .windowDrag
+        case PluginID.coverArchive.symbol: self = .coverArchive
+        case PluginID.missionControlClose.symbol: self = .missionControlClose
+        default: return nil
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func line(_ points: (CGFloat, CGFloat)...) {
+            path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+        }
+
+        switch self {
+        case .windowDrag:
+            line((9, 2), (9, 16))
+            line((2, 9), (16, 9))
+            line((6.5, 4.5), (9, 2), (11.5, 4.5))
+            line((6.5, 13.5), (9, 16), (11.5, 13.5))
+            line((4.5, 6.5), (2, 9), (4.5, 11.5))
+            line((13.5, 6.5), (16, 9), (13.5, 11.5))
+        case .coverArchive:
+            line((2, 5), (8, 5))
+            line((2, 8), (8, 8))
+            line((2, 11), (6, 11))
+            path.addEllipse(in: CGRect(x: 7, y: 12, width: 5, height: 4))
+            line((12, 14), (12, 3))
+            path.addQuadCurve(to: CGPoint(x: 16.5, y: 7), control: CGPoint(x: 16.5, y: 3))
+        case .missionControlClose:
+            line((3, 8), (3, 4))
+            path.addQuadCurve(to: CGPoint(x: 4.5, y: 2.5), control: CGPoint(x: 3, y: 2.5))
+            path.addLine(to: CGPoint(x: 15, y: 2.5))
+            path.addQuadCurve(to: CGPoint(x: 16.5, y: 4), control: CGPoint(x: 16.5, y: 2.5))
+            path.addLine(to: CGPoint(x: 16.5, y: 12))
+            path.addQuadCurve(to: CGPoint(x: 15, y: 13.5), control: CGPoint(x: 16.5, y: 13.5))
+            path.addLine(to: CGPoint(x: 10, y: 13.5))
+            path.addEllipse(in: CGRect(x: 1.5, y: 10, width: 6.5, height: 6.5))
+            line((3.75, 12.25), (5.75, 14.25))
+            line((5.75, 12.25), (3.75, 14.25))
+        }
+        return path.applying(
+            CGAffineTransform(scaleX: rect.width / 18, y: rect.height / 18)
+                .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
     }
 }
 

@@ -24,7 +24,8 @@ struct WindowDragSectionView: View {
             statusColor: monitor.status.needsAttention ? .red : .secondary, value: nil
         ) {
             if monitor.status == .permissionRequired {
-                Button("辅助功能") { monitor.openAccessibilitySettings() }
+                Button("打开设置") { monitor.openAccessibilitySettings() }
+                    .accessibilityLabel("打开辅助功能设置")
                     .accessibilityIdentifier("windowDrag.permission")
             } else if monitor.status == .unavailable {
                 Button("重试") { monitor.refresh() }

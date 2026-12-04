@@ -59,12 +59,7 @@ struct UnattendedAuthSummary: View {
                 accessibilityValue: controller.isEnabled ? controller.fullStatusText : statusText,
                 open: open
             ) {
-                if controller.isEnabled && !controller.accessibilityTrusted {
-                    PanelChoiceMenu(title: "授权操作", current: "授权操作") {
-                        Button("打开辅助功能设置") { controller.openAccessibilitySettings() }
-                        Button("关闭无人值守授权") { controller.disable(reason: .manual) }
-                    }
-                } else if controller.isEnabled {
+                if controller.isEnabled {
                     Button("关闭") {
                         controller.disable(reason: .manual)
                     }

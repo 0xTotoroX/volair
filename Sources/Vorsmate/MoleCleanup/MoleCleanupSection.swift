@@ -76,7 +76,8 @@ struct MoleCleanupSection: View {
             }
             if model.failed {
                 PanelInlineNotice(text: model.status, isError: true)
-                    .padding(.horizontal, padding)
+                    .padding(.leading, padding + PanelRowContent.titleInset)
+                    .padding(.trailing, padding)
                     .padding(.bottom, 12)
             }
         }

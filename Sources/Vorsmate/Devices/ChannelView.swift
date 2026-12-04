@@ -101,16 +101,6 @@ struct ChannelView: View {
                     .foregroundStyle(.secondary)
                     .padding(.leading, SourceList.titleInset)
                     .padding(.vertical, 6)
-            } else if controller.mode == "off" {
-                Text("由系统管理，点击项目将切换并锁定")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, SourceList.titleInset)
-            } else if controller.mode == "auto", controller.policy.priority.count > 1 {
-                Text("拖动项目可调整自动切换优先级")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, SourceList.titleInset)
             }
         }
     }

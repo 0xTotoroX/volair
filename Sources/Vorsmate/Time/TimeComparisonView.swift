@@ -148,7 +148,15 @@ struct TimeComparisonView: View {
             editingRegion = region
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13)).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(title).font(.system(size: 13)).foregroundStyle(.secondary)
+                    if active {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                }
                 Text(reading.time).font(.system(size: 26, weight: .medium)).monospacedDigit()
                 if showsDate {
                     Text("\(reading.month)月\(reading.day)日").font(.system(size: 13)).foregroundStyle(.secondary)
@@ -157,20 +165,13 @@ struct TimeComparisonView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, clockHorizontalPadding)
             .padding(.vertical, 7)
-            .background(
-                active ? Color.accentColor.opacity(0.08) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(active ? Color.accentColor.opacity(0.32) : Color.clear, lineWidth: 1)
-            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("对齐\(title)日期和时间 · \(reading.abbreviation)")
         .accessibilityLabel("编辑\(title)时间")
         .accessibilityValue("\(reading.date) \(reading.time)")
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("time.\(region.rawValue)")
     }
 
