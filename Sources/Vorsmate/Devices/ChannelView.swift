@@ -14,11 +14,7 @@ struct ChannelView: View {
     private var status: String {
         if controller.suspended { return "已暂停" }
         if controller.recovering { return "恢复中" }
-        switch controller.mode {
-        case "auto": return "自动"
-        case "locked": return controller.waitingName == nil ? "已锁定" : "等待接入"
-        default: return "关闭"
-        }
+        return ""
     }
     private var currentName: String { controller.snapshot.selected?.name ?? "暂无可用项目" }
     private var modeTitle: String {
@@ -39,12 +35,12 @@ struct ChannelView: View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: controller.channel.title, symbol: controller.channel.symbol, status: status,
-                statusSymbol: controller.mode == "locked" && !controller.recovering && !controller.suspended
-                    ? "lock.fill" : nil,
                 value: currentName,
                 pending: controller.pending,
                 summaryIdentifier: "selection.\(controller.channel.rawValue)",
-                accessibilityValue: "\(currentName)，\(status)，\(expanded ? "已展开" : "已收起")",
+                accessibilityValue: [currentName, status, expanded ? "已展开" : "已收起"]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "，"),
                 open: { expanded.toggle() }
             ) {
                 modeMenu

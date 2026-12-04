@@ -15,7 +15,7 @@ struct WindowDragSectionView: View {
     private var statusText: String {
         switch monitor.status {
         case .inactive: "已停用"
-        case .ready: "按住修饰键，左键拖动"
+        case .ready: ""
         case .permissionRequired: "需要辅助功能权限"
         case .unavailable: "鼠标监听未启动"
         }
@@ -33,7 +33,7 @@ struct WindowDragSectionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.windowDrag.title)
-            .accessibilityValue("\(statusText)，\(expanded ? "已展开" : "已收起")")
+            .accessibilityValue([statusText, expanded ? "已展开" : "已收起"].filter { !$0.isEmpty }.joined(separator: "，"))
             .accessibilityIdentifier("windowDrag.expand")
 
             if expanded {

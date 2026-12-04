@@ -22,7 +22,7 @@ final class CoverArchiveModel: ObservableObject, VorsmatePlugin {
 
         var status: String {
             switch self {
-            case .idle: "Apple Music → Eagle"
+            case .idle: ""
             case .saving: "正在收藏"
             case .saved: "已收藏"
             case .duplicate: "封面已存在"
@@ -98,7 +98,9 @@ struct CoverArchiveSection: View {
                 title: model.id.title, symbol: model.id.symbol, status: model.phase.status,
                 statusColor: model.phase.indicator == .error ? .red : .secondary, value: nil,
                 pending: model.phase == .saving, summaryIdentifier: "coverArchive.expand",
-                accessibilityValue: "\(model.phase.status)，\(expanded ? "已展开" : "已收起")",
+                accessibilityValue: [model.phase.status, expanded ? "已展开" : "已收起"]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "，"),
                 open: detail == nil ? nil : { expanded.toggle() }
             ) {
                 Button("收藏") { model.save() }

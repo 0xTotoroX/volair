@@ -36,7 +36,7 @@ private struct MissionControlCloseSection: View {
 
     private var subtitle: String {
         switch monitor.status {
-        case .ready: "移到窗口预览，点左上角 × 关闭"
+        case .ready: ""
         case .permissionRequired: "需要辅助功能权限"
         case .unavailable: "鼠标监听未启动"
         case .inactive: "已停用"

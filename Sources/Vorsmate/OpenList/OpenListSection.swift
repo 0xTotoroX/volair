@@ -165,12 +165,14 @@ struct OpenListSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             let volumes = model.status.map { "\($0.mounted) / \($0.total) 卷" }
+            let notice = model.pending != nil || model.error != nil ? model.summary : ""
             PanelActionSummaryRow(
-                title: model.id.title, symbol: model.id.symbol, status: model.summary,
+                title: model.id.title, symbol: model.id.symbol, status: notice,
                 statusColor: model.indicator == .error ? .red : .secondary,
                 value: volumes, pending: model.pending != nil,
                 summaryIdentifier: "openList.expand",
-                accessibilityValue: [model.summary, volumes, expanded ? "已展开" : "已收起"].compactMap { $0 }
+                accessibilityValue: [notice, volumes, expanded ? "已展开" : "已收起"].compactMap { $0 }
+                    .filter { !$0.isEmpty }
                     .joined(separator: "，"),
                 open: { expanded.toggle() }
             ) {
