@@ -1,5 +1,5 @@
 // [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与 NSWorkspace 打开回调。
-// [OUTPUT]: 面板可见时轮询、Project 待办投影、完成写入与行移除，以及速记保存回执。
+// [OUTPUT]: 面板可见时轮询、Project 待办投影、按清单写入权限更新事项，以及速记保存回执。
 // [POS]: AppModel 装配的可选工具模块；默认关闭，停用时立即取消全部轮询与在途请求。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -140,6 +140,10 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         beforeRemoving: @escaping @MainActor () async -> Void = {},
         onFinished: @escaping @MainActor () -> Void = {}
     ) {
+        guard isWritable(listID: item.listID) else {
+            onFinished()
+            return
+        }
         mutate(
             onSaved: { [weak self] in
                 await beforeRemoving()
@@ -152,7 +156,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
 
     func addItem(title: String, listID: String, onSaved: @escaping @MainActor () -> Void = {}) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, projection.projectLists.contains(where: { $0.id == listID }) else { return }
+        guard !trimmed.isEmpty, isWritable(listID: listID) else { return }
         guard active, !mutating else { return }
         let creation = PendingCreation(listID: listID, title: trimmed)
         let requestID = pendingCreations[creation] ?? UUID()
@@ -169,11 +173,15 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
 
     func renameItem(_ item: ReminderItem, to title: String, onSaved: @escaping @MainActor () -> Void) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, isWritable(listID: item.listID) else { return }
         let edited = item.replacingDisplayTitle(with: trimmed)
         mutate(onSaved: onSaved) { [client] in
             try await client.renameItem(itemID: item.id, title: edited, expectedTitle: item.title)
         }
+    }
+
+    private func isWritable(listID: String?) -> Bool {
+        projection.projectLists.contains { $0.id == listID && $0.writable }
     }
 
     private func mutate(
