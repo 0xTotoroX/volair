@@ -178,7 +178,10 @@ struct PluginPreferencesTests {
         #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .githubContributions])
         #expect(PluginCategory.tasks.orderedPlugins(in: before) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: category, by: -1) == prefs.pluginOrder)
-        #expect(prefs.reorderedPluginOrder(moving: .weather, within: category, by: 1) == prefs.pluginOrder)
+        #expect(
+            prefs.reorderedPluginOrder(
+                moving: .weather, within: category, by: 1, available: [.time, .weather, .markets])
+                == prefs.pluginOrder)
         prefs.pluginOrder = prefs.reorderedPluginOrder(moving: .time, within: category, by: -1)
         let after = prefs.resolvedOrder(from: PluginID.allCases)
         #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .githubContributions])

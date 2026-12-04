@@ -55,11 +55,13 @@ struct PluginOrderManagerView: View {
                                         let canMoveUp = category.canReorder(id) && index > 0
                                         let canMoveDown = index < movableCount - 1
                                         HStack(spacing: 10) {
-                                            Image(systemName: id.symbol)
-                                                .font(.system(size: 14))
-                                                .foregroundStyle(enabled ? .primary : .tertiary)
-                                                .frame(width: 20)
-                                                .accessibilityHidden(true)
+                                            PanelModuleIcon(
+                                                symbol: id.symbol,
+                                                image: id == .githubContributions ? PanelModuleIcon.github : nil,
+                                                size: 14
+                                            )
+                                            .foregroundStyle(enabled ? .primary : .tertiary)
+                                            .frame(width: 20)
                                             Text(id.title)
                                                 .font(.callout)
                                                 .foregroundStyle(enabled ? .primary : .secondary)
