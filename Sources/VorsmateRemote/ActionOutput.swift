@@ -10,7 +10,11 @@ enum ActionOutput {
     private static let modifierSettleTime = Duration.milliseconds(8)
     private static let chordKeyHoldTime = Duration.milliseconds(45)
 
-    static func send(_ action: RemoteAction, shouldAbort: @MainActor () -> Bool = { false }) async throws {
+    static func send(
+        _ action: RemoteAction,
+        performHostAction: (@MainActor (RemoteHostAction) throws -> Void)?,
+        shouldAbort: @MainActor () -> Bool
+    ) async throws {
         switch action.kind {
         case .none: return
         case .openApplication:
@@ -32,6 +36,12 @@ enum ActionOutput {
         case .playPause: try media(16)
         case .previousTrack: try media(18)
         case .nextTrack: try media(17)
+        case .vorsmate:
+            guard !shouldAbort() else { throw CancellationError() }
+            guard let target = action.hostAction, let performHostAction else {
+                throw RemoteError.message("请在 Vorsmate 中使用此动作。")
+            }
+            try performHostAction(target)
         }
     }
 

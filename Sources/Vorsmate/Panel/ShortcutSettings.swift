@@ -5,6 +5,60 @@
 import SwiftUI
 import VorsmateCore
 
+struct ShortcutSettingsView: View {
+    @ObservedObject var model: AppModel
+    let protectInteraction: (Bool) -> Void
+    let openRemoteKeys: () -> Void
+    let back: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
+                    .buttonStyle(PanelBorderlessButtonStyle())
+                    .accessibilityIdentifier("shortcuts.back")
+                Text("快捷键").font(.title2.weight(.semibold))
+            }
+            .padding(.horizontal, 20)
+
+            PanelSectionCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenshotShortcutSettings(model: model.translation, protectInteraction: protectInteraction)
+                    HStack {
+                        Text("窗口拖动").font(.callout)
+                        Spacer(minLength: 8)
+                        PanelChoiceMenu(title: "窗口拖动触发键", current: "设置") {
+                            Picker(
+                                "触发键",
+                                selection: Binding(
+                                    get: { model.windowDrag.modifier }, set: { model.setWindowDragModifier($0) })
+                            ) {
+                                ForEach(WindowDragModifier.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
+                        }
+                        .accessibilityIdentifier("windowDrag.modifier")
+                    }
+                    if model.availablePlugins.contains(.remote) {
+                        HStack {
+                            Text("遥控器").font(.callout)
+                            Spacer(minLength: 8)
+                            Button("键位", action: openRemoteKeys)
+                                .buttonStyle(PanelCommandButtonStyle())
+                                .disabled(!model.enabledPlugins.contains(.remote))
+                                .accessibilityIdentifier("shortcuts.remoteKeys")
+                        }
+                    }
+                }
+                .padding(14)
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 14)
+    }
+}
+
 struct ScreenshotShortcutSettings: View {
     @ObservedObject var model: TranslationModel
     let protectInteraction: (Bool) -> Void

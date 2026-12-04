@@ -19,7 +19,11 @@ struct PanelView: View {
     @State private var remoteAppID: String?
     @State private var remoteGesture = RemoteGesture.single
     @State private var showingTypelessRecovery = false
-    @State private var showingPluginManager = false
+    private enum SettingsPage: Int {
+        case modules = -2
+        case shortcuts = -3
+    }
+    @State private var settingsPage: SettingsPage?
     @State private var contentHeight: CGFloat = 360
 
     init(
@@ -34,7 +38,7 @@ struct PanelView: View {
         self.onHeightChange = onHeightChange
         _expandedSection = State(initialValue: model.previewOptions.initialSection)
         _previewCategoryOverride = State(initialValue: model.previewOptions.initialCategory)
-        _showingPluginManager = State(initialValue: model.previewOptions.pluginManager)
+        _settingsPage = State(initialValue: model.previewOptions.pluginManager ? .modules : nil)
     }
 
     private func activeCategory(in visibleCategories: [PluginCategory]) -> PluginCategory {
@@ -94,7 +98,7 @@ struct PanelView: View {
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if !showingPluginManager, !showingTypelessRecovery,
+                        if settingsPage == nil, !showingTypelessRecovery,
                             remotePage == .home, categories.count > 1
                         {
                             CategoryScrollReceiver { step in
@@ -125,7 +129,7 @@ struct PanelView: View {
                 remotePage = .home
                 remoteGesture = .single
                 showingTypelessRecovery = false
-                showingPluginManager = false
+                settingsPage = nil
                 remoteAppID = nil
             }
         }
@@ -136,15 +140,17 @@ struct PanelView: View {
         ScrollViewReader { scrollProxy in
             ScrollView {
                 Group {
-                    if showingPluginManager && remotePage == .home {
-                        PluginOrderManagerView(
+                    if settingsPage == .modules && remotePage == .home {
+                        PluginOrderManagerView(model: model) { settingsPage = nil }
+                    } else if settingsPage == .shortcuts && remotePage == .home {
+                        ShortcutSettingsView(
                             model: model, protectInteraction: protectInteraction,
                             openRemoteKeys: {
                                 remoteAppID = nil
                                 remotePage = .overview
                             }
                         ) {
-                            showingPluginManager = false
+                            settingsPage = nil
                         }
                     } else if showingTypelessRecovery {
                         TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
@@ -155,8 +161,9 @@ struct PanelView: View {
                     } else {
                         RemotePanel(
                             plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
+                            model: model,
                             protectInteraction: protectInteraction,
-                            backTitle: showingPluginManager ? "功能模块" : "Vorsmate",
+                            backTitle: settingsPage == .shortcuts ? "快捷键" : "Vorsmate",
                             onOpenTypeless: {
                                 expandedSection = nil
                                 model.typelessRecovery.refresh()
@@ -170,7 +177,9 @@ struct PanelView: View {
                         Color.clear.preference(key: PanelHeightKey.self, value: geometry.size.height)
                     })
             }
-            .id(showingPluginManager && remotePage == .home ? -2 : (showingTypelessRecovery ? -1 : remotePage.scrollID))
+            .id(
+                showingTypelessRecovery ? -1 : (remotePage == .home ? settingsPage?.rawValue ?? 0 : remotePage.scrollID)
+            )
             .scrollIndicators(.never)
             .scrollDisabled(contentHeight <= maximumHeight)
             .frame(width: 386, height: min(contentHeight, maximumHeight))
@@ -182,7 +191,7 @@ struct PanelView: View {
                     section != .tasks,
                     remotePage == .home,
                     !showingTypelessRecovery,
-                    !showingPluginManager
+                    settingsPage == nil
                 else { return }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(35))
@@ -213,9 +222,14 @@ struct PanelView: View {
                     Menu {
                         Button("功能模块…") {
                             expandedSection = nil
-                            showingPluginManager = true
+                            settingsPage = .modules
                         }
                         .accessibilityIdentifier("plugins.order")
+                        Button("快捷键…") {
+                            expandedSection = nil
+                            settingsPage = .shortcuts
+                        }
+                        .accessibilityIdentifier("shortcuts.open")
 
                         if model.canManageLogin {
                             Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
@@ -283,7 +297,7 @@ struct PanelView: View {
                             .foregroundStyle(.secondary)
                         Button("功能模块…") {
                             expandedSection = nil
-                            showingPluginManager = true
+                            settingsPage = .modules
                         }
                         .buttonStyle(PanelCommandButtonStyle())
                     }

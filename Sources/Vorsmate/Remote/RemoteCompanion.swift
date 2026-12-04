@@ -14,11 +14,13 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     @Published private(set) var activeProfileLabel: String?
     @Published private(set) var editor: RemoteEditorState?
     @Published private(set) var editorError: String?
+    @Published private(set) var actionError: String?
     @Published private(set) var pending: UUID?
     private var discovery: Task<Void, Never>?
     private var observing = false
     private(set) var face: NSImage?
     var voiceReadiness: (Bool?) -> Void = { _ in }
+    var performHostAction: ((RemoteHostAction) throws -> Void)?
     private let preview: Bool
     private var wanted = false
     private var stopping = false
@@ -118,6 +120,11 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         Bundle(url: url)?.object(forInfoDictionaryKey: "VorsmateRemoteMappingProtocol") as? Int == 1
     }
 
+    var supportsHostActions: Bool {
+        supportsEditor
+            && Bundle(url: url)?.object(forInfoDictionaryKey: "VorsmateRemoteHostActionsProtocol") as? Int == 1
+    }
+
     func beginEditing() {
         observing = true
         editorError = nil
@@ -173,12 +180,21 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
                 editor = state
                 editorError = error
             }
+        case .perform(let action):
+            guard supportsHostActions, let performHostAction else { return }
+            do {
+                try performHostAction(action)
+                actionError = nil
+            } catch {
+                actionError = error.localizedDescription
+            }
         }
     }
 
     private func closeSession() {
         editor = nil
         pending = nil
+        actionError = nil
         stopping = child != nil
         try? control?.close()
         control = nil
@@ -192,6 +208,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         process.executableURL = url.appending(path: "Contents/MacOS/VorsmateRemote")
         process.arguments = preview ? ["--host-v1", "--preview"] : ["--host-v1"]
         if supportsEditor { process.arguments?.append("--editor-v1") }
+        if supportsHostActions { process.arguments?.append("--host-actions-v1") }
         if !preview, managesVoice { process.arguments?.append("--voice-status-v1") }
         process.standardInput = input
         process.standardOutput = output
@@ -265,7 +282,9 @@ struct RemoteRow: View {
         let active = plugin.editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
         let openDefault = { open(nil) }
         PanelActionSummaryRow(
-            title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.status, value: plugin.activeProfileLabel,
+            title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.actionError ?? plugin.status,
+            statusColor: plugin.actionError == nil ? .secondary : .red,
+            value: plugin.activeProfileLabel,
             summaryIdentifier: "remote.open", open: openDefault
         ) {
             PanelChoiceMenu(title: "遥控器预设", current: "预设") {

@@ -74,7 +74,7 @@ public struct RemoteGestures: Sendable {
                     let mode = binding.hold ?? .once
                     let target: RemoteGesture = mode == .repeatSingle ? .single : .long
                     state.holdGesture = binding[target].kind == .none ? nil : target
-                    state.repeats = mode != .once && state.holdGesture != nil
+                    state.repeats = mode != .once && binding[target].canRepeat
                     // Even a disabled repeat target consumes the hold, so release cannot emit another action.
                     if mode != .once || state.holdGesture != nil { state.holdAt = now + profile.longMilliseconds }
                 }
