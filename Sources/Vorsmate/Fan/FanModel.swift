@@ -1,5 +1,5 @@
 // [INPUT]: 可替换风扇驱动、已存档位、保存回调与工作区睡眠 / 唤醒事件。
-// [OUTPUT]: 跨启动恢复、睡眠与关机前释放 / 唤醒或失败恢复、安静读数刷新及独立的回读错误与手动处理状态。
+// [OUTPUT]: 助手就绪后恢复保存档位、睡眠与关机前释放 / 唤醒或失败恢复、安静读数刷新及独立的回读错误与手动处理状态。
 // [POS]: 界面与助手的装配；串行请求和代次检查阻止迟到回读与停用后接管。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -25,6 +25,8 @@ final class FanModel: ObservableObject {
     private let persist: ([Int: FanProfile]) throws -> Void
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private enum RestoreAttempt { case initial, afterDisconnect }
+    private var pendingRestores: [Int: RestoreAttempt] = [:]
     private var operation: Task<Void, Never>?
     private var revision = 0
     private var active = false
@@ -47,6 +49,7 @@ final class FanModel: ObservableObject {
         self.driver = driver ?? (preview ? PreviewFanModelDriver() : SystemFanModelDriver())
     }
     func reloadSavedProfiles(_ profiles: [Int: FanProfile]) {
+        pendingRestores = pendingRestores.filter { savedProfiles[$0.key] == profiles[$0.key] }
         savedProfiles = profiles.filter { $0.value.mode != .system }
     }
     func activate() {
@@ -103,6 +106,10 @@ final class FanModel: ObservableObject {
         authorization()
         if !wasEnabled && helperEnabled {
             restoreSavedProfiles()
+            return
+        }
+        if helperEnabled, !pendingRestores.isEmpty {
+            continueRestore()
             return
         }
         // 状态读取不占用界面的操作状态；在途读数去重，手动切档仍可排队。
@@ -171,6 +178,7 @@ final class FanModel: ObservableObject {
             operationError = FanFailure.notAuthorized.localizedDescription
             return
         }
+        pendingRestores.removeValue(forKey: id)
         let previousSaved = savedProfiles
         var next = savedProfiles
         if profile.mode == .system { next.removeValue(forKey: id) } else { next[id] = profile }
@@ -233,9 +241,13 @@ final class FanModel: ObservableObject {
     private func restoreSavedProfiles() {
         guard active, !sleeping, !releasingForShutdown else { return }
         authorization()
+        pendingRestores = savedProfiles.mapValues { _ in .initial }
+        continueRestore()
+    }
+
+    private func continueRestore() {
         revision &+= 1
         let token = revision
-        let profiles = savedProfiles
         controlConfirmed = !helperEnabled
         busy = true
         updatePolling()
@@ -251,25 +263,19 @@ final class FanModel: ObservableObject {
             }
             do {
                 var failures: [String] = []
+                var waitingForReply = false
                 if self.helperEnabled {
-                    guard self.competingApp == nil else { throw FanFailure.competingTool }
-                    for id in profiles.keys.sorted() {
-                        guard self.active, !self.sleeping, !self.releasingForShutdown, self.revision == token else {
-                            return
-                        }
-                        do {
-                            _ = try await self.driver.request(
-                                FanCommand(action: .configure, fanID: id, profile: profiles[id]))
-                        } catch { failures.append("风扇 \(id + 1)：\(self.commandErrorMessage(error))") }
-                    }
+                    // 先等助手完成首次读数；冷启动连接超时时尚未提交调速。
                     let state = try await self.driver.request(FanCommand(action: .status))
-                    guard self.revision == token, !self.releasingForShutdown else { return }
+                    guard self.revision == token else { return }
                     self.applySnapshot(state)
+                    (failures, waitingForReply) = try await self.applyPendingRestores(token: token)
+                    guard self.revision == token else { return }
                 } else {
                     self.snapshot = try self.driver.read()
                 }
-                self.controlConfirmed = true
-                self.statusReadError = nil
+                self.controlConfirmed = !waitingForReply
+                self.statusReadError = waitingForReply ? FanFailure.connectionTimeout.localizedDescription : nil
                 if !failures.isEmpty {
                     self.operationError = failures.joined(separator: "；")
                 } else if self.operationError == FanFailure.competingTool.localizedDescription {
@@ -277,12 +283,56 @@ final class FanModel: ObservableObject {
                 }
             } catch {
                 guard self.revision == token, !self.releasingForShutdown else { return }
+                if !Self.connectionFailed(error) { self.pendingRestores.removeAll() }
                 self.setReadFailure(error)
                 self.controlConfirmed = false
                 self.readLocal()
             }
         }
     }
+    private func applyPendingRestores(token: Int) async throws -> (failures: [String], disconnected: Bool) {
+        var failures: [String] = []
+        var firstAttemptCurves: [Int] = []
+        for (id, attempt) in pendingRestores.sorted(by: { $0.key < $1.key }) {
+            pendingRestores.removeValue(forKey: id)
+            guard let profile = savedProfiles[id] else { continue }
+            guard competingApp == nil else { throw FanFailure.competingTool }
+            if attempt == .afterDisconnect {
+                if snapshot.profiles[id] == profile { continue }
+                guard snapshot.profiles[id] == nil, snapshot.safetyPause == nil, snapshot.message == nil,
+                    snapshot.fans.first(where: { $0.id == id })?.hardwareMode == 0
+                else {
+                    failures.append("风扇 \(id + 1)：未恢复已保存的曲线，请检查当前控制状态。")
+                    continue
+                }
+            }
+            if attempt == .initial, profile.mode == .curve { firstAttemptCurves.append(id) }
+            do {
+                let state = try await driver.request(FanCommand(action: .configure, fanID: id, profile: profile))
+                guard revision == token else { break }
+                applySnapshot(state)
+            } catch {
+                guard revision == token else { break }
+                if Self.connectionFailed(error) {
+                    // 断连会释放同一连接已接管的其他风扇。仅复查本轮首次提交的曲线。
+                    for curveID in firstAttemptCurves { pendingRestores[curveID] = .afterDisconnect }
+                    if pendingRestores[id] == nil { failures.append("风扇 \(id + 1)：\(commandErrorMessage(error))") }
+                    return (failures, true)
+                }
+                firstAttemptCurves.removeAll { $0 == id }
+                failures.append("风扇 \(id + 1)：\(commandErrorMessage(error))")
+            }
+        }
+        return (failures, false)
+    }
+
+    private static func connectionFailed(_ error: Error) -> Bool {
+        if case FanFailure.connectionTimeout = error { return true }
+        let failure = error as NSError
+        return failure.domain == NSCocoaErrorDomain
+            && (failure.code == NSXPCConnectionInterrupted || failure.code == NSXPCConnectionInvalid)
+    }
+
     private func commandErrorMessage(_ error: Error) -> String {
         if let failure = error as? FanFailure, case .connectionTimeout = failure {
             return "风扇助手未确认此次调速。"
@@ -317,6 +367,7 @@ final class FanModel: ObservableObject {
         restoreSavedProfiles()
     }
     func release() {
+        pendingRestores.removeAll()
         revision &+= 1
         let token = revision
         controlConfirmed = driver.helperStatus != .enabled
@@ -337,6 +388,7 @@ final class FanModel: ObservableObject {
         }
     }
     func releaseForShutdown() async throws {
+        pendingRestores.removeAll()
         releasingForShutdown = true
         timer?.invalidate()
         timer = nil
