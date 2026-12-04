@@ -1,5 +1,5 @@
-// [INPUT]: GitHub 贡献日历、信息页可见状态和刷新回调。
-// [OUTPUT]: 一行年度贡献数、全年热力图、日期悬停和读取失败后的重试。
+// [INPUT]: GitHub 贡献日历、信息页可见状态和共用展开绑定。
+// [OUTPUT]: 年度贡献摘要、按需展开的热力图及原位重试。
 // [POS]: 信息页模块；复用总览行及单列分组，不持有登录凭据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -9,6 +9,7 @@ import VorsmateSystem
 struct GitHubContributionsView: View {
     @ObservedObject var feed: PanelFeed<GitHubContributionCalendar>
     let visible: Bool
+    @Binding var expanded: Bool
     let read: @Sendable () async throws -> GitHubContributionCalendar
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     @State private var refresh = 0
@@ -27,7 +28,10 @@ struct GitHubContributionsView: View {
             PanelActionSummaryRow(
                 title: PluginID.githubContributions.title, symbol: PluginID.githubContributions.symbol,
                 status: summary, statusColor: stale || feed.value == nil ? .secondary : .primary,
-                value: nil, prominentReadout: true, iconImage: PanelModuleIcon.github
+                value: nil, prominentReadout: true, iconImage: PanelModuleIcon.github,
+                summaryIdentifier: "githubContributions.summary",
+                accessibilityValue: "\(summary)，\(expanded ? "已展开" : "已收起")",
+                open: feed.value == nil ? nil : { expanded.toggle() }
             ) {
                 if feed.failed {
                     Button("重试") {
@@ -37,12 +41,12 @@ struct GitHubContributionsView: View {
                     .accessibilityIdentifier("githubContributions.retry")
                 }
             }
-            .accessibilityIdentifier("githubContributions.summary")
-            if let calendar = feed.value {
-                ContributionGrid(calendar: calendar)
-                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
-                    .padding(.trailing, horizontalPadding)
-                    .padding(.bottom, 12)
+            if expanded, let calendar = feed.value {
+                PanelInlineCard {
+                    ContributionGrid(calendar: calendar)
+                }
+                .padding(.horizontal, horizontalPadding)
+                .padding(.bottom, 12)
             }
         }
         .task(id: visible ? refresh : nil) {

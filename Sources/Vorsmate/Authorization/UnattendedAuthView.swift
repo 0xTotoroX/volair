@@ -1,14 +1,17 @@
-// [INPUT]: UnattendedAuthController 状态与操作、面板最大高度与交互保护回调。
-// [OUTPUT]: 总览单行摘要（含开启态内联关闭）与极简布局优先的 386 点详情页（开关、密码、可选截止与扁平活动记录）。
+// [INPUT]: UnattendedAuthController、总览展开绑定与面板交互保护回调。
+// [OUTPUT]: 总览操作及向下展开的密码、权限、截止、批准选项和活动记录。
 // [POS]: PanelView 内「无人值守授权」视图；以布局、图标和原生控件传达状态，绝不显示密码。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 import VorsmateSystem
 
-struct UnattendedAuthSummary: View {
+private struct UnattendedAuthSummary: View {
     @ObservedObject var controller: UnattendedAuthController
+    let expanded: Bool
     let open: () -> Void
+    let enable: () -> Void
+    let invalidDeadline: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     private var statusText: String {
@@ -56,7 +59,10 @@ struct UnattendedAuthSummary: View {
                     } : nil,
                 summaryIdentifier: "unattendedAuth.summary",
                 accessibilityLabel: PluginID.unattendedAuth.title,
-                accessibilityValue: controller.isEnabled ? controller.fullStatusText : statusText,
+                accessibilityValue: [
+                    controller.isEnabled ? controller.fullStatusText : statusText, expanded ? "已展开" : "已收起",
+                ]
+                .filter { !$0.isEmpty }.joined(separator: "，"),
                 open: open
             ) {
                 if controller.isEnabled {
@@ -71,6 +77,7 @@ struct UnattendedAuthSummary: View {
                     Button("取消开启") { controller.cancelStart() }
                 } else {
                     Button("开启", action: enable)
+                        .disabled(invalidDeadline)
                         .accessibilityLabel("开启无人值守授权")
                         .accessibilityIdentifier("unattendedAuth.summary.enable")
                 }
@@ -98,26 +105,13 @@ struct UnattendedAuthSummary: View {
             }
         }
     }
-
-    private func enable() {
-        let choice = controller.preferredDeadlineChoice
-        guard controller.hasSavedPassword, !controller.passwordInvalidated, controller.accessibilityTrusted else {
-            open()
-            return
-        }
-        if case .specificDate(let deadline) = choice, deadline <= controller.now {
-            open()
-            return
-        }
-        controller.requestEnable(deadlineChoice: choice)
-    }
 }
 
 struct UnattendedAuthView: View {
     @ObservedObject var controller: UnattendedAuthController
-    let maximumHeight: CGFloat
-    var protectInteraction: (Bool) -> Void
-    let back: () -> Void
+    @Binding var expanded: Bool
+    let protectInteraction: (Bool) -> Void
+    @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     private enum DeadlineMode: Hashable {
         case none, duration, specificDate
@@ -163,30 +157,7 @@ struct UnattendedAuthView: View {
     @State private var durationPreset: DurationPreset = .minutes(30)
     @State private var customMinutesText = "45"
     @State private var specificDeadline = Date().addingTimeInterval(30 * 60)
-    @State private var headerHeight: CGFloat = 92
-    @State private var bodyHeight: CGFloat = 180
     @FocusState private var focusedField: FocusField?
-
-    init(
-        controller: UnattendedAuthController, maximumHeight: CGFloat, protectInteraction: @escaping (Bool) -> Void,
-        back: @escaping () -> Void
-    ) {
-        self.controller = controller
-        self.maximumHeight = maximumHeight
-        self.protectInteraction = protectInteraction
-        self.back = back
-        switch controller.preferredDeadlineChoice {
-        case .none:
-            _deadlineMode = State(initialValue: .none)
-        case .durationMinutes(let minutes):
-            let preset = DurationPreset.minutes(minutes)
-            _durationPreset = State(initialValue: Self.durationPresets.contains(preset) ? preset : .custom)
-            _customMinutesText = State(initialValue: String(minutes))
-        case .specificDate(let date):
-            _deadlineMode = State(initialValue: .specificDate)
-            _specificDeadline = State(initialValue: date)
-        }
-    }
 
     private var parsedCustomMinutes: Int? {
         let trimmed = customMinutesText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,224 +189,137 @@ struct UnattendedAuthView: View {
         !controller.hasSavedPassword || controller.passwordInvalidated || editingPassword
     }
 
-    private var canEnable: Bool {
-        controller.hasSavedPassword
-            && !controller.passwordInvalidated
-            && controller.accessibilityTrusted
-            && !isCustomDurationInvalid
-            && (deadlineMode != .specificDate || specificDeadline > controller.now)
-    }
-
     private var needsInteractionProtection: Bool {
-        focusedField != nil
-            || editingPassword
-            || (!controller.isEnabled && deadlineMode == .specificDate)
-            || (!controller.hasSavedPassword && !passwordInput.isEmpty)
+        expanded
+            && (focusedField != nil
+                || editingPassword
+                || (!controller.isEnabled && deadlineMode == .specificDate)
+                || (!controller.hasSavedPassword && !passwordInput.isEmpty))
     }
 
-    private var enabledBinding: Binding<Bool> {
-        Binding(
-            get: { controller.isEnabled },
-            set: { next in
-                if next {
-                    controller.requestEnable(deadlineChoice: selectedDeadlineChoice)
-                } else {
-                    controller.disable(reason: .manual)
-                }
-            }
-        )
+    private var invalidDeadline: Bool {
+        isCustomDurationInvalid || (deadlineMode == .specificDate && specificDeadline <= controller.now)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) {
-                    ceil($0.size.height)
-                } action: {
-                    headerHeight = $0
-                }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    PanelSectionCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            if showsPasswordEditor {
-                                passwordBar
-                            }
-
-                            if !controller.accessibilityTrusted {
-                                accessibilityBar
-                            }
-
-                            if !controller.isEnabled && !controller.offersSessionRestore {
-                                deadlineBar.disabled(controller.isStarting)
-                            }
-
-                            approvalOptionsSection
+        VStack(alignment: .leading, spacing: 0) {
+            UnattendedAuthSummary(
+                controller: controller, expanded: expanded, open: { expanded.toggle() }, enable: enable,
+                invalidDeadline: expanded && invalidDeadline)
+            if expanded {
+                PanelInlineCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if controller.hasSavedPassword { passwordMenu }
+                        if showsPasswordEditor { passwordBar }
+                        if !controller.accessibilityTrusted { accessibilityBar }
+                        if !controller.isEnabled && !controller.offersSessionRestore {
+                            deadlineBar.disabled(controller.isStarting)
                         }
-                        .padding(14)
-                    }
-
-                    if let feedback = controller.errorMessage ?? controller.statusBannerMessage {
-                        feedbackBar(
-                            feedback,
-                            isAlert: controller.errorMessage != nil || controller.passwordInvalidated
-                        )
-                        .padding(.horizontal, 4)
-                    }
-
-                    if controller.currentSession?.events.isEmpty == false || !controller.history.isEmpty {
-                        PanelSectionCard {
+                        if controller.offersSessionRestore, !controller.isStarting {
+                            Button("恢复无人值守授权") { controller.requestRestore() }
+                                .buttonStyle(PanelCommandButtonStyle())
+                                .disabled(
+                                    !controller.hasSavedPassword || controller.passwordInvalidated
+                                        || !controller.accessibilityTrusted)
+                        }
+                        approvalOptionsSection
+                        if controller.currentSession?.events.isEmpty == false || !controller.history.isEmpty {
                             activitySection
-                                .padding(14)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
-                .onGeometryChange(for: CGFloat.self) {
-                    ceil($0.size.height)
-                } action: {
-                    bodyHeight = $0
-                }
+                .padding(.horizontal, horizontalPadding)
+                .padding(.bottom, 12)
             }
-            .scrollIndicators(.never)
-            .frame(height: min(bodyHeight, max(64, maximumHeight - headerHeight)))
         }
-        .onAppear {
-            protectInteraction(needsInteractionProtection)
+        .onChange(of: expanded, initial: true) { _, isExpanded in
+            if isExpanded {
+                loadDeadlinePreference()
+            } else {
+                clearEditor()
+            }
         }
         .onChange(of: needsInteractionProtection) { _, active in
             protectInteraction(active)
         }
         .onChange(of: selectedDeadlineChoice) { _, choice in
-            guard !controller.isEnabled, !controller.isStarting, !isCustomDurationInvalid else { return }
+            guard expanded, !controller.isEnabled, !controller.isStarting, !invalidDeadline else { return }
             controller.updatePreferences { $0.deadlineChoice = choice }
         }
         .onChange(of: controller.hasSavedPassword) { _, hasSaved in
-            if !hasSaved {
-                editingPassword = false
-                passwordInput = ""
-            }
+            if !hasSaved { clearPasswordEditor() }
         }
         .onDisappear {
-            passwordInput = ""
-            editingPassword = false
-            focusedField = nil
             protectInteraction(false)
+            clearEditor()
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button(action: back) {
-                    Label("Vorsmate", systemImage: "chevron.left")
-                }
-                .buttonStyle(PanelBorderlessButtonStyle())
-                .accessibilityIdentifier("unattendedAuth.back")
-
-                Spacer()
-
-                if controller.hasSavedPassword {
-                    PanelChoiceMenu(
-                        title: "管理员密码管理",
-                        current: controller.passwordInvalidated ? "密码失效" : "密码",
-                        tint: controller.passwordInvalidated ? .red : nil
-                    ) {
-                        Button("更换密码") {
-                            passwordInput = ""
-                            editingPassword = true
-                            focusedField = .password
-                        }
-                        .accessibilityIdentifier("unattendedAuth.replacePassword")
-
-                        Button("删除密码", role: .destructive) {
-                            controller.deletePassword()
-                        }
-                        .accessibilityIdentifier("unattendedAuth.deletePassword")
-                    }
-                    .help(controller.passwordInvalidated ? "密码已失效，点击更新" : "管理员密码已存本机钥匙串")
-                    .accessibilityIdentifier("unattendedAuth.passwordMenu")
-                }
-            }
-
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(PluginID.unattendedAuth.title)
-                        .font(.title2.weight(.semibold))
-
-                    if controller.isStarting {
-                        Text("正在验证本机凭据…")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else if controller.offersSessionRestore {
-                        Text(
-                            controller.pendingRestoreDeadline.map {
-                                "上次已开启，截止于 \(UnattendedAuthStatusFormatter.deadlineClockText($0, now: controller.now))"
-                            } ?? "上次已开启，不设截止"
-                        )
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    } else if controller.isEnabled {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(Color.accentColor)
-                                .frame(width: 6, height: 6)
-                                .accessibilityHidden(true)
-                            if let deadline = controller.deadline {
-                                Text(
-                                    "至 \(UnattendedAuthStatusFormatter.deadlineClockText(deadline, now: controller.now)) · \(UnattendedAuthStatusFormatter.remainingText(until: deadline, now: controller.now))"
-                                )
-                                .monospacedDigit()
-                            } else {
-                                Text("手动关闭")
-                            }
-                            if controller.isScreenLocked {
-                                Image(systemName: "lock.fill")
-                                    .font(.caption2)
-                                    .help("屏幕已锁定")
-                            }
-                        }
-                        .font(.callout)
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("unattendedAuth.headerStatus")
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                if controller.isStarting {
-                    Button("取消开启") { controller.cancelStart() }
-                        .buttonStyle(PanelCommandButtonStyle())
-                } else if controller.offersSessionRestore {
-                    HStack(spacing: 6) {
-                        Button("保持关闭") { controller.keepSessionClosed() }
-                        Button("恢复") { controller.requestRestore() }
-                            .disabled(
-                                !controller.hasSavedPassword || controller.passwordInvalidated
-                                    || !controller.accessibilityTrusted
-                            )
-                            .accessibilityLabel("恢复无人值守授权")
-                    }
-                    .buttonStyle(PanelCommandButtonStyle())
-                } else {
-                    Toggle("", isOn: enabledBinding)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .disabled(!controller.isEnabled && !canEnable)
-                        .accessibilityLabel(controller.isEnabled ? "关闭无人值守授权" : "开启无人值守授权")
-                        .accessibilityIdentifier(
-                            controller.isEnabled ? "unattendedAuth.disable" : "unattendedAuth.enable")
-                }
-            }
+    private func enable() {
+        let choice = expanded ? selectedDeadlineChoice : controller.preferredDeadlineChoice
+        guard controller.hasSavedPassword, !controller.passwordInvalidated, controller.accessibilityTrusted else {
+            expanded = true
+            return
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 14)
+        if case .specificDate(let deadline) = choice, deadline <= controller.now {
+            expanded = true
+            return
+        }
+        if expanded && invalidDeadline { return }
+        controller.requestEnable(deadlineChoice: choice)
+    }
+
+    private func loadDeadlinePreference() {
+        switch controller.preferredDeadlineChoice {
+        case .none:
+            deadlineMode = .none
+        case .durationMinutes(let minutes):
+            deadlineMode = .duration
+            let preset = DurationPreset.minutes(minutes)
+            durationPreset = Self.durationPresets.contains(preset) ? preset : .custom
+            customMinutesText = String(minutes)
+        case .specificDate(let date):
+            deadlineMode = .specificDate
+            specificDeadline = date
+        }
+    }
+
+    private func clearEditor() {
+        clearPasswordEditor()
+        optionsExpanded = false
+        focusedField = nil
+    }
+
+    private func clearPasswordEditor() {
+        passwordInput = ""
+        editingPassword = false
+        if focusedField == .password { focusedField = nil }
+    }
+
+    private var passwordMenu: some View {
+        HStack(spacing: 8) {
+            Text("管理员密码").font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            PanelChoiceMenu(
+                title: "管理员密码管理",
+                current: controller.passwordInvalidated ? "密码失效" : "管理",
+                tint: controller.passwordInvalidated ? .red : nil
+            ) {
+                Button("更换密码") {
+                    passwordInput = ""
+                    editingPassword = true
+                    focusedField = .password
+                }
+                .accessibilityIdentifier("unattendedAuth.replacePassword")
+
+                Button("删除密码", role: .destructive) {
+                    controller.deletePassword()
+                }
+                .accessibilityIdentifier("unattendedAuth.deletePassword")
+            }
+            .help(controller.passwordInvalidated ? "密码已失效，点击更新" : "管理员密码已存本机钥匙串")
+            .accessibilityIdentifier("unattendedAuth.passwordMenu")
+        }
     }
 
     private var passwordBar: some View {
@@ -515,10 +399,19 @@ struct UnattendedAuthView: View {
             }
 
             if deadlineMode == .duration {
-                HStack(spacing: 6) {
-                    ForEach(Self.durationPresets, id: \.self) { preset in
-                        durationButton(for: preset)
+                HStack(spacing: 8) {
+                    Text("时长").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    PanelChoiceMenu(title: "开启时长", current: durationPreset.title) {
+                        Picker("开启时长", selection: $durationPreset) {
+                            ForEach(Self.durationPresets, id: \.self) { preset in
+                                Text(preset.title).tag(preset)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     }
+                    .accessibilityIdentifier("unattendedAuth.durationPreset")
                 }
                 if durationPreset == .custom {
                     VStack(alignment: .leading, spacing: 4) {
@@ -559,20 +452,6 @@ struct UnattendedAuthView: View {
                 }
             }
         }
-    }
-
-    @ViewBuilder
-    private func durationButton(for preset: DurationPreset) -> some View {
-        let selected = durationPreset == preset
-        Button {
-            durationPreset = preset
-            if preset == .custom { focusedField = .customMinutes }
-        } label: {
-            Text(preset.title)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PanelCommandButtonStyle(tint: selected ? .accentColor : nil))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var approvalOptionsSection: some View {
@@ -657,15 +536,6 @@ struct UnattendedAuthView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func feedbackBar(_ message: String, isAlert: Bool) -> some View {
-        PanelInlineNotice(
-            text: message,
-            symbol: isAlert ? "exclamationmark.circle.fill" : "info.circle",
-            isError: isAlert
-        )
-        .accessibilityIdentifier(isAlert ? "unattendedAuth.error" : "unattendedAuth.banner")
     }
 
     private var activitySection: some View {
