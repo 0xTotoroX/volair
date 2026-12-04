@@ -46,7 +46,7 @@ struct UnattendedAuthSummary: View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: PluginID.unattendedAuth.title,
-                symbol: controller.isEnabled ? "lock.shield.fill" : PluginID.unattendedAuth.symbol,
+                symbol: PluginID.unattendedAuth.symbol,
                 status: statusText,
                 statusSymbol: statusSymbol,
                 statusColor: statusColor,
@@ -57,10 +57,14 @@ struct UnattendedAuthSummary: View {
                 summaryIdentifier: "unattendedAuth.summary",
                 accessibilityLabel: PluginID.unattendedAuth.title,
                 accessibilityValue: controller.isEnabled ? controller.fullStatusText : statusText,
-                showsDetailIndicator: !controller.isEnabled,
                 open: open
             ) {
-                if controller.isEnabled {
+                if controller.isEnabled && !controller.accessibilityTrusted {
+                    PanelChoiceMenu(title: "授权操作", current: "授权操作") {
+                        Button("打开辅助功能设置") { controller.openAccessibilitySettings() }
+                        Button("关闭无人值守授权") { controller.disable(reason: .manual) }
+                    }
+                } else if controller.isEnabled {
                     Button("关闭") {
                         controller.disable(reason: .manual)
                     }
@@ -70,31 +74,22 @@ struct UnattendedAuthSummary: View {
             }
 
             if controller.isEnabled && !controller.accessibilityTrusted {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                    Text("辅助功能未授权")
-                        .foregroundStyle(.red)
-                    Spacer()
-                    Button("设置") { controller.openAccessibilitySettings() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                }
-                .font(.caption)
-                .padding(.horizontal, horizontalPadding)
-                .padding(.bottom, 10)
-                .accessibilityIdentifier("unattendedAuth.summary.accessibilityAlert")
+                PanelInlineNotice(text: "辅助功能未授权", isError: true)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
+                    .padding(.bottom, 10)
+                    .accessibilityIdentifier("unattendedAuth.summary.accessibilityAlert")
             } else if !controller.isEnabled,
                 let notice = controller.errorMessage ?? controller.statusBannerMessage
             {
                 let isAlert = controller.errorMessage != nil || controller.passwordInvalidated
                 PanelInlineNotice(
                     text: notice,
-                    symbol: isAlert ? "exclamationmark.triangle.fill" : "clock.badge.checkmark",
                     isError: isAlert
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, horizontalPadding)
+                .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                .padding(.trailing, horizontalPadding)
                 .padding(.bottom, 10)
                 .accessibilityIdentifier("unattendedAuth.summary.notice")
             }

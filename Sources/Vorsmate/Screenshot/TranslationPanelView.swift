@@ -40,9 +40,14 @@ struct TranslationSectionView: View {
                 accessibilityValue: expanded ? "已展开" : "已收起",
                 open: { expanded.toggle() }
             ) {
-                Button("开始截图") { model.triggerScreenshot() }
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("translate.screenshot")
+                if model.needsScreenCapturePermission {
+                    Button("打开录屏设置") { model.openScreenCaptureSettings() }
+                        .accessibilityIdentifier("translate.openScreenCaptureSettings")
+                } else {
+                    Button("开始截图") { model.triggerScreenshot() }
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("translate.screenshot")
+                }
             }
 
             if expanded {
@@ -54,22 +59,16 @@ struct TranslationSectionView: View {
 
             if let conflict = model.hotKeyConflict {
                 PanelInlineNotice(text: conflict, isError: true)
-                    .padding(.horizontal, horizontalPadding)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
                     .padding(.bottom, 12)
                     .accessibilityIdentifier("translate.conflict")
             } else if model.feedbackIsError, let message = model.feedbackMessage {
-                VStack(alignment: .leading, spacing: 6) {
-                    PanelInlineNotice(text: message, isError: true)
-                    if model.needsScreenCapturePermission {
-                        Button("打开录屏设置") { model.openScreenCaptureSettings() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityIdentifier("translate.openScreenCaptureSettings")
-                    }
-                }
-                .padding(.horizontal, horizontalPadding)
-                .padding(.bottom, 12)
-                .accessibilityIdentifier("translate.error")
+                PanelInlineNotice(text: message, isError: true)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
+                    .padding(.bottom, 12)
+                    .accessibilityIdentifier("translate.error")
             }
         }
         .onChange(of: expanded) { _, isExpanded in
@@ -146,38 +145,22 @@ struct TranslationSectionView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     let shortcut = model.preferences.screenshotShortcut
-                    Button {
-                        recordingMessage = nil
-                        recordingShortcut = true
-                    } label: {
+                    PanelChoiceMenu(title: "截图快捷键", current: "设置") {
                         Text(shortcut.displayTitle)
-                            .font(.callout.monospacedDigit())
-                            .foregroundStyle(shortcut.enabled && shortcut.isValid ? .primary : .secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 3)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .help("点击录制截图快捷键")
-                    .accessibilityIdentifier("translate.screenshotShortcut.edit")
-
-                    if shortcut.enabled && shortcut.isValid {
-                        Button {
+                        Button("录入快捷键") {
                             recordingMessage = nil
-                            var next = model.preferences
-                            next.screenshotShortcut.enabled = false
-                            model.updatePreferences(next)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
+                            recordingShortcut = true
                         }
-                        .buttonStyle(.plain)
-                        .help("清除快捷键")
-                        .accessibilityLabel("清除快捷键")
-                        .accessibilityIdentifier("translate.screenshotShortcut.clear")
+                        if shortcut.enabled && shortcut.isValid {
+                            Button("清除快捷键") {
+                                recordingMessage = nil
+                                var next = model.preferences
+                                next.screenshotShortcut.enabled = false
+                                model.updatePreferences(next)
+                            }
+                        }
                     }
+                    .accessibilityIdentifier("translate.screenshotShortcut.edit")
                 }
             }
 

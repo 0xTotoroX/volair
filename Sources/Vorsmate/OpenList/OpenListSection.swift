@@ -164,19 +164,24 @@ struct OpenListSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: model.id.title, symbol: model.id.symbol, status: model.summary,
-                    statusColor: model.indicator == .error ? .red : .secondary,
-                    value: model.status.map { "\($0.mounted) / \($0.total) 卷" } ?? "",
-                    navigation: .disclosure(expanded: expanded), pending: model.pending != nil)
+            let volumes = model.status.map { "\($0.mounted) / \($0.total) 卷" }
+            PanelActionSummaryRow(
+                title: model.id.title, symbol: model.id.symbol, status: model.summary,
+                statusColor: model.indicator == .error ? .red : .secondary,
+                value: volumes, pending: model.pending != nil,
+                summaryIdentifier: "openList.expand",
+                accessibilityValue: [model.summary, volumes, expanded ? "已展开" : "已收起"].compactMap { $0 }
+                    .joined(separator: "，"),
+                open: { expanded.toggle() }
+            ) {
+                if let status = model.status, model.error != .missingConnector {
+                    let opened = status.connectionLoaded || status.mounted > 0
+                    Button(opened ? "关闭" : "打开") { model.perform(opened ? .stop : .start) }
+                        .accessibilityLabel(opened ? "关闭网盘" : "打开网盘")
+                        .accessibilityIdentifier(opened ? "openList.stop" : "openList.start")
+                        .disabled(model.pending != nil)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.id.title)
-            .accessibilityValue("\(model.summary)，\(expanded ? "已展开" : "已收起")")
-            .accessibilityIdentifier("openList.expand")
 
             if expanded {
                 PanelInlineCard {
@@ -185,14 +190,7 @@ struct OpenListSection: View {
                             Button("打开配置目录") { model.settings() }
                                 .accessibilityIdentifier("openList.settings")
                         } else {
-                            HStack(spacing: 8) {
-                                Button("开启网盘") { model.perform(.start) }
-                                    .accessibilityIdentifier("openList.start")
-                                Button("关闭网盘") { model.perform(.stop) }
-                                    .accessibilityIdentifier("openList.stop")
-                            }
-                            .disabled(model.pending != nil)
-                            HStack(spacing: 8) {
+                            PanelChoiceMenu(title: "网盘管理", current: "管理") {
                                 Button("打开 OpenList") { model.perform(.site) }
                                     .accessibilityIdentifier("openList.site")
                                 Button("rclone 管理") { model.perform(.web) }

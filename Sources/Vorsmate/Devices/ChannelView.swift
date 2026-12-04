@@ -37,23 +37,21 @@ struct ChannelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: controller.channel.title,
-                    symbol: controller.channel.symbol,
-                    status: status,
-                    statusSymbol: controller.mode == "locked" && !controller.recovering && !controller.suspended
-                        ? "lock.fill" : nil,
-                    value: currentName,
-                    navigation: .selection(expanded: expanded),
-                    pending: controller.pending)
+            PanelActionSummaryRow(
+                title: controller.channel.title, symbol: controller.channel.symbol, status: status,
+                statusSymbol: controller.mode == "locked" && !controller.recovering && !controller.suspended
+                    ? "lock.fill" : nil,
+                value: currentName,
+                pending: controller.pending,
+                summaryIdentifier: "selection.\(controller.channel.rawValue)",
+                accessibilityValue: "\(currentName)，\(status)，\(expanded ? "已展开" : "已收起")",
+                open: { expanded.toggle() }
+            ) {
+                if controller.error != nil {
+                    Button("重试") { controller.retry() }
+                        .disabled(controller.pending)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(controller.channel.title)
-            .accessibilityValue("\(currentName)，\(status)，\(expanded ? "已展开" : "已收起")")
-            .accessibilityIdentifier("selection.\(controller.channel.rawValue)")
 
             if expanded {
                 PanelInlineCard(padding: 0) {
@@ -64,15 +62,10 @@ struct ChannelView: View {
             }
 
             if let error = controller.error {
-                VStack(alignment: .leading, spacing: 6) {
-                    PanelInlineNotice(text: error, isError: true)
-                    Button("重试") { controller.retry() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-                .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
-                .padding(.trailing, horizontalPadding)
-                .padding(.bottom, 12)
+                PanelInlineNotice(text: error, isError: true)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
+                    .padding(.bottom, 12)
             } else if let waiting = controller.waitingName {
                 PanelInlineNotice(text: waitingMessage(waiting))
                     .padding(.leading, horizontalPadding + PanelRowContent.titleInset)

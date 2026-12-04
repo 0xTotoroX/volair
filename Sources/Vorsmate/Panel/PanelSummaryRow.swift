@@ -4,6 +4,19 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 
+enum PanelAccent {
+    static var color: Color { Color(nsColor: native) }
+
+    static var native: NSColor {
+        NSColor(name: nil) { appearance in
+            if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
+                return NSColor(srgbRed: 140.0 / 255, green: 165.0 / 255, blue: 1, alpha: 1)
+            }
+            return NSColor(srgbRed: 40.0 / 255, green: 85.0 / 255, blue: 217.0 / 255, alpha: 1)
+        }
+    }
+}
+
 private struct PanelRowHorizontalPaddingKey: EnvironmentKey {
     static let defaultValue: CGFloat = 20
 }
@@ -22,65 +35,34 @@ struct PanelSummaryRow: View {
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
     let value: String
-    var valueColor: Color = .primary
     let navigation: Navigation?
     var pending = false
     var horizontalPadding: CGFloat? = nil
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
-    @State private var hovering = false
 
     enum Navigation {
         case disclosure(expanded: Bool)
-        case selection(expanded: Bool)
         case detail
 
         var symbol: String {
             switch self {
-            case .disclosure(let expanded), .selection(let expanded): expanded ? "chevron.up" : "chevron.down"
+            case .disclosure(let expanded): expanded ? "chevron.up" : "chevron.down"
             case .detail: "chevron.right"
             }
         }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            PanelRowContent(
-                title: title, symbol: symbol, status: status,
-                statusSymbol: statusSymbol, statusColor: statusColor, value: showsSelection ? nil : value,
-                valueColor: valueColor)
-            if showsSelection {
-                HStack(spacing: 5) {
-                    Text(value).foregroundStyle(valueColor).lineLimit(1).truncationMode(.middle)
-                    indicator
-                }
-                .modifier(PanelControlSurface(highlighted: hovering))
-                .help(value)
-            } else {
-                indicator
-            }
-        }
+        PanelRowContent(
+            title: title, symbol: symbol, status: status,
+            statusSymbol: statusSymbol, statusColor: statusColor, value: value,
+            navigation: navigation?.symbol, pending: pending
+        )
         .padding(.horizontal, horizontalPadding ?? envHorizontalPadding)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 
-    private var showsSelection: Bool {
-        if case .selection = navigation { return true }
-        return false
-    }
-
-    @ViewBuilder private var indicator: some View {
-        if pending {
-            ProgressView().controlSize(.mini).frame(width: 10)
-        } else if let navigation {
-            Image(systemName: navigation.symbol)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(width: 10)
-                .accessibilityHidden(true)
-        }
-    }
 }
 
 struct PanelActionSummaryRow<Trailing: View>: View {
@@ -95,16 +77,12 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var summaryIdentifier: String? = nil
     var accessibilityLabel: String? = nil
     var accessibilityValue: String? = nil
-    var showsDetailIndicator = false
     var open: (() -> Void)? = nil
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
     var body: some View {
         HStack(spacing: 8) {
             summaryButton
-            if pending {
-                ProgressView().controlSize(.mini)
-            }
             trailing()
                 .buttonStyle(PanelCommandButtonStyle())
                 .controlSize(.small)
@@ -135,17 +113,10 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     }
 
     private var summaryContent: some View {
-        HStack(spacing: 8) {
-            PanelRowContent(
-                title: title, symbol: symbol, status: status,
-                statusSymbol: statusSymbol, statusColor: statusColor, value: value)
-            if showsDetailIndicator {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-            }
-        }
+        PanelRowContent(
+            title: title, symbol: symbol, status: status,
+            statusSymbol: statusSymbol, statusColor: statusColor, value: value, pending: pending
+        )
         .contentShape(Rectangle())
     }
 }
@@ -161,7 +132,14 @@ struct PanelRowContent: View {
     var statusSymbol: String? = nil
     var statusColor: Color = .secondary
     var value: String? = nil
-    var valueColor: Color = .primary
+    var navigation: String? = nil
+    var pending = false
+    @Environment(\.panelTitleDrag) private var reorder
+    @State private var hovering = false
+
+    private var readout: String {
+        [status, value ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     var body: some View {
         HStack(spacing: Self.columnSpacing) {
@@ -171,29 +149,42 @@ struct PanelRowContent: View {
                 .frame(width: Self.iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                    .fixedSize(horizontal: true, vertical: false)
-                if !status.isEmpty {
+                HStack(spacing: 5) {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                        .fixedSize(horizontal: true, vertical: false)
+                    if let navigation {
+                        Image(systemName: navigation)
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .opacity(hovering ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if pending || !readout.isEmpty {
                     HStack(spacing: 4) {
+                        if pending { ProgressView().controlSize(.mini) }
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
-                        Text(status)
+                        if !readout.isEmpty {
+                            Text(readout)
+                                .lineLimit(2)
+                                .help(readout)
+                        }
                     }
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(statusColor)
                 }
             }
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .simultaneousGesture(reorder?.gesture)
+            .accessibilityActions {
+                if let up = reorder?.up { Button("上移", action: up) }
+                if let down = reorder?.down { Button("下移", action: down) }
+            }
             .layoutPriority(1)
             Spacer(minLength: 0)
-            if let value, !value.isEmpty {
-                Text(value)
-                    .font(.system(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(valueColor)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(value)
-            }
+
         }
     }
 }
@@ -202,14 +193,19 @@ struct PanelChoiceMenu<Choices: View>: View {
     let title: String
     let current: String
     @ViewBuilder let choices: () -> Choices
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
+        let labelColor: Color = enabled ? .primary : .secondary
         Menu(content: choices) {
             Text("\(current)  \(Image(systemName: "chevron.down"))")
+                .fontWeight(.medium)
+                .foregroundStyle(labelColor)
         }
+        .tint(labelColor)
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .controlSize(.small)
+        .controlSize(.regular)
         .fixedSize()
         .modifier(PanelControlSurface(horizontalPadding: 4))
         .accessibilityLabel(title)
@@ -257,24 +253,13 @@ struct PanelControlSurface: ViewModifier {
 }
 
 struct PanelCommandButtonStyle: ButtonStyle {
-    var grouped = false
     @Environment(\.isEnabled) private var enabled
 
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
             .lineLimit(1)
             .foregroundStyle(enabled ? Color.primary : Color.secondary)
-        if grouped {
-            label
-                .padding(.horizontal, 9)
-                .frame(minHeight: 24)
-                .background(
-                    Color.primary.opacity(configuration.isPressed ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6)
-                )
-                .contentShape(Rectangle())
-        } else {
-            label.modifier(PanelControlSurface(highlighted: configuration.isPressed))
-        }
+        label.modifier(PanelControlSurface(highlighted: configuration.isPressed))
     }
 }
 

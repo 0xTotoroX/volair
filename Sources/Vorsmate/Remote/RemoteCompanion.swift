@@ -110,6 +110,10 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         status = "已停用"
     }
 
+    func panelDidChangeVisibility(_ visible: Bool) {
+        if visible { beginEditing() } else { endEditing() }
+    }
+
     private var supportsEditor: Bool {
         Bundle(url: url)?.object(forInfoDictionaryKey: "VorsmateRemoteMappingProtocol") as? Int == 1
     }
@@ -254,13 +258,40 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
 
 struct RemoteRow: View {
     @ObservedObject var plugin: RemoteCompanion
-    let open: () -> Void
+    let open: (String?) -> Void
+
     var body: some View {
-        let value = plugin.activeProfileLabel ?? (plugin.status == "遥控器就绪" ? "默认方案" : "小米 2 Pro")
-        Button(action: open) {
-            PanelSummaryRow(
-                title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.status, value: value,
-                navigation: .detail)
-        }.buttonStyle(.plain).accessibilityIdentifier("remote.open")
+        let applications = plugin.editor?.profile.applications ?? [:]
+        let active = plugin.editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
+        let openDefault = { open(nil) }
+        PanelActionSummaryRow(
+            title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.status, value: plugin.activeProfileLabel,
+            summaryIdentifier: "remote.open", open: openDefault
+        ) {
+            PanelChoiceMenu(title: "遥控器预设", current: "预设") {
+                Button(action: openDefault) {
+                    presetLabel("默认方案", selected: active == nil)
+                }
+                ForEach(applications.keys.sorted(), id: \.self) { id in
+                    if let preset = applications[id] {
+                        Button {
+                            open(id)
+                        } label: {
+                            presetLabel(preset.name, selected: active == id)
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("remote.presets")
+        }
+    }
+
+    @ViewBuilder
+    private func presetLabel(_ name: String, selected: Bool) -> some View {
+        if selected {
+            Label(name, systemImage: "checkmark")
+        } else {
+            Text(name)
+        }
     }
 }

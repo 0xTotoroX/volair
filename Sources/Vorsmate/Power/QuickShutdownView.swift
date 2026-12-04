@@ -42,25 +42,25 @@ struct ShutdownSummary: View {
                     .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
                 } else if !controller.executing {
-                    HStack(spacing: 0) {
+                    PanelChoiceMenu(title: "电源操作", current: "电源操作") {
                         Button("关机") { controller.start(.shutdown) }
                             .accessibilityIdentifier("shutdown.summary.start")
-                        Divider().frame(height: 12).accessibilityHidden(true)
                         Button("重启") { controller.start(.restart) }
                             .accessibilityIdentifier("shutdown.summary.restart")
                     }
-                    .buttonStyle(PanelCommandButtonStyle(grouped: true))
-                    .modifier(PanelControlSurface(horizontalPadding: 0))
+                    .accessibilityIdentifier("shutdown.summary.menu")
                 }
             }
             if forceCloseApps && controller.canCancel {
-                PanelInlineNotice(text: "已开启强制退出，未保存的更改可能丢失。", symbol: "exclamationmark.triangle")
-                    .padding(.horizontal, horizontalPadding)
+                PanelInlineNotice(text: "已开启强制退出，未保存的更改可能丢失。")
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
                     .padding(.bottom, 10)
             }
             if let message = controller.error ?? controller.message {
                 PanelInlineNotice(text: message, isError: controller.error != nil)
-                    .padding(.horizontal, horizontalPadding)
+                    .padding(.leading, horizontalPadding + PanelRowContent.titleInset)
+                    .padding(.trailing, horizontalPadding)
                     .padding(.bottom, 10)
             }
         }
