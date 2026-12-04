@@ -370,6 +370,7 @@ struct PanelSectionCard<Content: View>: View {
 }
 
 struct PanelInlineCard<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var leadingContentInset: CGFloat = 0
     var verticalPadding: CGFloat = 12
     @ViewBuilder let content: () -> Content
@@ -389,6 +390,7 @@ struct PanelInlineCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
+            .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.14)))
     }
 }
 

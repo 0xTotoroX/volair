@@ -1,6 +1,6 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
 // [OUTPUT]: 顶部分类切换栏、可直接拖动的模块列表、单项展开与模块顺序管理。
-// [POS]: 日常管理主界面，提供固定分类栏、插件原地弹性展开和面板级设置导航。
+// [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
 import SwiftUI
@@ -26,11 +26,11 @@ struct PanelView: View {
     @State private var contentHeight: CGFloat = 360
     @State private var overviewHeaderHeight: CGFloat = 100
     private struct ScrollMeasurement: Equatable {
-        var height: CGFloat
-        var section: PluginID?
+        let page: ScrollPage
+        let section: PluginID?
+        let height: CGFloat
     }
-    @State private var scrollMeasurements: [ScrollPage: ScrollMeasurement] = [:]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollMeasurement: ScrollMeasurement?
 
     init(
         model: AppModel,
@@ -106,8 +106,11 @@ struct PanelView: View {
             } else { .category(category) }
         let showsOverview = page == .category(category)
         let measuredSection = showsOverview ? expandedSection : nil
-        let viewport = max(1, maximumHeight - (showsOverview ? overviewHeaderHeight : 0))
-        let scrollHeight = min(scrollMeasurements[page]?.height ?? viewport, viewport)
+        let headerHeight = showsOverview ? overviewHeaderHeight : 0
+        let viewport = max(1, maximumHeight - headerHeight)
+        // 切页、展开或收起后只采用新内容的测量值，测量前沿用当前面板高度。
+        let measured = scrollMeasurement.flatMap { $0.page == page && $0.section == measuredSection ? $0 : nil }
+        let scrollHeight = min(measured?.height ?? max(1, contentHeight - headerHeight), viewport)
 
         return VStack(spacing: 0) {
             if showsOverview {
@@ -135,28 +138,20 @@ struct PanelView: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: ScrollMeasurement.self) {
-                        ScrollMeasurement(height: ceil($0.size.height), section: measuredSection)
+                        ScrollMeasurement(page: page, section: measuredSection, height: ceil($0.size.height))
                     } action: { measurement in
-                        let previous = scrollMeasurements[page]
-                        let animate =
-                            showsOverview && !reduceMotion && previous != nil
-                            && previous?.section != measurement.section
-                        withAnimation(animate ? PanelMotion.disclosure : nil) {
-                            scrollMeasurements[page] = measurement
-                        }
+                        scrollMeasurement = measurement
                     }
                 }
                 .id(page)
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .modifier(PanelScrollViewport(height: scrollHeight))
-                .task(id: expandedSection) {
-                    guard showsOverview, let section = expandedSection else { return }
+                .frame(width: 386, height: scrollHeight, alignment: .top)
+                .task(id: measured?.section) {
+                    guard let measured, let section = measured.section, measured.height > viewport else { return }
                     await Task.yield()
                     guard !Task.isCancelled, expandedSection == section else { return }
-                    withAnimation(reduceMotion ? nil : PanelMotion.disclosure) {
-                        scrollProxy.scrollTo(section, anchor: .top)
-                    }
+                    scrollProxy.scrollTo(section)
                 }
             }
         }
@@ -347,25 +342,10 @@ struct PanelView: View {
             get: { expandedSection == section },
             set: { open in
                 guard open || expandedSection == section else { return }
-                withAnimation(reduceMotion ? nil : PanelMotion.disclosure) {
-                    expandedSection = open ? section : nil
-                }
+                expandedSection = open ? section : nil
             })
     }
 
-}
-
-// 把当前动画帧的高度交给 AppKit；普通 frame 会先报告最终布局高度。
-private struct PanelScrollViewport: AnimatableModifier {
-    var height: CGFloat
-    nonisolated var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.frame(width: 386, height: max(1, height))
-    }
 }
 
 private struct PanelHeightKey: PreferenceKey {

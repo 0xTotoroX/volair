@@ -250,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard abs(panelHeight - height) > 0.5 else { return }
         panelHeight = height
         let size = NSSize(width: 386, height: height)
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.contentSize = size
         if let window = previewWindow {
             var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
@@ -390,6 +391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func showPanel(makeKey: Bool = true) {
         guard let button = item?.button else { return }
         model?.panelVisible = true
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         if makeKey { popover.contentViewController?.view.window?.makeKey() }
         popover.contentViewController?.view.window?.makeFirstResponder(nil)
