@@ -27,13 +27,6 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         TasksSummaryFormatter.valueText(state: connectionState, incompleteCount: projection.totalIncompleteCount)
     }
 
-    var overviewAccessibilityValue: String {
-        TasksSummaryFormatter.overviewAccessibilityValue(
-            state: connectionState,
-            incompleteCount: projection.totalIncompleteCount
-        )
-    }
-
     var isPollingActive: Bool { pollTask != nil }
 
     private let client: any TasksHubClientProtocol

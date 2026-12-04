@@ -1,5 +1,5 @@
 // [INPUT]: 应用已装配的模块、生命周期和模块本身的状态。
-// [OUTPUT]: 同一份登记提供启停、观察信号、可用性、分类指示和总览入口。
+// [OUTPUT]: 同一份登记提供启停、观察信号、可用性、分类指示和界面入口，待办登记提供一级页内容。
 // [POS]: 面板应用的组合层；系统驱动与纯规则不依赖面板。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -156,7 +156,7 @@ extension AppModel {
                     return tasks.loading || tasks.mutating ? .active : .none
                 },
                 row: { context in
-                    TasksSummaryRow(model: tasks, open: context.openDetail)
+                    TasksPageView(model: tasks, protectInteraction: context.protectInteraction)
                 }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(id: .weather, deactivate: { [weather] in weather.clear() }),

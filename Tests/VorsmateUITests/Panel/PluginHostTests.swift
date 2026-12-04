@@ -122,7 +122,7 @@ struct PluginHostTests {
         #expect(model.windowDrag.status == .ready)
     }
 
-    @Test("待办预览只在明确预览时启用，并打开信息页的待办详情")
+    @Test("待办预览只在明确预览时启用，并直接打开一级分类")
     func tasksPreviewRequiresExplicitPreviewMode() {
         let detail = "--preview-tasks-detail"
         let regular = PreviewOptions(arguments: [detail, "--preview-dark", "--preview-popover"])
@@ -134,7 +134,7 @@ struct PluginHostTests {
 
         let preview = PreviewOptions(arguments: ["--preview", detail])
         preview.apply(to: &prefs)
-        #expect(preview.initialCategory == .information && preview.initialSection == .tasks)
+        #expect(preview.initialCategory == .tasks && preview.initialSection == nil)
         #expect(prefs.tasksEnabled)
     }
 
@@ -168,18 +168,19 @@ struct PluginHostTests {
         #expect(!model.keepAwake.isEnabled)
     }
 
-    @Test("时间对照与其他信息模块一起排序，待办保持最后")
+    @Test("时间对照与其他信息模块一起排序，待办分类独立")
     func informationOrderAfterMovingTimeComparison() {
         let model = AppModel(
             previewOptions: PreviewOptions(arguments: ["--preview", "--preview-information", "--preview-tasks"]))
         defer { model.stop() }
 
         let information = PluginCategory.information
-        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.time, .weather, .markets, .tasks])
+        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.time, .weather, .markets])
         model.movePlugin(.time, in: information, by: 1)
-        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.weather, .time, .markets, .tasks])
+        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.weather, .time, .markets])
         model.movePlugin(.tasks, in: information, by: -1)
-        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.weather, .time, .markets, .tasks])
+        #expect(information.orderedPlugins(in: model.orderedEnabledPlugins) == [.weather, .time, .markets])
+        #expect(PluginCategory.tasks.orderedPlugins(in: model.orderedEnabledPlugins) == [.tasks])
     }
 
     @Test("子模型状态变更时 AppModel 转发 objectWillChange 以刷新跨分类指示点")

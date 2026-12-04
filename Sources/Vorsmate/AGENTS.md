@@ -10,10 +10,10 @@
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
-- Panel/PanelView.swift：总览页的三分类导航、动态分组、原地展开与详情切换；内容超过屏幕适配上限后滚动。
+- Panel/PanelView.swift：固定分类导航、单层分类内容滚动、模块拖动、原地展开和详情切换。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
-- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，管理模块启停和分类内顺序，待办固定在信息末项。
+- Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，按分类管理模块启停与组内顺序，待办分类只有独立启停。
 - Panel/ShortcutSettings.swift：与「功能模块…」同级的「快捷键…」页，管理截图快捷键、窗口拖动触发键和录键焦点，并提供遥控器键位入口。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
@@ -31,9 +31,9 @@
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、监听异常和辅助功能授权入口。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
-- OpenList/OpenListSection.swift：网盘的模块登记、挂载状态、启停、OpenList 首页及 rclone 管理入口，保留在途操作结果。
+- OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
 - Tasks/TasksModel.swift 管理待办读取、按项目新增、带原标题核对的改名和勾选，按需打开随附或已安装的提醒事项连接器。停用时取消轮询与在途请求。
-- Tasks/TasksView.swift 在同宽菜单栏内显示项目清单、行内新增与改名、独立的勾选按钮，按系统外观呈现。
+- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单、行内新增与改名、独立的勾选按钮，按系统外观呈现。
 - Screenshot/SystemTranslationBridge.swift：macOS 15+ Apple `Translation` 框架 `.translationTask` 离线批量翻译桥接与离线预览替身。
 - Screenshot/ScreenshotOverlayWindow.swift：全屏框选与浮动贴图协调器（OverlayKeyWindow、ScreenshotOverlayController）。
 - Screenshot/ScreenshotCaptureCanvas.swift：全屏窗口吸附框选画布、三分线与实时矢量标注绘制（CaptureCanvasView）。

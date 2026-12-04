@@ -41,10 +41,12 @@ struct PluginOrderManagerView: View {
                     let movableCount = items.filter(category.canReorder).count
                     if !items.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(category.title, systemImage: category.symbol)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4)
+                            if category != .tasks {
+                                Label(category.title, systemImage: category.symbol)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 4)
+                            }
 
                             PanelSectionCard {
                                 VStack(spacing: 0) {
@@ -62,10 +64,13 @@ struct PluginOrderManagerView: View {
                                                 .font(.callout)
                                                 .foregroundStyle(enabled ? .primary : .secondary)
                                             Spacer(minLength: 8)
-                                            HStack(spacing: 6) {
-                                                moveButton(id, category: category, direction: .up, enabled: canMoveUp)
-                                                moveButton(
-                                                    id, category: category, direction: .down, enabled: canMoveDown)
+                                            if category.canReorder(id) {
+                                                HStack(spacing: 6) {
+                                                    moveButton(
+                                                        id, category: category, direction: .up, enabled: canMoveUp)
+                                                    moveButton(
+                                                        id, category: category, direction: .down, enabled: canMoveDown)
+                                                }
                                             }
                                             Toggle(
                                                 "启用\(id.title)",

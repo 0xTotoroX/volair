@@ -17,7 +17,7 @@
 
 ## Features
 
-Switch between Information, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Tasks stays at the bottom of Information. Built with SwiftUI and AppKit, Vorsmate supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
+Switch between Information, Tasks, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Enable Tasks to open your lists directly from its tab. Built with SwiftUI and AppKit, Vorsmate supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
 
 ### Built-in modules
 
