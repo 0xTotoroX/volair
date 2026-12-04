@@ -1,5 +1,7 @@
 // [INPUT]: 受信任宿主与配套插件之间的继承管道。
 // [OUTPUT]: 面板订阅、配置回读与带原值校验的单键修改。每个 JSON 消息占一行。
+// [POS]: 宿主与配套应用共用的消息契约，包含配置回执与宿主动作。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 package enum RemoteEditorCommand: Codable, Equatable {

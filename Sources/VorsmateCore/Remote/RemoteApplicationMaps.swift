@@ -1,5 +1,7 @@
 // [INPUT]: 默认键位、前台应用标识和用户对单项手势的覆盖。
 // [OUTPUT]: 只覆盖已编辑项目的应用方案；按住模式与触点去抖分别保存。
+// [POS]: 与 RemoteProfile 共用的前台应用方案覆盖与编辑规则。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 package enum RemoteHoldMode: String, Codable, CaseIterable, Sendable {

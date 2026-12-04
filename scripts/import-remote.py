@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# [INPUT]: 明确指定或默认的 SayAll RC003 配置及目标路径。
+# [OUTPUT]: 支持的按键、方案和手势转换为 Vorsmate 键位文件。
+# [POS]: 显式使用的迁移工具，通过同一写入锁保留现有键位。
+# [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 """Copy the selected SayAll RC003 key settings into a standalone Vorsmate profile."""
 import argparse
 import fcntl

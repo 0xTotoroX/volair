@@ -1,6 +1,7 @@
 // [INPUT]: 插件自己的键位档案、RC003 Report 1 的三个小端键值。
 // [OUTPUT]: 实体按钮、互斥手势的动作、可回读的独立配置。
 // [POS]: 默认仅启用确定键；迁移工具写入用户的完整配置。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 public enum RemoteButton: String, CaseIterable, Codable, Sendable, Identifiable {

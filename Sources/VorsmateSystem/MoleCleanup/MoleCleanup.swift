@@ -1,6 +1,7 @@
 // [INPUT]: 本机 Mole CLI 的默认系统清理命令。
 // [OUTPUT]: 一次非交互清理的空间统计或错误；不输出用户路径列表。
 // [POS]: 磁盘清理的进程边界；测试可以替换执行器。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 public enum MoleCleanupError: LocalizedError {

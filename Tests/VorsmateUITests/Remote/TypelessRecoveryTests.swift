@@ -1,5 +1,7 @@
 // [INPUT]: 仅内存诊断和 App 操作替身。
 // [OUTPUT]: 验证故障提示、保存和确认顺序、退出超时与取消。
+// [POS]: 菜单栏诊断恢复流程的界面模型测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Testing
 import VorsmateSystem
 

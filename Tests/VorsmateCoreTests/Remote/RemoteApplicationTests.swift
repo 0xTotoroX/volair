@@ -1,4 +1,7 @@
+// [INPUT]: 内存档案、模拟按键和临时配置目录。
 // [OUTPUT]: 应用方案继承与回退、按住连发、释放及上下文切换的回归。
+// [POS]: 遥控器方案、宿主动作档案与连发规则的回归测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
 import VorsmateCore

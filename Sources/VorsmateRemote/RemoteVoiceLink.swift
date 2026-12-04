@@ -1,5 +1,7 @@
 // [INPUT]: 已连接的 RC003、CoreBluetooth ATVV 通知与现有虚拟音频端点。
 // [OUTPUT]: 语音键按住期间的 PCM、设备就绪状态；所有会话在主队列串行处理。
+// [POS]: 遥控器进程的蓝牙语音会话，解码与音频播放委托给各自组件。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import CoreBluetooth
 import Foundation
 import OSLog

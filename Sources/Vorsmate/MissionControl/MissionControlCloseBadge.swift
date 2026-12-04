@@ -1,6 +1,7 @@
 // [INPUT]: 调度中心关闭按钮的屏幕位置。
 // [OUTPUT]: 不接收焦点和鼠标事件的圆形关闭标记。
 // [POS]: 只负责绘制，命中和实际关闭由模块监听器统一处理。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 
 @MainActor

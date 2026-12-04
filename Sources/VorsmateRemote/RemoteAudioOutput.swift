@@ -1,5 +1,7 @@
 // [INPUT]: 16 kHz PCM 与已安装的 MiRemoteV 2ch 回环端点。
 // [OUTPUT]: 只向指定 UID 播放，末包排空；不改变系统默认输出。
+// [POS]: 遥控器进程的 Core Audio 输出层，向已选端点写入音频。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AudioToolbox
 import CoreAudio
 import Foundation

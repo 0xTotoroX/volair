@@ -1,3 +1,7 @@
+// [INPUT]: 模拟语音键状态、会话和音频帧。
+// [OUTPUT]: 语音按压边界、超时和解码规则的断言。
+// [POS]: 不访问真实蓝牙或音频设备的回归测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
 import VorsmateCore

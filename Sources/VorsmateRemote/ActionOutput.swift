@@ -1,6 +1,7 @@
 // [INPUT]: 已确定的单个手势动作、选用的目标应用与 macOS 发送权限。
 // [OUTPUT]: 一次快捷键、媒体键、有界异步应用激活或可中止的 Typeless 听写热键。
 // [POS]: 不读取其他键盘输入，不更改前台软件的设置。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import VorsmateCore
 

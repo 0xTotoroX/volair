@@ -1,3 +1,7 @@
+// [INPUT]: 内存遥控器档案、按键快照与虚拟时间。
+// [OUTPUT]: 确认键手势、事件映射和档案往返校验。
+// [POS]: 无硬件的遥控器规则回归。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
 import VorsmateCore

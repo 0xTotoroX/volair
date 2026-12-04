@@ -1,3 +1,7 @@
+// [INPUT]: 可控的清理执行替身。
+// [OUTPUT]: 单次提交、重复拦截与界面回执验证。
+// [POS]: 不触碰真实缓存的界面模型测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Testing
 
 @testable import Vorsmate

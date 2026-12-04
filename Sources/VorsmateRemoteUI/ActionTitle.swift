@@ -1,4 +1,7 @@
+// [INPUT]: VorsmateCore 中的动作和修饰键编码。
 // [OUTPUT]: 两个原生界面共用的动作和左右修饰键名称。
+// [POS]: 遥控器宿主与配套应用共用的显示层。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import VorsmateCore
 
 extension RemoteAction.Kind {

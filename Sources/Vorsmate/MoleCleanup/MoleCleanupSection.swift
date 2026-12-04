@@ -1,6 +1,7 @@
 // [INPUT]: 用户点按和可替换的 Mole 系统清理服务。
 // [OUTPUT]: 工具页中的一键清理按钮、进行中状态和空间回执。
 // [POS]: 收起面板不打断已提交的操作，测试模式只模拟结果。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 import VorsmateSystem

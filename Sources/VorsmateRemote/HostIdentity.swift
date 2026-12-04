@@ -1,6 +1,7 @@
 // [INPUT]: 内核提供的父进程 PID、本插件与宿主的签名和位置。
 // [OUTPUT]: 配套宿主是否可开启后台监听。
 // [POS]: 子进程校验父进程；公开验收入口始终显示独立窗口。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Security
 

@@ -1,6 +1,7 @@
 // [INPUT]: 关闭窗口模块生命周期和辅助功能权限状态。
 // [OUTPUT]: 工具分类的模块登记、使用提示与权限入口。
 // [POS]: 模块管理页共用 PluginHost 的持久化开关。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
 

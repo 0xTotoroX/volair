@@ -1,6 +1,7 @@
 // [INPUT]: 只读诊断和可替换的 Typeless 应用操作。
 // [OUTPUT]: 同一菜单栏弹层内的状态、保存、确认与恢复反馈。
 // [POS]: 只有用户明确确认后才请求退出，预览操作只在内存模拟。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateSystem
 
