@@ -2,6 +2,7 @@
 // [OUTPUT]: 默认关闭与 PluginHost 启停零开销生命周期、离线回退、速记保存回执和勾选回归。
 // [POS]: UI 层待办状态机测试，不连接真实本地 Hub 或真实 Apple Reminders。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Combine
 import Foundation
 import Testing
 import VorsmateCore
@@ -34,9 +35,13 @@ struct TasksModelTests {
 
         host.panelDidChangeVisibility(true)
         #expect(model.isPollingActive)
+        var refreshNotifications = 0
+        let subscription = model.objectWillChange.sink { refreshNotifications += 1 }
         let fetchesAfterVisible = await mock.fetchCount
         try await Task.sleep(for: .milliseconds(120))
         #expect(await mock.fetchCount > fetchesAfterVisible)
+        subscription.cancel()
+        #expect(refreshNotifications == 0)
 
         host.panelDidChangeVisibility(false)
         #expect(!model.isPollingActive)

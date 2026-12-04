@@ -11,6 +11,7 @@ struct PluginReorderList<Content: View>: View {
     let move: (PluginID, Int) -> Void
     @ViewBuilder let row: (PluginID) -> Content
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var coordinates
     @State private var frames: [PluginID: CGRect] = [:]
     @State private var drag: Drag?
@@ -55,7 +56,8 @@ struct PluginReorderList<Content: View>: View {
             .onChanged { value in
                 if drag == nil { drag = Drag(source: id, order: movable) }
                 if let current = drag, current.source == id {
-                    drag?.target = current.order == movable ? target(at: value.location) : nil
+                    let next = current.order == movable ? target(at: value.location) : nil
+                    if current.target != next { drag?.target = next }
                 }
             }
             .onEnded { value in
@@ -63,12 +65,16 @@ struct PluginReorderList<Content: View>: View {
                 guard drag?.source == id, drag?.order == movable, let target = target(at: value.location),
                     let destination = movable.firstIndex(of: target), destination != index
                 else { return }
-                move(id, destination - index)
+                moveRow(id, by: destination - index)
             }
         return PanelTitleDrag(
             gesture: AnyGesture(gesture),
-            up: index > 0 ? { move(id, -1) } : nil,
-            down: index + 1 < movable.count ? { move(id, 1) } : nil)
+            up: index > 0 ? { moveRow(id, by: -1) } : nil,
+            down: index + 1 < movable.count ? { moveRow(id, by: 1) } : nil)
+    }
+
+    private func moveRow(_ id: PluginID, by offset: Int) {
+        withAnimation(reduceMotion ? nil : PanelMotion.reorder) { move(id, offset) }
     }
 
     private func target(at point: CGPoint) -> PluginID? {

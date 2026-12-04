@@ -209,7 +209,7 @@ struct RemotePanel: View {
 
     private func select(_ target: Editing?) {
         cancelCapture()
-        editing = target
+        withAnimation(reduceMotion ? nil : PanelMotion.disclosure) { editing = target }
     }
 
     private func updatePressedKey(_ key: RemoteButton, down: Bool) {

@@ -8,9 +8,12 @@ import VorsmateCore
 struct PluginOrderManagerView: View {
     @ObservedObject var model: AppModel
     let back: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let available = model.orderedAvailablePlugins
+        let enabledPlugins = Set(model.enabledPlugins)
+        return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: back) {
                     Label("Vorsmate", systemImage: "chevron.left")
@@ -24,7 +27,7 @@ struct PluginOrderManagerView: View {
                     Spacer(minLength: 8)
                     if model.hasCustomPluginOrder {
                         Button("恢复默认") {
-                            model.resetPluginOrder()
+                            withAnimation(reduceMotion ? nil : PanelMotion.reorder) { model.resetPluginOrder() }
                         }
                         .buttonStyle(PanelCommandButtonStyle())
                         .accessibilityIdentifier("plugins.resetOrder")
@@ -37,7 +40,7 @@ struct PluginOrderManagerView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(PluginCategory.allCases) { category in
-                    let items = category.orderedPlugins(in: model.orderedAvailablePlugins)
+                    let items = category.orderedPlugins(in: available)
                     let movableCount = items.filter(category.canReorder).count
                     if !items.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -51,7 +54,7 @@ struct PluginOrderManagerView: View {
                             PanelSectionCard {
                                 VStack(spacing: 0) {
                                     ForEach(Array(items.enumerated()), id: \.element) { index, id in
-                                        let enabled = model.enabledPlugins.contains(id)
+                                        let enabled = enabledPlugins.contains(id)
                                         let canMoveUp = category.canReorder(id) && index > 0
                                         let canMoveDown = index < movableCount - 1
                                         HStack(spacing: 10) {
@@ -113,7 +116,9 @@ struct PluginOrderManagerView: View {
         _ id: PluginID, category: PluginCategory, direction: Direction, enabled: Bool
     ) -> some View {
         Button {
-            model.movePlugin(id, in: category, by: direction.offset)
+            withAnimation(reduceMotion ? nil : PanelMotion.reorder) {
+                model.movePlugin(id, in: category, by: direction.offset)
+            }
         } label: {
             Image(systemName: direction.symbol)
         }

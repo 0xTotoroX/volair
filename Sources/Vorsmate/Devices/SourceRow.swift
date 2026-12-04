@@ -106,7 +106,7 @@ final class SourceRow: NSView {
     }
 
     func setLifted(_ value: Bool) {
-        guard let layer else { return }
+        guard value != lifted, let layer else { return }
         lifted = value
         let previous = layer.presentation()?.value(forKeyPath: "transform.scale") as? CGFloat ?? 1
         let scale: CGFloat = value && !reduceMotion ? 1.018 : 1
