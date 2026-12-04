@@ -10,7 +10,7 @@
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
-- Panel/PanelView.swift：固定分类导航、单层分类内容滚动、模块拖动、原地展开和详情切换。
+- Panel/PanelView.swift：固定分类导航、按页测量单层滚动内容高度、模块拖动、原地展开和面板级详情切换。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，各分类共用标题和边框，按组管理启停与顺序；待办分组只管理启停。
@@ -21,7 +21,7 @@
 - Panel/PanelSummaryRow.swift：共用总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、线框图标、独立行内按钮与统一状态布局，以及分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
-- Remote/RemotePanel.swift：工具页遥控器预设进入的实体键列表、模型点选、手势编辑和 Typeless 诊断。
+- Remote/RemotePanel.swift：在工具页向下展开遥控器的键位列表、机身选键、手势编辑和 Typeless 诊断。
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
@@ -39,7 +39,7 @@
 - Screenshot/ScreenshotCaptureCanvas.swift：全屏窗口吸附框选画布、三分线与实时矢量标注绘制（CaptureCanvasView）。
 - Screenshot/ScreenshotOverlayToolbar.swift：Liquid Glass A2 纯图标工具条、矢量图标绘制与玻璃修饰器（SceneOverlayToolbarView）。
 - Screenshot/ScreenshotPinnedSticker.swift：支持多图独立滚轮缩放、透明度调节与悬停操作条的桌面贴图窗口（PinnedStickerWindow / PinnedStickerContent）。
-- Remote/TypelessRecoveryPanel.swift：菜单栏内的诊断详情、保存后确认及有时限的正常退出流程；预览用内存替身。
+- Remote/TypelessRecoveryPanel.swift：供遥控器展开区与单独预览共用的诊断内容、保存后确认及有时限的正常退出流程；预览用内存替身。
 - Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
 - Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，原地下展的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。

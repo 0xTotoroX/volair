@@ -15,9 +15,6 @@ struct PanelView: View {
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
     @State private var previewCategoryOverride: PluginCategory?
     @State private var expandedSection: PluginID?
-    @State private var remotePage = RemotePanelPage.home
-    @State private var remoteAppID: String?
-    @State private var remoteGesture = RemoteGesture.single
     @State private var showingTypelessRecovery = false
     private enum SettingsPage: Hashable {
         case modules, shortcuts
@@ -26,12 +23,11 @@ struct PanelView: View {
         case category(PluginCategory)
         case settings(SettingsPage)
         case typelessRecovery
-        case remote(Int)
     }
     @State private var settingsPage: SettingsPage?
     @State private var contentHeight: CGFloat = 360
     @State private var overviewHeaderHeight: CGFloat = 100
-    @State private var scrollContentHeight: CGFloat = 260
+    @State private var scrollContentHeights: [ScrollPage: CGFloat] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -70,7 +66,7 @@ struct PanelView: View {
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if settingsPage == nil, !showingTypelessRecovery, remotePage == .home, categories.count > 1 {
+                        if settingsPage == nil, !showingTypelessRecovery, categories.count > 1 {
                             CategoryScrollReceiver { step in
                                 guard let current = categories.firstIndex(of: category),
                                     categories.indices.contains(current + step)
@@ -90,10 +86,6 @@ struct PanelView: View {
             onHeightChange(min(height, maximumHeight))
         }
         .onChange(of: order) { _, enabled in
-            if remotePage != .home, !enabled.contains(.remote) {
-                showingTypelessRecovery = false
-                remotePage = .home
-            }
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
         .onChange(of: model.panelVisible) { _, visible in
@@ -101,9 +93,6 @@ struct PanelView: View {
                 expandedSection = nil
                 showingTypelessRecovery = false
                 settingsPage = nil
-                remotePage = .home
-                remoteAppID = nil
-                remoteGesture = .single
             }
         }
     }
@@ -111,13 +100,12 @@ struct PanelView: View {
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
     {
         let page: ScrollPage =
-            if showingTypelessRecovery { .typelessRecovery } else if remotePage != .home {
-                .remote(remotePage.scrollID)
-            } else if let settingsPage {
+            if showingTypelessRecovery { .typelessRecovery } else if let settingsPage {
                 .settings(settingsPage)
             } else { .category(category) }
         let showsOverview = page == .category(category)
         let viewport = max(1, maximumHeight - (showsOverview ? overviewHeaderHeight : 0))
+        let scrollHeight = min(scrollContentHeights[page] ?? viewport, viewport)
 
         return VStack(spacing: 0) {
             if showsOverview {
@@ -145,34 +133,24 @@ struct PanelView: View {
                             TypelessRecoveryPanel(model: model.typelessRecovery, preview: model.preview) {
                                 showingTypelessRecovery = false
                             }
-                        case .remote:
-                            RemotePanel(
-                                plugin: model.remote, page: $remotePage, gesture: $remoteGesture, appID: $remoteAppID,
-                                model: model, protectInteraction: protectInteraction,
-                                onOpenTypeless: {
-                                    model.typelessRecovery.refresh()
-                                    showingTypelessRecovery = true
-                                })
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) {
                         ceil($0.size.height)
                     } action: {
-                        scrollContentHeight = $0
+                        scrollContentHeights[page] = $0
                     }
                 }
                 .id(page)
                 .scrollIndicators(.never)
-                .scrollDisabled(scrollContentHeight <= viewport)
-                .frame(width: 386, height: min(scrollContentHeight, viewport))
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(width: 386, height: scrollHeight)
                 .onChange(of: expandedSection) { _, section in
                     guard showsOverview, let section else { return }
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(35))
-                        guard expandedSection == section, settingsPage == nil, !showingTypelessRecovery,
-                            remotePage == .home
-                        else { return }
+                        guard expandedSection == section, settingsPage == nil, !showingTypelessRecovery else { return }
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
                             scrollProxy.scrollTo(section, anchor: .top)
                         }
@@ -366,12 +344,7 @@ struct PanelView: View {
             PanelPluginRegistration.RowContext(
                 expanded: expansion(for: id), panelVisible: model.panelVisible,
                 configurationAvailable: model.configurationError == nil,
-                protectInteraction: protectInteraction,
-                openRemotePreset: { appID in
-                    expandedSection = nil
-                    remoteAppID = appID
-                    remotePage = .overview
-                }))
+                protectInteraction: protectInteraction))
     }
 
     private func expansion(for section: PluginID) -> Binding<Bool> {

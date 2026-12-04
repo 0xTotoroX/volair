@@ -276,34 +276,57 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
 
 struct RemoteRow: View {
     @ObservedObject var plugin: RemoteCompanion
-    let open: (String?) -> Void
+    @ObservedObject var model: AppModel
+    @Binding var expanded: Bool
+    let protectInteraction: (Bool) -> Void
+    @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
+    @State private var appID: String?
 
     var body: some View {
         let applications = plugin.editor?.profile.applications ?? [:]
         let active = plugin.editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
-        let openDefault = { open(nil) }
-        PanelActionSummaryRow(
-            title: "遥控器", symbol: PluginID.remote.symbol, status: plugin.actionError ?? plugin.status,
-            statusColor: plugin.actionError == nil ? .secondary : .red,
-            value: plugin.activeProfileLabel,
-            summaryIdentifier: "remote.open", open: openDefault
-        ) {
-            PanelChoiceMenu(title: "遥控器预设", current: "预设") {
-                Button(action: openDefault) {
-                    presetLabel("默认方案", selected: active == nil)
-                }
-                ForEach(applications.keys.sorted(), id: \.self) { id in
-                    if let preset = applications[id] {
-                        Button {
-                            open(id)
-                        } label: {
-                            presetLabel(preset.name, selected: active == id)
+        let status = plugin.actionError ?? plugin.status
+        VStack(alignment: .leading, spacing: 0) {
+            PanelActionSummaryRow(
+                title: "遥控器", symbol: PluginID.remote.symbol, status: status,
+                statusColor: plugin.actionError == nil ? .secondary : .red,
+                value: plugin.activeProfileLabel,
+                summaryIdentifier: "remote.open",
+                accessibilityValue: [status, plugin.activeProfileLabel, expanded ? "已展开" : "已收起"]
+                    .compactMap { $0 }.joined(separator: "，"),
+                open: { expanded.toggle() }
+            ) {
+                PanelChoiceMenu(title: "遥控器预设", current: "预设") {
+                    Button {
+                        open(nil)
+                    } label: {
+                        presetLabel("默认方案", selected: active == nil)
+                    }
+                    ForEach(applications.keys.sorted(), id: \.self) { id in
+                        if let preset = applications[id] {
+                            Button {
+                                open(id)
+                            } label: {
+                                presetLabel(preset.name, selected: active == id)
+                            }
                         }
                     }
                 }
+                .accessibilityIdentifier("remote.presets")
             }
-            .accessibilityIdentifier("remote.presets")
+            if expanded {
+                PanelInlineCard {
+                    RemotePanel(plugin: plugin, appID: $appID, model: model, protectInteraction: protectInteraction)
+                }
+                .padding(.horizontal, horizontalPadding)
+                .padding(.bottom, 12)
+            }
         }
+    }
+
+    private func open(_ app: String?) {
+        appID = app
+        expanded = true
     }
 
     @ViewBuilder
