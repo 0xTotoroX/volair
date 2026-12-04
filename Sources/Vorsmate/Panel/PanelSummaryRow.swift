@@ -1,5 +1,5 @@
 // [INPUT]: 功能名称、管理状态、当前设备／实测数值、展开状态及分组卡片／内联卡片／提示配置。
-// [OUTPUT]: 统一总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、浅底分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
+// [OUTPUT]: 统一总览摘要、行内动作与可选导航，浅底分组卡片、内联展开卡片与内联提示。
 // [POS]: 主面板各功能模块共用的界面原语层；统一字号、间距、圆角与状态反馈，不承担业务逻辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -32,11 +32,13 @@ struct PanelSummaryRow: View {
 
     enum Navigation {
         case disclosure(expanded: Bool)
+        case settings(expanded: Bool)
         case detail
 
         var symbol: String {
             switch self {
             case .disclosure(let expanded): expanded ? "chevron.up" : "chevron.down"
+            case .settings(let expanded): expanded ? "chevron.up" : "slider.horizontal.3"
             case .detail: "chevron.right"
             }
         }
@@ -97,7 +99,8 @@ struct PanelActionSummaryRow<Trailing: View>: View {
     var summaryIdentifier: String? = nil
     var accessibilityLabel: String? = nil
     var accessibilityValue: String? = nil
-    let open: () -> Void
+    var navigation: PanelSummaryRow.Navigation? = .detail
+    var open: (() -> Void)? = nil
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.panelRowHorizontalPadding) private var envHorizontalPadding
     @State private var hovering = false
@@ -108,9 +111,9 @@ struct PanelActionSummaryRow<Trailing: View>: View {
             trailing()
             if pending {
                 ProgressView().controlSize(.mini).frame(width: 10)
-            } else {
+            } else if let navigation, let open {
                 Button(action: open) {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: navigation.symbol)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(hovering ? .primary : .secondary)
                         .frame(width: 10, height: 24)
@@ -127,48 +130,58 @@ struct PanelActionSummaryRow<Trailing: View>: View {
 
     @ViewBuilder
     private var summaryButton: some View {
-        let base = Button(action: open) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18))
-                    .foregroundStyle(symbolColor)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
+        if let open {
+            let button = Button(action: open) { summaryContent }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel ?? title)
+
+            if let summaryIdentifier, let accessibilityValue {
+                button.accessibilityIdentifier(summaryIdentifier).accessibilityValue(accessibilityValue)
+            } else if let summaryIdentifier {
+                button.accessibilityIdentifier(summaryIdentifier)
+            } else if let accessibilityValue {
+                button.accessibilityValue(accessibilityValue)
+            } else {
+                button
+            }
+        } else {
+            summaryContent.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var summaryContent: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .foregroundStyle(symbolColor)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14, weight: .semibold))
+                if !status.isEmpty {
                     HStack(spacing: 4) {
                         if let statusSymbol { Image(systemName: statusSymbol).font(.system(size: 10)) }
                         Text(status)
                     }
                     .font(.system(size: 12))
+                    .monospacedDigit()
                     .foregroundStyle(statusColor)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 8)
-                if let value {
-                    Text(value)
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(value)
-                }
             }
-            .contentShape(Rectangle())
+            .lineLimit(1)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            if let value {
+                Text(value)
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(value)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel ?? title)
-
-        if let summaryIdentifier, let accessibilityValue {
-            base.accessibilityIdentifier(summaryIdentifier).accessibilityValue(accessibilityValue)
-        } else if let summaryIdentifier {
-            base.accessibilityIdentifier(summaryIdentifier)
-        } else if let accessibilityValue {
-            base.accessibilityValue(accessibilityValue)
-        } else {
-            base
-        }
+        .contentShape(Rectangle())
     }
 }
 

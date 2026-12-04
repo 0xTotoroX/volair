@@ -1,6 +1,6 @@
 // [INPUT]: TranslationModel 状态、PanelSummaryRow、双引擎与预设配置及键盘录制回调。
-// [OUTPUT]: 菜单栏总览中的「截图」摘要行、胶囊主操作按钮与单层同心圆角设置卡片。
-// [POS]: PanelView 内可选「截图」子视图；默认不展开，编辑接口参数与录制快捷键时保护弹层不被误关。
+// [OUTPUT]: 总览的「开始截图」按钮，以及原地展开的快捷键和翻译设置。
+// [POS]: PanelView 内可选的截图模块；编辑接口参数与录制快捷键时保护弹层。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import SwiftUI
@@ -23,45 +23,36 @@ struct TranslationSectionView: View {
     @FocusState private var editingField: EditingField?
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
+    private var status: String {
+        model.statusText == "待命" ? "" : model.statusText
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                expanded.toggle()
-            } label: {
-                PanelSummaryRow(
-                    title: PluginID.translate.title,
-                    symbol: PluginID.translate.symbol,
-                    status: model.statusText,
-                    value: model.preferences.screenshotShortcut.displayTitle,
-                    navigation: .disclosure(expanded: expanded),
-                    pending: model.busy || model.translating || model.ocrRunning
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("translate.expand")
-            .accessibilityLabel(PluginID.translate.title)
-            .accessibilityValue("\(model.statusText)，\(expanded ? "已展开" : "已收起")")
-
-            if expanded {
-                VStack(alignment: .leading, spacing: 12) {
-                    Button {
-                        model.triggerScreenshot()
-                    } label: {
-                        Label("开始截图", systemImage: "viewfinder")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 2)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.regular)
+            PanelActionSummaryRow(
+                title: PluginID.translate.title,
+                symbol: PluginID.translate.symbol,
+                status: status,
+                value: nil,
+                pending: model.busy || model.translating || model.ocrRunning,
+                summaryIdentifier: "translate.expand",
+                accessibilityLabel: "截图设置",
+                accessibilityValue: expanded ? "已展开" : "已收起",
+                navigation: .settings(expanded: expanded),
+                open: { expanded.toggle() }
+            ) {
+                Button("开始截图") { model.triggerScreenshot() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(model.busy)
                     .accessibilityIdentifier("translate.screenshot")
+            }
 
-                    settingsGroup
-                }
-                .padding(.horizontal, horizontalPadding)
-                .padding(.bottom, 12)
-                .onDisappear { stopAllEditing() }
+            if expanded {
+                settingsGroup
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.bottom, 12)
+                    .onDisappear { stopAllEditing() }
             }
 
             if let conflict = model.hotKeyConflict {
