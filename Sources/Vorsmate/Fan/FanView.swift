@@ -67,6 +67,10 @@ struct FanView: View {
     }
 
     var body: some View {
+        let controls = model.snapshot.fans.map { fan in
+            FanControlRow(model: model, fan: fan, showsPicker: model.snapshot.fans.count > 1 || !showsModes)
+        }.filter(\.hasContent)
+        let hasDetails = !model.helperEnabled || model.competingApp != nil || !controls.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: "风扇", symbol: "fan",
@@ -75,7 +79,7 @@ struct FanView: View {
                 pending: model.busy,
                 summaryIdentifier: "fans.expand",
                 accessibilityValue: "\(reading)，\(status)，\(expanded ? "已展开" : "已收起")",
-                open: { expanded.toggle() }
+                open: hasDetails ? { expanded.toggle() } : nil
             ) {
                 if showsModes && !model.snapshot.fans.isEmpty {
                     modeMenu
@@ -87,7 +91,7 @@ struct FanView: View {
                 model.snapshot.controlTemperature.map { "核心热点温度；增强散热参考温度为 \(Int($0))°C，按持续升温调速。" }
                     ?? "核心热点温度。此 Mac 暂无已核验的增强参考温度，自动模式由系统控制。")
 
-            if expanded {
+            if expanded && hasDetails {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 12) {
                         if !model.helperEnabled {
@@ -103,11 +107,8 @@ struct FanView: View {
                         if let competitor = model.competingApp {
                             PanelInlineNotice(text: "\(competitor) 正在运行，调速前请先退出它。")
                         }
-                        ForEach(model.snapshot.fans) { fan in
-                            FanControlRow(
-                                model: model, fan: fan, showsPicker: model.snapshot.fans.count > 1 || !showsModes
-                            )
-                            .disabled(!showsModes || model.busy)
+                        ForEach(controls, id: \.fan.id) { control in
+                            control.disabled(!showsModes || model.busy)
                         }
                     }
                 }
@@ -124,6 +125,9 @@ struct FanView: View {
                 .padding(.trailing, horizontalPadding)
                 .padding(.bottom, 12)
             }
+        }
+        .onChange(of: hasDetails) { _, available in
+            if !available { expanded = false }
         }
     }
 
@@ -194,6 +198,11 @@ private struct FanControlRow: View {
     let showsPicker: Bool
     @State private var rpm = 2000.0
     private var current: FanProfile { model.snapshot.profiles[fan.id] ?? FanProfile() }
+    private var showsFixedSpeed: Bool { current.mode == .fixed && fan.hasValidRange }
+    private var showsLegacyCurve: Bool { current.mode == .curve && current.preset == nil }
+    private var showsExternalControl: Bool { fan.hardwareMode == 1 && current.mode == .system }
+
+    var hasContent: Bool { showsPicker || showsFixedSpeed || showsLegacyCurve || showsExternalControl }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -209,7 +218,7 @@ private struct FanControlRow: View {
                     .accessibilityIdentifier("fans.mode.\(fan.id)")
                 }
             }
-            if current.mode == .fixed, fan.hasValidRange {
+            if showsFixedSpeed {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Slider(
@@ -221,14 +230,14 @@ private struct FanControlRow: View {
                         .accessibilityLabel("风扇 \(fan.id + 1) 目标转速")
                         Text("\(Int(rpm)) RPM").monospacedDigit().frame(width: 82, alignment: .trailing)
                     }
-                    Text(
-                        "当前实测 \(Int(fan.actualRPM)) RPM · 范围 \(Int(max(500, fan.minimumRPM)))–\(Int(fan.maximumRPM))"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                    if model.snapshot.fans.count > 1 {
+                        Text("当前实测 \(Int(fan.actualRPM)) RPM")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                 }
-            } else if current.mode == .curve, current.preset == nil {
+            } else if showsLegacyCurve {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("温控 \(Int(current.rampStart))–\(Int(current.fullSpeed))°C")
@@ -243,18 +252,13 @@ private struct FanControlRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            } else if fan.hardwareMode == 1, current.mode == .system {
+            } else if showsExternalControl {
                 HStack {
                     Text("当前为外部手动转速").font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     Button("恢复自动") { setChoice(.automatic) }
                         .buttonStyle(PanelCommandButtonStyle())
                 }
-            } else if !showsPicker {
-                Text(
-                    fan.hasValidRange ? "转速范围 \(Int(max(500, fan.minimumRPM)))–\(Int(fan.maximumRPM)) RPM" : "暂无可用转速范围"
-                )
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .onAppear {

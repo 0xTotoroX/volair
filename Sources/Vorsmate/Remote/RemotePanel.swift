@@ -183,28 +183,26 @@ struct RemotePanel: View {
                 }
             }
             if let onOpenTypeless {
-                PanelSectionCard {
-                    Button(action: onOpenTypeless) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "waveform.path.ecg")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 19)
-                                .accessibilityHidden(true)
-                            Text("Typeless 诊断与恢复")
-                                .font(.callout)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .contentShape(Rectangle())
+                Button(action: onOpenTypeless) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 19)
+                            .accessibilityHidden(true)
+                        Text("Typeless 诊断与恢复")
+                            .font(.callout)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("remote.typeless")
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("remote.typeless")
             }
         }
     }

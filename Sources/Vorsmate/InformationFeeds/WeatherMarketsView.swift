@@ -1,7 +1,8 @@
 // [INPUT]: 用户选择的城市、可见面板的天气及行情读数。
-// [OUTPUT]: 信息页的天气与行情共用摘要及展开样式，提供换城和三项报价。
+// [OUTPUT]: 信息页的天气与行情摘要、换城和报价详情，以及可见的更新失败提示。
 // [POS]: 复用总览模块样式，天气及行情独立启停。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Combine
 import SwiftUI
 import VorsmateCore
 import VorsmateSystem
@@ -142,13 +143,21 @@ struct MarketsSection: View {
     let visible: Bool
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
+    @State private var failedInstruments: Set<MarketInstrument> = []
+
+    private var status: String {
+        if failedInstruments.isEmpty { return "" }
+        return failedInstruments.count == feeds.count ? "报价更新失败" : "部分报价更新失败"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
-                title: PluginID.markets.title, symbol: PluginID.markets.symbol, status: "", value: nil,
+                title: PluginID.markets.title, symbol: PluginID.markets.symbol, status: status,
+                statusColor: .red, value: nil, prominentReadout: true,
                 summaryIdentifier: "markets.summary", accessibilityLabel: PluginID.markets.title,
-                accessibilityValue: expanded ? "已展开" : "已收起",
+                accessibilityValue: [status, expanded ? "已展开" : "已收起"]
+                    .filter { !$0.isEmpty }.joined(separator: "，"),
                 open: { expanded.toggle() }
             ) {
                 if expanded {
@@ -177,6 +186,12 @@ struct MarketsSection: View {
                     }
                 }
                 .padding(.horizontal, horizontalPadding).padding(.bottom, 12)
+            }
+        }
+        .onReceive(Publishers.MergeMany(feeds.map { instrument, feed in feed.$failed.map { (instrument, $0) } })) {
+            instrument, failed in
+            if failed != failedInstruments.contains(instrument) {
+                if failed { failedInstruments.insert(instrument) } else { failedInstruments.remove(instrument) }
             }
         }
     }
