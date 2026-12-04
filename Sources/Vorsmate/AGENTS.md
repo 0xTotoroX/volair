@@ -11,18 +11,18 @@
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
 - Panel/PanelView.swift：固定分类导航、单层分类内容滚动、模块拖动、原地展开和详情切换。
-- Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，面板生命周期由 PluginHost 管理。
+- Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，按分类管理模块启停与组内顺序，待办分类只有独立启停。
-- Panel/ShortcutSettings.swift：与「功能模块…」同级的「快捷键…」页，管理截图快捷键、窗口拖动触发键和录键焦点，并提供遥控器键位入口。
+- Panel/ShortcutSettings.swift：与「功能模块…」同级的「快捷键…」页，同页编辑截图、窗口拖动和遥控器键位。
 - Devices/ChannelView.swift：三通道共用模式和单份选择 / 拖动列表装配，8 项及以内完整展开，超过 8 项以 7.5 行（330pt）露半行暗示滚动；不显示排序入口或移动图标，等待与错误反馈保留。
 - Devices/SourceList.swift：AppKit 无滚动条隐式滚动列表桥（`SilentScrollView` + `ZeroScroller` 锁定 `.overlay` 且零占位宽度），三点起拖、预览让位、松手一次保存；取消 / 外部配置变化回滚、关闭清理、边缘滚动、点击与键盘选择分离。
 - Devices/SourceRow.swift：原生行内容、离线状态 / 移除、辅助动作和可中断弹簧；轻微抬起，系统减少动态效果时停用动画。
 - Panel/PanelSummaryRow.swift：共用总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、线框图标、独立行内按钮与统一状态布局，以及分组卡片（PanelSectionCard）、内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
-- Remote/RemotePanel.swift：同一菜单栏面板的全键列表、模型点选、原生方案 / 动作选单、键帽重录与 Typeless 诊断入口。
-- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按开关管理子进程、控制管道、配置回执与当前生效方案名称，传递遥控器语音的就绪状态。
+- Remote/RemotePanel.swift：快捷键页的遥控器配置区，提供方案、实体键、手势、动作、模型点选和 Typeless 诊断入口。
+- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，仅设置区可见时订阅编辑状态，传递配置回执、连接异常与语音就绪状态。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
@@ -32,8 +32,8 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Tasks/TasksModel.swift 管理待办读取、按项目新增、带原标题核对的改名和勾选，按需打开随附或已安装的提醒事项连接器。停用时取消轮询与在途请求。
-- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单、行内新增与改名、独立的勾选按钮，按系统外观呈现。
+- Tasks/TasksModel.swift 管理读写、完成确认后移除、改名冲突与连接器入口。停用时取消轮询与在途请求。
+- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单，支持行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
 - Screenshot/SystemTranslationBridge.swift：macOS 15+ Apple `Translation` 框架 `.translationTask` 离线批量翻译桥接与离线预览替身。
 - Screenshot/ScreenshotOverlayWindow.swift：全屏框选与浮动贴图协调器（OverlayKeyWindow、ScreenshotOverlayController）。
 - Screenshot/ScreenshotCaptureCanvas.swift：全屏窗口吸附框选画布、三分线与实时矢量标注绘制（CaptureCanvasView）。

@@ -1,5 +1,5 @@
 // [INPUT]: TasksModel、PanelSectionCard 与面板交互保护回调。
-// [OUTPUT]: 一级待办分类的项目清单，支持原地新增、编辑和完成。
+// [OUTPUT]: 一级待办清单的原地新增、编辑、划线完成和失败回退。
 // [POS]: 由 PanelView 提供分类导航和单层滚动，本页负责清单内容与编辑焦点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -7,6 +7,8 @@ import VorsmateCore
 
 struct TasksPageView: View {
     private let itemFont = Font.system(size: 16)
+    private static let strikeDuration = 0.26
+    private static let fadeDuration = 0.16
 
     @ObservedObject var model: TasksModel
     var protectInteraction: (Bool) -> Void = { _ in }
@@ -22,7 +24,11 @@ struct TasksPageView: View {
     }
 
     @State private var drafts: [Target: Draft] = [:]
+    @State private var completingItemID: String?
+    @State private var fadingCompletion = false
+    @State private var hoveredItemID: String?
     @FocusState private var focused: Target?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         PanelSectionCard {
@@ -109,16 +115,29 @@ struct TasksPageView: View {
 
     private func taskRow(_ item: ReminderItem) -> some View {
         let target = Target.item(item.id)
+        let completing = completingItemID == item.id
+        let fading = completing && fadingCompletion
         return HStack(alignment: .top, spacing: 8) {
             Button {
-                model.completeItem(item)
+                complete(item)
             } label: {
-                Image(systemName: "circle")
+                ZStack {
+                    Circle().strokeBorder(
+                        completing ? Color.accentColor : Color.secondary, lineWidth: 1.5)
+                    if completing {
+                        Circle().fill(Color.accentColor)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.background)
+                    }
+                }
+                .frame(width: 18, height: 18)
             }
             .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
             .padding(.top, 3)
             .disabled(model.mutating || drafts[target] != nil)
             .accessibilityLabel("完成 \(item.displayTitle)")
+            .accessibilityValue(completing ? "正在完成" : "")
             .accessibilityIdentifier("tasks.complete.\(item.id)")
             if drafts[target] != nil {
                 editor(target, current: item)
@@ -126,22 +145,70 @@ struct TasksPageView: View {
                 Button {
                     begin(target, item: item)
                 } label: {
-                    Text(item.displayTitle)
-                        .font(itemFont)
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    taskTitle(Text(item.displayTitle))
+                        .foregroundStyle(completing ? .secondary : .primary)
+                        .overlay(alignment: .leading) {
+                            taskTitle(Text(item.displayTitle).strikethrough(true, color: .accentColor))
+                                .foregroundStyle(.clear)
+                                .mask(alignment: .leading) {
+                                    Rectangle().scaleEffect(x: completing ? 1 : 0, y: 1, anchor: .leading)
+                                }
+                                .accessibilityHidden(true)
+                                .animation(
+                                    reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: Self.strikeDuration),
+                                    value: completing)
+                        }
+                        .animation(reduceMotion ? nil : .easeOut(duration: Self.strikeDuration), value: completing)
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TasksTitleButtonStyle())
+                .disabled(completing)
                 .help("编辑标题")
                 .accessibilityLabel("编辑 \(item.displayTitle)")
                 .accessibilityIdentifier("tasks.edit.\(item.id)")
             }
         }
+        .background {
+            if hoveredItemID == item.id && !completing {
+                RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.045))
+            }
+        }
+        .onHover { hovering in
+            if hovering { hoveredItemID = item.id } else if hoveredItemID == item.id { hoveredItemID = nil }
+        }
+        .opacity(fading ? 0 : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: Self.fadeDuration), value: fading)
+    }
+
+    private func taskTitle(_ title: Text) -> some View {
+        title.font(itemFont)
+            .multilineTextAlignment(.leading)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func complete(_ item: ReminderItem) {
+        guard model.active, !model.mutating, completingItemID == nil else { return }
+        completingItemID = item.id
+        let animate = !reduceMotion
+        let clock = ContinuousClock()
+        let strikeEnds = clock.now.advanced(by: .seconds(Self.strikeDuration))
+        model.completeItem(
+            item,
+            beforeRemoving: {
+                guard animate else { return }
+                do {
+                    try await clock.sleep(until: strikeEnds)
+                    fadingCompletion = true
+                    try await Task.sleep(for: .seconds(Self.fadeDuration))
+                } catch {}
+            },
+            onFinished: {
+                completingItemID = nil
+                fadingCompletion = false
+            })
     }
 
     private func begin(_ target: Target, item: ReminderItem? = nil) {
@@ -232,5 +299,11 @@ struct TasksPageView: View {
                 model.renameItem(original, to: title, onSaved: saved)
             }
         }
+    }
+}
+
+private struct TasksTitleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

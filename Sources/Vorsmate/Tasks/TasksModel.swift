@@ -1,5 +1,5 @@
 // [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与 NSWorkspace 打开回调。
-// [OUTPUT]: 待办插件状态机；管理零开销启停、面板可见时轮询、Project 待办投影、勾选完成和速记保存回执。
+// [OUTPUT]: 面板可见时轮询、Project 待办投影、完成写入与行移除，以及速记保存回执。
 // [POS]: AppModel 装配的可选工具模块；默认关闭，停用时立即取消全部轮询与在途请求。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -129,8 +129,20 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         syncPolling()
     }
 
-    func completeItem(_ item: ReminderItem) {
-        mutate { [client] in try await client.setCompleted(itemID: item.id, completed: true) }
+    func completeItem(
+        _ item: ReminderItem,
+        beforeRemoving: @escaping @MainActor () async -> Void = {},
+        onFinished: @escaping @MainActor () -> Void = {}
+    ) {
+        mutate(
+            onSaved: { [weak self] in
+                await beforeRemoving()
+                guard !Task.isCancelled else { return }
+                self?.removeCompletedItem(item.id)
+            }, onFinished: onFinished
+        ) { [client] in
+            try await client.setCompleted(itemID: item.id, completed: true)
+        }
     }
 
     func addItem(title: String, listID: String, onSaved: @escaping @MainActor () -> Void = {}) {
@@ -149,7 +161,8 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     }
 
     private func mutate(
-        onSaved: @escaping @MainActor () -> Void = {},
+        onSaved: @escaping @MainActor () async -> Void = {},
+        onFinished: @escaping @MainActor () -> Void = {},
         write: @escaping @MainActor () async throws -> Void
     ) {
         guard active, !mutating else { return }
@@ -157,10 +170,14 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         let generation = lifecycleGeneration
         mutationTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.lifecycleGeneration == generation { onFinished() }
+            }
             do {
                 try await write()
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
-                onSaved()
+                await onSaved()
+                guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
                 let tree = try await client.fetchTree(includeCompleted: false)
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
                 self.apply(tree: tree)
@@ -176,6 +193,16 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
             self.mutating = false
             self.mutationTask = nil
         }
+    }
+
+    private func removeCompletedItem(_ id: String) {
+        let buckets = projection.buckets.compactMap { bucket -> ProjectReminderBucket? in
+            let items = bucket.items.filter { $0.id != id }
+            return items.isEmpty ? nil : ProjectReminderBucket(list: bucket.list, items: items)
+        }
+        projection = ProjectTasksProjection(
+            projectLists: projection.projectLists, buckets: buckets,
+            totalIncompleteCount: buckets.reduce(0) { $0 + $1.items.count })
     }
 
     private func beginMutation() {

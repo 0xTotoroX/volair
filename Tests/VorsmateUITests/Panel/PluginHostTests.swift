@@ -98,6 +98,8 @@ struct PluginHostTests {
         #expect(model.missionControlClose.status == .inactive)
         model.setPlugin(.missionControlClose, enabled: true)
         #expect(model.missionControlClose.status == .ready)
+        #expect(model.orderedEnabledPlugins.contains(.missionControlClose))
+        #expect(!model.orderedOverviewPlugins.contains(.missionControlClose))
         #expect(model.windowDrag.status == .inactive)
         #expect(!model.missionControlClose.sample(at: .zero))
         model.setPlugin(.missionControlClose, enabled: false)
@@ -112,6 +114,8 @@ struct PluginHostTests {
         #expect(model.windowDrag.status == .inactive)
         model.setPlugin(.windowDrag, enabled: true)
         #expect(model.windowDrag.status == .ready)
+        #expect(model.orderedEnabledPlugins.contains(.windowDrag))
+        #expect(!model.orderedOverviewPlugins.contains(.windowDrag))
         model.setWindowDragModifier(.commandOption)
         model.setPlugin(.windowDrag, enabled: false)
         model.panelVisible = true
