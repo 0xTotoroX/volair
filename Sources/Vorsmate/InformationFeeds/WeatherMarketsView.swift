@@ -67,6 +67,7 @@ struct WeatherSection: View {
                                 Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                                 Spacer()
                                 Button("换城") { changingCity = true }
+                                    .buttonStyle(PanelCommandButtonStyle())
                             }
                             .font(.caption)
                         }

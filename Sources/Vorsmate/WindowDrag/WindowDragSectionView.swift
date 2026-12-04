@@ -49,8 +49,10 @@ struct WindowDragSectionView: View {
                         .accessibilityIdentifier("windowDrag.modifier")
                         if monitor.status == .permissionRequired {
                             Button("辅助功能") { monitor.openAccessibilitySettings() }
+                                .buttonStyle(PanelCommandButtonStyle())
                         } else if monitor.status == .unavailable {
                             Button("重试") { monitor.refresh() }
+                                .buttonStyle(PanelCommandButtonStyle())
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

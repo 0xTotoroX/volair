@@ -137,9 +137,7 @@ struct TranslationSectionView: View {
                         recordingMessage = nil
                         recordingShortcut = false
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .buttonStyle(PanelCommandButtonStyle())
                 } else {
                     let shortcut = model.preferences.screenshotShortcut
                     PanelChoiceMenu(title: "截图快捷键", current: "设置") {
@@ -203,20 +201,11 @@ struct TranslationSectionView: View {
             HStack(spacing: 6) {
                 ForEach(OpenAIProviderPreset.allCases) { preset in
                     let isSelected = model.preferences.apiConfig == preset.config
-                    Button {
+                    Button(preset.title) {
                         model.applyProviderPreset(preset)
-                    } label: {
-                        Text(preset.title)
-                            .font(.caption.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(
-                                isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
-                                in: Capsule()
-                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PanelCommandButtonStyle(tint: isSelected ? .accentColor : nil))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("translate.preset.\(preset.rawValue)")
                 }
                 Spacer(minLength: 0)
@@ -270,7 +259,7 @@ struct TranslationSectionView: View {
                         editingField = nil
                     }
                 }
-                .controlSize(.small)
+                .buttonStyle(PanelCommandButtonStyle())
                 .disabled(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("translate.api.saveKey")
 
@@ -280,7 +269,7 @@ struct TranslationSectionView: View {
                         apiKeyInput = ""
                         editingField = nil
                     }
-                    .controlSize(.small)
+                    .buttonStyle(PanelCommandButtonStyle())
                     .accessibilityIdentifier("translate.api.deleteKey")
                 }
             }

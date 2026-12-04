@@ -15,8 +15,7 @@ struct PluginOrderManagerView: View {
                 Button(action: back) {
                     Label("Vorsmate", systemImage: "chevron.left")
                 }
-                .buttonStyle(.plain)
-                .font(.callout)
+                .buttonStyle(PanelBorderlessButtonStyle())
                 .accessibilityIdentifier("plugins.back")
 
                 HStack(spacing: 8) {
@@ -27,8 +26,7 @@ struct PluginOrderManagerView: View {
                         Button("恢复默认") {
                             model.resetPluginOrder()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(PanelCommandButtonStyle())
                         .accessibilityIdentifier("plugins.resetOrder")
                     }
                 }
@@ -111,12 +109,9 @@ struct PluginOrderManagerView: View {
             model.movePlugin(id, in: category, by: direction.offset)
         } label: {
             Image(systemName: direction.symbol)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 22, height: 22)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
         .disabled(!enabled)
-        .foregroundStyle(enabled ? .secondary : .tertiary)
         .accessibilityLabel("\(direction.label)\(id.title)")
         .accessibilityIdentifier("plugins.\(direction.identifier).\(id.rawValue)")
     }

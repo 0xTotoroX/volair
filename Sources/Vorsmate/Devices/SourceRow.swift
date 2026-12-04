@@ -37,7 +37,8 @@ final class SourceRow: NSView {
         state.textColor = .secondaryLabelColor
         tick.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "当前使用")
         tick.contentTintColor = .controlAccentColor
-        remove.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "移除离线项目")
+        remove.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "移除离线项目")?
+            .withSymbolConfiguration(.init(pointSize: PanelControlMetrics.fontSize, weight: .medium))
         remove.isBordered = false
         remove.target = self
         remove.action = #selector(removeSource)
@@ -52,7 +53,8 @@ final class SourceRow: NSView {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             tick.widthAnchor.constraint(equalToConstant: 16),
-            remove.widthAnchor.constraint(equalToConstant: 20),
+            remove.widthAnchor.constraint(equalToConstant: PanelControlMetrics.height),
+            remove.heightAnchor.constraint(equalToConstant: PanelControlMetrics.height),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.button)

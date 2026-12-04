@@ -261,8 +261,7 @@ struct PanelView: View {
             }
             if model.loginMessage != nil {
                 Button("打开登录项设置") { SMAppService.openSystemSettingsLoginItems() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(PanelCommandButtonStyle())
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
@@ -278,8 +277,7 @@ struct PanelView: View {
                             expandedSection = nil
                             showingPluginManager = true
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(PanelCommandButtonStyle())
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 18)

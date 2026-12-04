@@ -188,6 +188,7 @@ struct OpenListSection: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if model.error == .missingConnector {
                             Button("配置目录") { model.settings() }
+                                .buttonStyle(PanelCommandButtonStyle())
                                 .accessibilityIdentifier("openList.settings")
                         } else {
                             PanelChoiceMenu(title: "网盘管理", current: "管理") {

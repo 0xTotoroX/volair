@@ -96,8 +96,7 @@ struct FanView: View {
                                 Spacer()
                                 if enablesHelperInstallation {
                                     Button(model.needsApproval ? "打开授权设置" : "启用调速") { model.installHelper() }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
+                                        .buttonStyle(PanelCommandButtonStyle())
                                 }
                             }
                         }
@@ -238,8 +237,7 @@ private struct FanControlRow: View {
                         Spacer()
                         Button("设置固定转速") { setChoice(.custom) }
                             .disabled(!fan.hasValidRange)
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .buttonStyle(PanelCommandButtonStyle())
                     }
                     Text("设为固定转速将替换旧温控曲线")
                         .font(.caption)
@@ -250,8 +248,7 @@ private struct FanControlRow: View {
                     Text("当前为外部手动转速").font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     Button("恢复自动") { setChoice(.automatic) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(PanelCommandButtonStyle())
                 }
             } else if !showsPicker {
                 Text(
