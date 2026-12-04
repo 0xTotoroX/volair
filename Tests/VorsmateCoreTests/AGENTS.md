@@ -28,6 +28,7 @@
 - Fan/FanConnectionTests.swift：使用匿名 XPC 验证在途请求遇到两端断连时收到错误，同一客户端可重连读取。
 
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
+- `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 

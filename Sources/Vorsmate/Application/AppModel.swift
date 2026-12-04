@@ -78,6 +78,7 @@ final class AppModel: ObservableObject {
     )
     let informationClient: WeatherMarketClient
     let weather = PanelFeed<WeatherReading>(interval: .seconds(900))
+    let githubContributions = PanelFeed<GitHubContributionCalendar>(interval: .seconds(900))
     let marketFeeds = Dictionary(
         uniqueKeysWithValues: MarketInstrument.allCases.map { instrument in
             (instrument, PanelFeed<MarketQuote>(interval: .seconds(instrument == .dollarYuan ? 3600 : 300)))

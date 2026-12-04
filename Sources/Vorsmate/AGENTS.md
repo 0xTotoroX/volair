@@ -55,5 +55,6 @@
 - `Panel/CategoryScrollReceiver.swift` 识别总览面板内的横向滚轮与触控板手势，过滤惯性及纵向滚动。
 - `InformationFeeds/PanelFeed.swift` 保存单项最近读数并按可见性、数据源刷新周期与失败状态安排下次读取。
 - `InformationFeeds/WeatherMarketsView.swift` 展示天气、选城与三项行情。
+- `InformationFeeds/GitHubContributionsView.swift` 展示一行贡献总数、热力图、悬停读数和原位重试。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

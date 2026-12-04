@@ -29,5 +29,6 @@
 - Updates/UpdatePolicy.swift：固定签名 feed / 发布页地址、对应官方新旧命名安装包校验与语义版本规则；解析、版本选择和双重验签交由 Sparkle。
 
 - `InformationFeeds/WeatherCity.swift` 保存用户选择的城市及坐标，供天气接口和本机设置共用。
+- GitHub 贡献模块使用独立的可选开关和顺序字段，旧宿主可继续读取原模块列表。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
