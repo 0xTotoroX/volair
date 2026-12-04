@@ -60,8 +60,8 @@ struct TimeComparisonView: View {
     private func content(at now: Date) -> some View {
         let date = selectedDate ?? now
         let value = TimeComparison(at: date, localTimeZone: localTimeZone, comparisonZone: comparisonZone)
-        let zones = "当地 / \(comparisonZone.title)"
-        let status = selectedDate == nil ? zones : "\(zones) · 换算"
+        let reading = "当地 \(value.local.time) · \(comparisonZone.title) \(value.pacific.time)"
+        let status = isExpanded ? "" : (selectedDate == nil ? reading : "换算 · " + reading)
         let accessibilityPrefix = selectedDate == nil ? "" : "换算，"
         return VStack(spacing: 0) {
             Button {
@@ -69,7 +69,7 @@ struct TimeComparisonView: View {
             } label: {
                 PanelSummaryRow(
                     title: PluginID.time.title, symbol: PluginID.time.symbol, status: status,
-                    value: isExpanded ? "" : "\(value.local.time) / \(value.pacific.time)")
+                    statusColor: .primary, value: "", prominentReadout: true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PluginID.time.title)
@@ -91,17 +91,19 @@ struct TimeComparisonView: View {
             at: date, region: editingRegion, localTimeZone: localTimeZone, comparisonZone: comparisonZone)
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
-                clock("当地", reading: value.local, region: .local)
+                clock("当地", reading: value.local, region: .local, showsDate: value.pacificDayDifference != 0)
                 Divider().frame(height: 42)
                 clock(
-                    "\(comparisonZone.title) · \(value.pacific.abbreviation)", reading: value.pacific, region: .pacific)
+                    comparisonZone.title, reading: value.pacific, region: .pacific,
+                    showsDate: value.pacificDayDifference != 0)
             }
             .padding(.leading, PanelRowContent.titleInset - clockHorizontalPadding)
             .padding(.trailing, 12)
             HStack(spacing: 8) {
-                Text(value.differenceLabel)
+                Text(
+                    value.pacificDayDifference == 0
+                        ? value.differenceLabel : "\(value.differenceLabel) · \(value.dayLabel)")
                 Spacer(minLength: 4)
-                if value.pacificDayDifference != 0 { Text(value.dayLabel) }
                 if selectedDate != nil {
                     Button("现在") {
                         selectedDate = nil
@@ -111,7 +113,7 @@ struct TimeComparisonView: View {
                     .accessibilityIdentifier("time.now")
                 }
             }
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .foregroundStyle(.secondary)
             .padding(.leading, PanelRowContent.titleInset)
             .padding(.trailing, 12)
@@ -140,15 +142,17 @@ struct TimeComparisonView: View {
         }
     }
 
-    private func clock(_ title: String, reading: ClockReading, region: ClockRegion) -> some View {
+    private func clock(_ title: String, reading: ClockReading, region: ClockRegion, showsDate: Bool) -> some View {
         let active = editingRegion == region
         return Button {
             editingRegion = region
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 13)).foregroundStyle(.secondary)
                 Text(reading.time).font(.system(size: 26, weight: .medium)).monospacedDigit()
-                Text("\(reading.month)月\(reading.day)日").font(.system(size: 12)).foregroundStyle(.secondary)
+                if showsDate {
+                    Text("\(reading.month)月\(reading.day)日").font(.system(size: 13)).foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, clockHorizontalPadding)
@@ -164,7 +168,7 @@ struct TimeComparisonView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("对齐\(title)日期和时间")
+        .help("对齐\(title)日期和时间 · \(reading.abbreviation)")
         .accessibilityLabel("编辑\(title)时间")
         .accessibilityValue("\(reading.date) \(reading.time)")
         .accessibilityIdentifier("time.\(region.rawValue)")
