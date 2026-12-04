@@ -4,19 +4,6 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 
-enum PanelAccent {
-    static var color: Color { Color(nsColor: native) }
-
-    static var native: NSColor {
-        NSColor(name: nil) { appearance in
-            if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-                return NSColor(srgbRed: 140.0 / 255, green: 165.0 / 255, blue: 1, alpha: 1)
-            }
-            return NSColor(srgbRed: 40.0 / 255, green: 85.0 / 255, blue: 217.0 / 255, alpha: 1)
-        }
-    }
-}
-
 private struct PanelRowHorizontalPaddingKey: EnvironmentKey {
     static let defaultValue: CGFloat = 20
 }
@@ -264,21 +251,22 @@ struct PanelCommandButtonStyle: ButtonStyle {
 }
 
 struct PanelSectionCard<Content: View>: View {
+    var cornerRadius: CGFloat = 14
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content()
             .environment(\.panelRowHorizontalPadding, 14)
             .background(
                 reduceTransparency
                     ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor))
                     : AnyShapeStyle(Color(nsColor: .controlBackgroundColor).opacity(0.55)),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                in: shape
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+                shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
             )
     }
 }

@@ -59,7 +59,7 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 | Resources/LaunchDaemons/ | SMAppService 助手注册描述；注册不等于授权通过 |
 | THIRD_PARTY_NOTICES.md / LICENSES/ | 来源、修改边界与随应用分发的第三方许可 |
 | DESIGN.md | 总览、原地展开、详情导航及菜单的使用边界与原生视觉约定 |
-| [docs](docs/AGENTS.md) | 设计语言与设计系统、风扇、无人值守授权等专题说明、验证范围与未验证项 |
+| [docs](docs/AGENTS.md) | 设计规范、风扇、无人值守授权等专题说明、验证范围与未验证项 |
 | [.github](.github/AGENTS.md) | macOS 自动检查与 PR 说明模板，不自动发布应用 |
 | .swift-format | Swift 代码格式唯一配置，开发与 CI 共用 |
 | README.md / README.en.md / CONTRIBUTING.md / SECURITY.md | 使用、贡献与私密漏洞报告入口 |

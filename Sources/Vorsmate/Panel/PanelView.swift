@@ -107,8 +107,6 @@ struct PanelView: View {
             }
         }
         .frame(width: 386)
-        .tint(PanelAccent.color)
-        .accentColor(PanelAccent.color)
         .modifier(PanelMaterial())
         .onPreferenceChange(PanelHeightKey.self) { measured in
             guard measured > 0 else { return }
@@ -297,14 +295,8 @@ struct PanelView: View {
                     pluginView(id)
                 }
                 .id(category)
-                Group {
-                    if category == .tools {
-                        PanelSectionCard { rows }
-                    } else {
-                        rows.environment(\.panelRowHorizontalPadding, 14)
-                    }
-                }
-                .padding(.horizontal, 16)
+                PanelSectionCard { rows }
+                    .padding(.horizontal, 16)
             }
         }
         .padding(.bottom, 12)
@@ -320,7 +312,7 @@ struct PanelView: View {
     }
 
     private func categoryBar(_ visibleCategories: [PluginCategory], selected: PluginCategory) -> some View {
-        HStack(spacing: 3) {
+        let tabs = HStack(spacing: 3) {
             ForEach(visibleCategories) { category in
                 let isSelected = category == selected
                 let hasError = !isSelected && model.categoryIndicator(for: category) == .error
@@ -330,7 +322,7 @@ struct PanelView: View {
                 } label: {
                     Image(systemName: category.symbol)
                         .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? PanelAccent.color : Color.secondary)
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .overlay(alignment: .topTrailing) {
@@ -352,14 +344,8 @@ struct PanelView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.primary.opacity(0.035))
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        return PanelSectionCard(cornerRadius: 11) {
+            tabs.padding(3)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
