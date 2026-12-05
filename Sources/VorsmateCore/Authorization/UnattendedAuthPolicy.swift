@@ -295,7 +295,9 @@ public enum UnattendedAuthStatusFormatter {
         passwordInvalidated: Bool,
         deadline: Date?,
         now: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        isResuming: Bool = false,
+        hasPendingAutoResume: Bool = false
     ) -> String {
         if isEnabled {
             if let deadline {
@@ -303,6 +305,8 @@ public enum UnattendedAuthStatusFormatter {
             }
             return "已开启 · 手动关闭"
         }
+        if isResuming { return "正在恢复" }
+        if hasPendingAutoResume { return "等待恢复" }
         if passwordInvalidated { return "密码已失效" }
         if !hasSavedPassword { return "未配置密码" }
         return "已关闭"
@@ -312,7 +316,9 @@ public enum UnattendedAuthStatusFormatter {
         isEnabled: Bool,
         passwordInvalidated: Bool,
         deadline: Date?,
-        now: Date
+        now: Date,
+        isResuming: Bool = false,
+        hasPendingAutoResume: Bool = false
     ) -> String {
         if isEnabled {
             if let deadline {
@@ -320,6 +326,8 @@ public enum UnattendedAuthStatusFormatter {
             }
             return "运行中"
         }
+        if isResuming { return "恢复中" }
+        if hasPendingAutoResume { return "待就绪" }
         if passwordInvalidated { return "需更新" }
         return "未开启"
     }

@@ -28,7 +28,7 @@ Switch between Information, Tasks, Tools, and System by clicking a tab, scrollin
 | System | Fan control | Switch across Automatic, Balanced, Enhanced, and Custom profiles with smoothed temperature curves, fixed speeds, and automatic restore on startup and wake. |
 | Information | Time comparison | See both time zones in one row. Expand to edit dates or compare times with a slider that accounts for daylight saving. |
 | System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable 10-second countdown, search, exclusion list, and force quit toggle. |
-| System | Unattended Authorization | Choose how to handle each supported request type. Volair remembers your deadline choice. If you quit with a session active, click Restore to start it again. You can cancel during verification. |
+| System | Unattended Authorization | Choose which requests to handle. After a restart, an active session resumes with its original deadline once existing permissions and local credentials are verified. |
 | System | Keep Awake | Keep the idle display awake for this session. You can still lock your Mac manually. The switch resets when Volair quits. |
 
 ### Optional modules

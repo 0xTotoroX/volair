@@ -117,7 +117,7 @@ extension AppModel {
                     {
                         return .error
                     }
-                    return unattendedAuth.isEnabled ? .active : .none
+                    return (unattendedAuth.isEnabled || unattendedAuth.isResuming) ? .active : .none
                 },
                 row: { context in
                     UnattendedAuthView(
