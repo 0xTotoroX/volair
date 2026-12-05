@@ -1,6 +1,6 @@
 // [INPUT]: UnattendedAuthSystemDriver、密码存储/核验协议、历史存储与可注入时钟。
 // [OUTPUT]: 无人值守授权运行时状态机；管理开关、可选截止时间、锁屏一致性、密码校验与活动记录。
-// [POS]: 重开时保留上次开启意愿和原截止时刻，本人确认后在剩余期限内恢复。
+// [POS]: 重开时保留上次开启意愿和原截止时刻；未到期且凭据与权限就绪时自动续用，离线到期自动关闭。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
@@ -10,6 +10,7 @@ import VorsmateCore
 @MainActor
 public final class UnattendedAuthController: ObservableObject {
     @Published public private(set) var isStarting = false
+    @Published public private(set) var isResuming = false
     @Published public private(set) var isEnabled = false
     @Published public private(set) var hasSavedPassword = false
     @Published public private(set) var deadline: Date?
@@ -33,9 +34,16 @@ public final class UnattendedAuthController: ObservableObject {
     private let tickInterval: Duration
     private let logger = Logger(subsystem: "app.vorsmate.mac", category: "UnattendedAuth")
 
+    public static let autoResumeBackoffSeconds = [2, 5, 10, 30]
+
     private var active = false
     private var generation = 0
+    private var startGeneration = 0
+    private var autoResumeRetryGeneration = 0
+    private var autoResumeRetryAttempt = 0
+    private var scheduledPendingExpiryDeadline: Date?
     private var startTask: Task<Void, Never>?
+    private var autoResumeRetryTask: Task<Void, Never>?
     private var tickerTask: Task<Void, Never>?
     private var approvalTasks: [UUID: Task<Void, Never>] = [:]
 
@@ -64,16 +72,16 @@ public final class UnattendedAuthController: ObservableObject {
         }
     }
 
-    public var offersSessionRestore: Bool {
-        guard !isStarting, hasSavedPassword, !passwordInvalidated, let limit = pendingSessionLimit else { return false }
+    public var hasPendingAutoResume: Bool {
+        guard !isEnabled, !passwordInvalidated, let limit = pendingSessionLimit else { return false }
         return limit.deadline.map { $0 > now } ?? true
     }
 
     public var pendingRestoreDeadline: Date? { pendingSessionLimit?.deadline }
 
     private func clearSessionRestore() {
-        tickerTask?.cancel()
-        tickerTask = nil
+        cancelAutoResumeRetry(resetBackoff: true)
+        cancelPendingExpiry()
         updatePreferences {
             $0.offerRestoreOnLaunch = false
             $0.lastSessionLimit = nil
@@ -81,7 +89,11 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func keepSessionClosed() {
-        guard pendingSessionLimit != nil || preferences.offerRestoreOnLaunch == true else { return }
+        guard isResuming || pendingSessionLimit != nil || preferences.offerRestoreOnLaunch == true else { return }
+        cancelStart()
+        cancelAutoResumeRetry(resetBackoff: true)
+        errorMessage = nil
+        statusBannerMessage = nil
         clearSessionRestore()
     }
 
@@ -106,7 +118,9 @@ public final class UnattendedAuthController: ObservableObject {
             hasSavedPassword: hasSavedPassword,
             passwordInvalidated: passwordInvalidated,
             deadline: deadline,
-            now: now
+            now: now,
+            isResuming: isResuming,
+            hasPendingAutoResume: hasPendingAutoResume
         )
     }
 
@@ -115,7 +129,9 @@ public final class UnattendedAuthController: ObservableObject {
             isEnabled: isEnabled,
             passwordInvalidated: passwordInvalidated,
             deadline: deadline,
-            now: now
+            now: now,
+            isResuming: isResuming,
+            hasPendingAutoResume: hasPendingAutoResume
         )
     }
 
@@ -146,49 +162,111 @@ public final class UnattendedAuthController: ObservableObject {
         guard !active else { return }
         active = true
         now = clock()
-        // 启动与重启后始终默认关闭，不自动恢复上次会话。
         isEnabled = false
         deadline = nil
         currentSession = nil
         history = historyStore.load()
         refresh()
-        schedulePendingExpiry()
+    }
+
+    private func cancelPendingExpiry() {
+        tickerTask?.cancel()
+        tickerTask = nil
+        scheduledPendingExpiryDeadline = nil
+    }
+
+    private func cancelAutoResumeRetry(resetBackoff: Bool) {
+        autoResumeRetryGeneration &+= 1
+        autoResumeRetryTask?.cancel()
+        autoResumeRetryTask = nil
+        if resetBackoff {
+            autoResumeRetryAttempt = 0
+        }
     }
 
     private func schedulePendingExpiry() {
-        guard let date = pendingRestoreDeadline else { return }
-        let delay = date.timeIntervalSince(clock())
-        guard delay > 0 else { return }
-        tickerTask = Task { [weak self, sleep] in
-            do { try await sleep(.seconds(delay)) } catch { return }
-            guard !Task.isCancelled, let self else { return }
+        guard active, !isEnabled, let date = pendingRestoreDeadline else {
+            cancelPendingExpiry()
+            return
+        }
+        if tickerTask != nil, scheduledPendingExpiryDeadline == date { return }
+        cancelPendingExpiry()
+        guard date > clock() else { return }
+        scheduledPendingExpiryDeadline = date
+        let token = generation
+        tickerTask = Task { [weak self, clock, sleep] in
+            let remaining = date.timeIntervalSince(clock())
+            if remaining > 0 {
+                do { try await sleep(.seconds(remaining)) } catch { return }
+            }
+            guard !Task.isCancelled, let self, self.active, !self.isEnabled, self.generation == token else { return }
+            self.tickerTask = nil
+            self.scheduledPendingExpiryDeadline = nil
             self.reconcileDeadlineAndHealth()
             // 等待期间系统时间可能调早。
-            if self.pendingRestoreDeadline != nil { self.schedulePendingExpiry() }
+            if !self.isEnabled, self.pendingRestoreDeadline != nil { self.schedulePendingExpiry() }
+        }
+    }
+
+    private func scheduleAutoResumeRetry() {
+        cancelAutoResumeRetry(resetBackoff: false)
+        guard active, !isEnabled, !isStarting, !passwordInvalidated, hasPendingAutoResume else { return }
+        let index = min(autoResumeRetryAttempt, Self.autoResumeBackoffSeconds.count - 1)
+        let delaySeconds = Self.autoResumeBackoffSeconds[index]
+        let current = clock()
+        if let deadline = pendingRestoreDeadline {
+            let remaining = deadline.timeIntervalSince(current)
+            guard remaining > 0 else {
+                reconcileDeadlineAndHealth()
+                return
+            }
+            // 下次退避落点已到或越过原截止时刻，不再发起额外重试，交由截止定时器收尾。
+            guard Double(delaySeconds) < remaining else { return }
+        }
+        autoResumeRetryAttempt += 1
+        autoResumeRetryGeneration &+= 1
+        let retryToken = autoResumeRetryGeneration
+        autoResumeRetryTask = Task { [weak self, sleep] in
+            do { try await sleep(.seconds(delaySeconds)) } catch { return }
+            guard !Task.isCancelled, let self, self.active, self.autoResumeRetryGeneration == retryToken else {
+                return
+            }
+            self.autoResumeRetryTask = nil
+            guard !self.isEnabled, !self.isStarting else { return }
+            self.now = self.clock()
+            self.reconcileDeadlineAndHealth()
+            guard !self.isEnabled, !self.isStarting, self.hasPendingAutoResume else { return }
+            self.isScreenLocked = self.driver.isScreenCurrentlyLocked()
+            if self.isScreenLocked {
+                // 锁屏期间只低频检查锁屏状态，不读钥匙串、不核验密码、不启动监听。
+                self.scheduleAutoResumeRetry()
+                return
+            }
+            self.attemptAutoResumeIfNeeded()
         }
     }
 
     public func deactivate() {
         guard active else { return }
         cancelStart()
+        cancelAutoResumeRetry(resetBackoff: true)
         if isEnabled {
             disable(reason: .pluginDisabled)
         } else {
             keepSessionClosed()
         }
-        tickerTask?.cancel()
-        tickerTask = nil
+        cancelPendingExpiry()
         active = false
     }
 
     public func terminate() {
         cancelStart()
+        cancelAutoResumeRetry(resetBackoff: true)
         if isEnabled { reconcileDeadlineAndHealth() }
         if isEnabled {
             disable(reason: .appTerminated)
         }
-        tickerTask?.cancel()
-        tickerTask = nil
+        cancelPendingExpiry()
         active = false
     }
 
@@ -199,6 +277,7 @@ public final class UnattendedAuthController: ObservableObject {
         accessibilityTrusted = driver.isAccessibilityTrusted()
         isScreenLocked = driver.isScreenCurrentlyLocked()
         reconcileDeadlineAndHealth()
+        attemptAutoResumeIfNeeded()
     }
 
     public func panelDidChangeVisibility(_ visible: Bool) {
@@ -208,6 +287,9 @@ public final class UnattendedAuthController: ObservableObject {
     public func requestAccessibilityTrust() {
         driver.requestAccessibilityTrust()
         accessibilityTrusted = driver.isAccessibilityTrusted()
+        if accessibilityTrusted {
+            attemptAutoResumeIfNeeded()
+        }
     }
 
     public func openAccessibilitySettings() {
@@ -282,53 +364,89 @@ public final class UnattendedAuthController: ObservableObject {
         }
     }
 
-    private func canStart() -> Bool {
+    private func canStart(isRestore: Bool = false) -> Bool {
         guard active, !isEnabled, !isStarting else { return false }
         errorMessage = nil
         statusBannerMessage = nil
         accessibilityTrusted = driver.isAccessibilityTrusted()
         guard accessibilityTrusted else {
-            errorMessage = "开启前需授予 Vorsmate 辅助功能权限。"
+            errorMessage = isRestore ? "恢复前需授予 Vorsmate 辅助功能权限。" : "开启前需授予 Vorsmate 辅助功能权限。"
             return false
         }
         return true
     }
 
-    public func requestEnable(deadlineChoice: UnattendedAuthDeadlineChoice) {
-        requestStart(choice: deadlineChoice, preference: deadlineChoice)
-    }
-
-    public func requestRestore() {
+    private func attemptAutoResumeIfNeeded() {
+        guard active, !isEnabled, !isStarting, !passwordInvalidated else { return }
+        guard let limit = pendingSessionLimit else { return }
         now = clock()
-        guard offersSessionRestore, let limit = pendingSessionLimit else {
+        if let target = limit.deadline, now >= target {
             reconcileDeadlineAndHealth()
             return
         }
+        cancelAutoResumeRetry(resetBackoff: false)
+        isScreenLocked = driver.isScreenCurrentlyLocked()
+        guard !isScreenLocked else {
+            schedulePendingExpiry()
+            scheduleAutoResumeRetry()
+            return
+        }
+        accessibilityTrusted = driver.isAccessibilityTrusted()
+        guard accessibilityTrusted else {
+            errorMessage = "恢复前需授予 Vorsmate 辅助功能权限。"
+            schedulePendingExpiry()
+            scheduleAutoResumeRetry()
+            return
+        }
+        schedulePendingExpiry()
         let choice = limit.deadline.map(UnattendedAuthDeadlineChoice.specificDate) ?? .none
-        requestStart(choice: choice, preference: preferredDeadlineChoice)
+        requestStart(choice: choice, preference: preferredDeadlineChoice, isRestore: true)
     }
 
-    private func requestStart(choice: UnattendedAuthDeadlineChoice, preference: UnattendedAuthDeadlineChoice) {
-        guard canStart() else { return }
+    public func requestEnable(deadlineChoice: UnattendedAuthDeadlineChoice) {
+        requestStart(choice: deadlineChoice, preference: deadlineChoice, isRestore: false)
+    }
+
+    private func requestStart(
+        choice: UnattendedAuthDeadlineChoice, preference: UnattendedAuthDeadlineChoice, isRestore: Bool
+    ) {
+        guard canStart(isRestore: isRestore) else { return }
         let requestedAt = clock()
+        startGeneration &+= 1
+        let startToken = startGeneration
         isStarting = true
+        isResuming = isRestore
         startTask = Task { [weak self, passwordStore, passwordVerifier] in
             guard !Task.isCancelled else { return }
             let result = await Task.detached(priority: .userInitiated) {
                 Self.verifyStart(store: passwordStore, verifier: passwordVerifier)
             }.value
-            guard !Task.isCancelled, let self, self.active else { return }
+            guard !Task.isCancelled, let self, self.active, self.startGeneration == startToken else { return }
             self.startTask = nil
             self.isStarting = false
-            guard self.canStart() else { return }
-            _ = self.finishStart(result, choice: choice, requestedAt: requestedAt, preference: preference)
+            self.isResuming = false
+            guard self.canStart(isRestore: isRestore) else {
+                if isRestore {
+                    self.schedulePendingExpiry()
+                    self.scheduleAutoResumeRetry()
+                }
+                return
+            }
+            if !self.finishStart(
+                result, choice: choice, requestedAt: requestedAt, preference: preference, isRestore: isRestore
+            ), isRestore {
+                self.schedulePendingExpiry()
+                self.scheduleAutoResumeRetry()
+            }
         }
     }
 
     public func cancelStart() {
+        startGeneration &+= 1
         startTask?.cancel()
         startTask = nil
         if isStarting { isStarting = false }
+        if isResuming { isResuming = false }
     }
 
     @discardableResult
@@ -341,12 +459,13 @@ public final class UnattendedAuthController: ObservableObject {
 
     private func finishStart(
         _ result: StartVerification, choice deadlineChoice: UnattendedAuthDeadlineChoice, requestedAt: Date,
-        preference: UnattendedAuthDeadlineChoice? = nil
+        preference: UnattendedAuthDeadlineChoice? = nil, isRestore: Bool = false
     ) -> Bool {
         now = clock()
         switch result {
         case .missing:
             hasSavedPassword = false
+            if isRestore { clearSessionRestore() }
             errorMessage = "请先录入管理员密码。"
             return false
         case .verified(.valid):
@@ -354,6 +473,7 @@ public final class UnattendedAuthController: ObservableObject {
             passwordInvalidated = false
         case .verified(.invalid):
             passwordInvalidated = true
+            if isRestore { clearSessionRestore() }
             statusBannerMessage = "已保存的管理员密码已失效，请更新密码后重新开启。"
             return false
         case .verified(.unavailable(let reason)), .failed(let reason):
@@ -363,6 +483,11 @@ public final class UnattendedAuthController: ObservableObject {
 
         let resolvedDeadline = deadlineChoice.resolveDeadline(from: requestedAt)
         if deadlineChoice.requiresFutureDeadline && (resolvedDeadline.map { $0 <= now } ?? true) {
+            if isRestore {
+                clearSessionRestore()
+                statusBannerMessage = "上次授权已到达截止时间。"
+                return false
+            }
             if case .durationMinutes(let minutes) = deadlineChoice,
                 minutes > UnattendedAuthDeadlineChoice.maxCustomMinutes
             {
@@ -395,6 +520,7 @@ public final class UnattendedAuthController: ObservableObject {
             driver.stopMonitoring()
             return false
         }
+        cancelAutoResumeRetry(resetBackoff: true)
         generation += 1
         isEnabled = true
         deadline = resolvedDeadline
@@ -408,10 +534,10 @@ public final class UnattendedAuthController: ObservableObject {
 
     public func disable(reason: UnattendedAuthStopReason = .manual, at endTime: Date? = nil) {
         cancelStart()
+        cancelAutoResumeRetry(resetBackoff: true)
         guard isEnabled else { return }
         generation += 1
-        tickerTask?.cancel()
-        tickerTask = nil
+        cancelPendingExpiry()
         for task in approvalTasks.values { task.cancel() }
         approvalTasks = [:]
         driver.stopMonitoring()
@@ -480,6 +606,8 @@ public final class UnattendedAuthController: ObservableObject {
         now = clock()
         guard isEnabled else {
             if let previousDeadline = pendingRestoreDeadline, now >= previousDeadline {
+                if isResuming { cancelStart() }
+                errorMessage = nil
                 clearSessionRestore()
                 statusBannerMessage = "上次授权已到达截止时间。"
             }
@@ -499,7 +627,18 @@ public final class UnattendedAuthController: ObservableObject {
         // 锁屏本身不改变开关状态；解锁或锁屏时均按墙钟核对截止时间与状态健康。
         isScreenLocked = locked
         reconcileDeadlineAndHealth()
-        guard isEnabled, !locked else { return }
+        guard isEnabled else {
+            if locked {
+                if hasPendingAutoResume {
+                    schedulePendingExpiry()
+                    if autoResumeRetryTask == nil { scheduleAutoResumeRetry() }
+                }
+            } else {
+                attemptAutoResumeIfNeeded()
+            }
+            return
+        }
+        guard !locked else { return }
         accessibilityTrusted = driver.isAccessibilityTrusted()
         if let password = try? passwordStore.loadPassword(),
             case .invalid = passwordVerifier.verifyPassword(password)
@@ -509,7 +648,11 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     public func handleSystemWake() {
-        reconcileDeadlineAndHealth()
+        if isEnabled {
+            reconcileDeadlineAndHealth()
+        } else {
+            refresh()
+        }
     }
 
     public func handleDetectedDialog(_ dialog: DetectedAuthDialog) {
@@ -658,7 +801,7 @@ public final class UnattendedAuthController: ObservableObject {
     }
 
     private func startTicker(token: Int) {
-        tickerTask?.cancel()
+        cancelPendingExpiry()
         tickerTask = Task { [weak self, sleep, tickInterval] in
             while !Task.isCancelled {
                 try? await sleep(tickInterval)

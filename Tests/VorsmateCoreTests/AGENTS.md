@@ -23,7 +23,7 @@
 - OpenList/OpenListClientTests.swift：本机命令参数、挂载状态解析、安全拒绝及网页地址校验。
 - Screenshot/TranslationPolicyTests.swift：快捷键校验、语种解析、DeepSeek 预设与 OpenAI 地址校验、旧配置兼容解码、OCR 区块合并、选区几何与标注合成渲染、预览保存及 Mock 批量翻译测试。
 - Power/ShutdownTests.swift：Mock 验证倒计时与 15 种取消组合、清理与回读期间取消、批量排除、固定应用范围、退出顺序、终端强制退出回读 / 超时和等待回执防重。
-- Authorization/UnattendedAuthTests.swift：内存替身与可注入时钟验证重启后等待恢复、手动关闭、可选截止的落盘与状态文案、锁屏保持与到期 / 失效核对、受阻不伪装批准、密码变更 / 删除、活动记录脱敏往返与停用清理。
+- Authorization/UnattendedAuthTests.swift：内存替身与可注入时钟验证首次默认关闭、跨重启/关机/异常退出在原截止时刻内自动续用与离线过期关闭、条件暂不可用保留意愿重试与防重入、手动关闭/保持关闭/密码失效删除/模块停用不再自动续用、可选截止的落盘与状态文案、锁屏保持与到期 / 失效核对、受阻不伪装批准、密码变更 / 删除、活动记录脱敏往返与停用清理。
 - Fan/FanCommandTests.swift：助手关机 / 重启固定无参数命令、额外载荷和未知动作拒绝。
 - Fan/FanConnectionTests.swift：使用匿名 XPC 验证在途请求遇到两端断连时收到错误，同一客户端可重连读取。
 
