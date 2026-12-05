@@ -1,8 +1,8 @@
 # Volair 产品介绍页 · Volair for Mac
 
-首页由整屏原色海岸、可搜索的功能总览和一幅低饱和度的灯塔照片组成。首屏提供 Mac 下载。目录里的 19 项功能直达对应说明，「安装与入门」可查找安装、快捷键和 Air 插件等 9 篇指南。
+首页由整屏原色海岸、可搜索的功能总览和灯塔下载区组成。19 项功能按信息、工具和系统分组，「待办」列在信息组。每项都能打开操作说明，「安装与入门」收录安装、快捷键和 Air 插件等 9 篇指南。
 
-The home page opens on the coastline with the Mac download. Its searchable directory links to 19 feature guides and nine getting-started guides. A muted lighthouse photograph closes the page.
+The home page opens on the coastline with the Mac download. Its searchable directory links to 19 feature guides and nine getting-started guides. The lighthouse footer shows what Volair does, the public download and Mac compatibility.
 
 ## 构建与预览 · Build and preview
 
@@ -17,11 +17,13 @@ python3 -m http.server 8070 --bind 127.0.0.1 --directory website/dist
 
 ## 外观、语言与链接 · Appearance, language and links
 
-页面随浏览器明暗偏好切换，使用钴蓝强调色和透明的网站导航。低饱和度只应用于页底的灯塔照片。
+页面随浏览器明暗偏好切换，使用钴蓝强调色和透明导航。首屏保留海岸原色，页底灯塔沿用浅蓝天空、深蓝海面和白字。Volair 字标使用系统无衬线字体。
+
+导航、首屏和页尾的下载链接共用 GitHub 最新正式版入口。普通点击时查询该版本的 Mac 安装包，兼容 Volair 与旧名 Vorsmate。无法确认安装包时打开官方最新发布页。系统要求列在页底。
 
 首次访问跟随浏览器语言。点页首语言链接会记住选择，并保留所在章节和说明书演示进度。分享链接可用 `?lang=zh` 或 `?lang=en` 指定语言。
 
-- `#top` 返回首页，`#download` 和 `#get` 定位首屏下载按钮。`#install` 保留原页尾位置，现在展示灯塔照片。
+- `#top` 返回首页，`#download` 和 `#get` 定位首屏下载按钮。`#install` 定位页尾灯塔上的正式版下载入口。
 - `#guide`、`#features` 和 `#all-modules` 定位功能总览。`#start` 是入门指南，`#start-install` 打开安装说明。
 - 旧的首页演示链接 `#unattended`、`#capture`、`#mic-order` 和 `#remote-preview` 分别转至对应功能说明。`#mic` 返回海岸首屏，`#time` 和 `#clock` 打开时间对照说明。
 

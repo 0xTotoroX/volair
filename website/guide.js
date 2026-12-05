@@ -6,8 +6,7 @@ import system from './scenes/system.js';
 import essentials from './scenes/essentials.js';
 
 const groups = [
-  { scope: 'guide', name: ['信息', 'Information'], items: information.filter(item => item.id !== 'tasks') },
-  { scope: 'guide', name: ['待办', 'Tasks'], items: information.filter(item => item.id === 'tasks') },
+  { scope: 'guide', name: ['信息', 'Information'], items: information },
   { scope: 'guide', name: ['工具', 'Tools'], items: tools },
   { scope: 'guide', name: ['系统', 'System'], items: system },
   { scope: 'start', name: ['使用入门', 'Getting started'], items: essentials }
