@@ -15,3 +15,7 @@
 ## 遥控器音频互操作
 
 RC003 插件在运行时使用用户已安装的 MiRemoteV 2ch 音频设备。插件独立实现蓝牙语音、IMA ADPCM 解码及快捷键发送，采用项目 MIT 许可。构建产物不包含 SayAll 软件、其虚拟音频驱动或旧键盘桥。
+
+## Air 浏览器扩展字体
+
+新标签页字标使用 Rodrigo Fuenzalida 与 Nicolas Massi 的 [Pirata One](https://fonts.google.com/specimen/Pirata+One)。扩展内置 Google Fonts 发布的 Latin WOFF2 与 [SIL Open Font License 1.1](air/assets/fonts/OFL-PirataOne.txt)。

@@ -6,6 +6,7 @@
 | --- | --- |
 | `build.mjs` | 用 Bun 输出两个独立的宿主入口与清单 |
 | `src/ext-entry.ts`、`src/site-*`、`src/group-order.ts` | 新标签页、搜索、本机收藏、分组排序与同窗口复用 |
+| `assets/fonts/` | Air 浏览器新标签页字标使用的 Pirata One 字体与分发许可 |
 | `src/browser-migration.ts`、`migration/export-browser.js` | 复制已验证的旧顺序、导出本机或旧 Hub 的个人收藏 |
 | `src/obsidian-*` | 房间导航、排序、标签复用和 macOS 文件拖放 |
 | `migration/obsidian.mjs`、`install.mjs` | 迁移笔记库设置、工作区与已知命令快捷键，写入前备份并保留恢复入口 |
