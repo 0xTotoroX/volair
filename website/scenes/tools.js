@@ -250,7 +250,7 @@ function screenshot(ctx) {
       s.notice = s.translated ? 'translated' : 'original'; update();
     });
     translate.setAttribute('aria-pressed', String(s.translated && !s.tool));
-    const actions = group('glass-toolbar vt-toolbar', ocr, translate);
+    const actions = group('vt-toolbar', ocr, translate);
     actions.setAttribute('role', 'group');
     actions.setAttribute('aria-label', t('选区工具', 'Selection tools'));
     if (!pinned) {
@@ -522,7 +522,6 @@ function voiceEditor(s, t, say, cleanup) {
 }
 
 function remote(ctx) {
-  const compact = Boolean(ctx.compact);
   scene(ctx, 'remote', {
     key: 'ok', gesture: 'single', profile: 'default', profiles: ['music'], bindings: {}, edit: false, category: 'tools', submenu: '',
     recording: false, enlarged: false, volume: 50, muted: false, track: 0, playing: false, result: null, voiceTested: false,
@@ -550,25 +549,12 @@ function remote(ctx) {
         s.profile = id;
       }
       Object.assign(s, { edit: false, recording: false, result: null, submenu: '' });
-      ctx.openPresets?.();
       update('profile');
-      ctx.presetSlot?.querySelector('select').focus({ preventScroll: true });
     });
-    const top = group('vt-remote-head');
-    if (ctx.presetSlot) {
-      const menu = preset.querySelector('select');
-      menu.className = 'panel-mode';
-      menu.setAttribute('aria-label', t('遥控器预设', 'Remote presets'));
-      menu.addEventListener('pointerdown', ctx.openPresets);
-      ctx.presetSlot.replaceChildren(menu);
-    } else {
-      top.append(preset);
-    }
-    if (compact) top.append(select('physical-key', t('实体键','Button'), localizedOptions(t, remoteKeys), s.key, key => selectCell(key, 'single', false)));
+    const top = group('vt-remote-head', preset);
     const face = remoteFace(t, s.key, key => selectCell(key, 'single', false), () => { s.enlarged = !s.enlarged; update('zoom-remote'); }, s.enlarged);
     const layout = group('vt-remote-board', face, top);
     layout.dataset.enlarged = String(s.enlarged);
-    layout.dataset.compact = String(compact);
     body.append(layout);
     const table = el('table', 'vt-matrix');
     table.setAttribute('aria-label', t('RC003 键位方案','RC003 button mappings'));
@@ -624,7 +610,7 @@ function remote(ctx) {
       box.append(list);
       return box;
     }
-    for (const [key,zh,en] of remoteKeys.filter(([id]) => !compact || s.key === id)) {
+    for (const [key,zh,en] of remoteKeys) {
       const row = rows.insertRow();
       const keyName = t(zh,en);
       const th = el('th','',keyName); th.scope = 'row'; row.append(th);

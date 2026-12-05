@@ -1,5 +1,5 @@
-import { el, featureIcon, symbol } from './ui.js';
-import information, { action, disclosure, fact, field, mark, overviewReading, scene, select } from './information.js';
+import { el } from './ui.js';
+import information, { action, disclosure, fact, field, mark, scene, select } from './information.js';
 
 const categories = {
   information: ['信息', 'Information'], tasks: ['待办','Tasks'], tools: ['工具', 'Tools'], system: ['系统', 'System'],
@@ -21,7 +21,6 @@ const names = {
   fan: ['风扇', 'Fan'], quickShutdown: ['一键关机', 'Quick Shutdown'],
   unattendedAuth: ['无人值守授权', 'Unattended Authorization'], keepAwake: ['防锁屏', 'Keep Awake'],
 };
-const infoScenes = Object.fromEntries(information.map(item => [item.id, item]));
 const appIcon = new URL('../assets/app-icon.png', import.meta.url).href;
 const wing = new URL('../assets/wing.svg', import.meta.url).href;
 function icon(src, size) {
@@ -128,243 +127,6 @@ function renderModules(ctx) {
       }, 'demo-button secondary'));
     }
   });
-}
-
-const sampleValues = {
-  remote: ['未连接', 'Disconnected'], translate: ['截图快捷键', 'Screenshot shortcut'], windowDrag: ['⌥ Option', '⌥ Option'],
-  coverArchive: ['未收藏', 'Not saved'], openList: ['未挂载', 'Unmounted'], missionControlClose: ['关闭', 'Off'], moleCleanup: ['就绪', 'Ready'],
-  inputSource: ['简体拼音', 'Pinyin – Simplified'], audioInput: ['内置麦克风', 'Built-in microphone'],
-  audioOutput: ['内置扬声器', 'Built-in speakers'], fan: ['系统自动', 'System control'],
-  quickShutdown: ['就绪', 'Ready'], unattendedAuth: ['关闭', 'Off'], keepAwake: ['关闭', 'Off'],
-};
-
-function renderPanel(ctx) {
-  const { state: s, t } = ctx;
-  if (!s.modules) {
-    s.modules = moduleSettings({});
-    s.modules.enabled.tasks = s.modules.enabled.githubContributions = s.modules.enabled.weather = s.modules.enabled.translate = true;
-  }
-  s.open ??= true;
-  s.category ??= 'information';
-  s.page ??= 'overview';
-  s.children ??= {};
-  let dismissTimer;
-  const clearDismiss = () => clearTimeout(dismissTimer);
-  let repaint;
-  function close() {
-    s.open = false;
-    s.menu = false;
-    s.page = 'overview';
-    s.inline = null;
-    if (s.children.time) Object.assign(s.children.time, { instant: null, region: 'local', expanded: false });
-    repaint('panel.toggle');
-  }
-  const root = scene(ctx, 'panel', (stage, paint, say, clean) => {
-    repaint = paint;
-    const bar = el('div', 'vi-menubar');
-    const togglePanel = action('panel.toggle', '', () => {
-      if (s.quit) { s.quit = false; s.open = true; paint('panel.toggle'); }
-      else if (s.open) close();
-      else { s.open = true; paint('panel.toggle'); }
-    }, 'demo-button vi-menubar-button');
-    togglePanel.append(icon(wing, 23));
-    if (s.quit) togglePanel.append(el('span', '', t('重新打开 Volair', 'Reopen Volair')));
-    togglePanel.setAttribute('aria-label', s.quit ? t('重新打开 Volair', 'Reopen Volair')
-      : s.open ? t('收起 Volair 面板', 'Close the Volair panel') : t('打开 Volair 面板', 'Open the Volair panel'));
-    togglePanel.setAttribute('aria-expanded', String(s.open));
-    bar.append(togglePanel, el('span', 'vi-muted', t('菜单栏', 'Menu bar')));
-    stage.append(bar);
-    if (!s.open) {
-      stage.append(el('p', 'vi-closed', s.quit ? t('模拟应用已退出。', 'The simulated app has quit.') : t('面板已收起，后台管理继续。', 'Panel closed. Background management continues.')));
-      return;
-    }
-    const body = el('div', 'glass-popover vi-popover');
-    stage.append(body);
-    const child = (where, key, render, state) => {
-      const mount = el('div', 'vi-nested');
-      where.append(mount);
-      render({ ...ctx, mount, state: state ?? (s.children[key] ??= {}), onCleanup: clean });
-    };
-    if (s.page !== 'overview') {
-      body.append(action('panel.back', t('‹ 返回总览', '‹ Back to overview'), () => {
-        s.page = 'overview';
-        paint('panel.more');
-      }, 'demo-button secondary'));
-      if (s.page === 'about') {
-        body.append(aboutCard(t));
-        return;
-      }
-      const views = { modules: renderModules, updates: renderUpdates, shortcuts: renderShortcuts };
-      child(body, s.page, views[s.page], s.page === 'modules' ? s.modules : undefined);
-      return;
-    }
-    const head = el('div', 'vi-line vi-panel-head');
-    head.append(icon(wing, 40));
-    const more = action('panel.more', t('更多', 'More'), () => {
-      s.menu = !s.menu;
-      paint(s.menu ? 'panel.menu.modules' : 'panel.more');
-    }, 'demo-button secondary');
-    more.setAttribute('aria-expanded', String(!!s.menu));
-    more.setAttribute('aria-haspopup', 'menu');
-    more.title = more.textContent;
-    more.setAttribute('aria-label', more.title);
-    more.replaceChildren(symbol('more'));
-    head.append(more);
-    body.append(head);
-    if (s.menu) {
-      const menu = el('div', 'demo-list vi-menu');
-      menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', t('更多', 'More'));
-      const openPage = key => {
-        s.menu = false;
-        s.inline = null;
-        s.page = key;
-        paint('panel.back');
-      };
-      const items = [
-        ['modules', t('功能模块…', 'Modules…'), () => openPage('modules')],
-        ['shortcuts', t('快捷键…', 'Shortcuts…'), () => openPage('shortcuts')],
-        ['login', t('登录时启动', 'Open at Login'), () => {
-          s.login = !s.login; s.menu = false;
-          paint('panel.more', s.login ? t('已开启登录时启动。', 'Open at Login enabled.') : t('已关闭登录时启动。', 'Open at Login disabled.'));
-        }],
-        ['updates', t('检查更新…', 'Check for Updates…'), () => openPage('updates')],
-        ['about', t('关于 Volair', 'About Volair'), () => openPage('about')],
-        ['quit', t('退出 Volair', 'Quit Volair'), () => { s.quit = true; close(); }],
-      ];
-      for (const [key, label, run] of items) {
-        const b = action('panel.menu.' + key, label, run, 'demo-choice vi-menu-item');
-        b.setAttribute('role', key === 'login' ? 'menuitemcheckbox' : 'menuitem');
-        if (key === 'login') {
-          b.setAttribute('aria-checked', String(!!s.login));
-          if (s.login) b.append(el('span', '', '✓'));
-        }
-        menu.append(b);
-      }
-      menu.addEventListener('keydown', e => {
-        const buttons = [...menu.children];
-        const i = buttons.indexOf(e.target);
-        const next = { ArrowDown: (i + 1) % buttons.length, ArrowUp: (i + buttons.length - 1) % buttons.length, Home: 0, End: buttons.length - 1 }[e.key];
-        if (next !== undefined) { e.preventDefault(); buttons[next].focus(); }
-      });
-      body.append(menu);
-    }
-    const groups = Object.keys(order).filter(g => s.modules.order[g].some(id => s.modules.enabled[id]));
-    if (!groups.includes(s.category)) s.category = groups[0] ?? 'information';
-    const go = key => { s.category = key; s.inline = null; paint('panel.category.' + key); };
-    const pages = el('div', 'vi-pages');
-    if (groups.length > 1) {
-      const tabs = choices('panel.category', t('面板分类', 'Panel category'),
-        groups.map(key => [key, t(...categories[key])]), s.category, go);
-      tabs.className = 'categories';
-      for (const [i, tab] of Array.from(tabs.children).entries()) {
-        tab.className = '';
-        tab.title = tab.textContent;
-        tab.setAttribute('aria-label', tab.title);
-        tab.replaceChildren(symbol(({information:'info',tasks:'tasks'})[groups[i]] || groups[i]));
-      }
-      pages.append(tabs);
-    }
-    const list = el('div', 'demo-list vi-list');
-    for (const id of s.modules.order[s.category].filter(id => s.modules.enabled[id])) {
-      if (id === 'tasks') {
-        child(list, id, infoScenes.tasks.render);
-      } else if (infoScenes[id]) {
-        if (s.inline === id) child(list, id, infoScenes[id].render);
-        else {
-          const state = s.children[id] ??= {};
-          const row = disclosure('panel.row.' + id, t(...names[id]), overviewReading(id, state, t), false, () => {
-            s.inline = id;
-            state.expanded = true;
-            paint(id === 'time' ? 'time.expand' : id + '.summary');
-          });
-          list.append(row);
-          if (id === 'time' && state.instant == null) {
-            let timer;
-            function tick() {
-              row.querySelector('.demo-value').textContent = overviewReading(id, state, t);
-              timer = setTimeout(tick, 60_000 - Date.now() % 60_000 + 10);
-            }
-            tick();
-            clean(() => clearTimeout(timer));
-          }
-        }
-      } else list.append(fact(t(...names[id]), id === 'translate' ? '⌥⇧A' : t(...sampleValues[id])));
-      const row = list.lastElementChild;
-      if (!row.classList.contains('vi-nested')) {
-        row.classList.add('vi-panel-row');
-        row.prepend(featureIcon(id));
-      }
-    }
-    if (!groups.length) list.append(el('p', 'vi-muted', t('当前暂无已启用模块', 'No modules enabled')),
-      action('panel.emptyModules', t('功能模块…', 'Modules…'), () => { s.page = 'modules'; paint('panel.back'); }));
-    pages.append(list);
-    body.append(pages);
-  });
-
-  const categoryButtons = () => [...root.querySelectorAll('[data-action^="panel.category."]')];
-  function step(delta) {
-    const buttons = categoryButtons();
-    const i = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
-    if (i >= 0) buttons[i + delta]?.click();
-  }
-  const canPage = target => target instanceof Element && target.closest('.vi-pages')
-    && !target.closest('input, select, textarea, [contenteditable=true]') && categoryButtons().length > 1;
-  const listeners = new AbortController();
-  const { signal } = listeners;
-  ctx.onCleanup(() => listeners.abort());
-  let wheel = { at: -Infinity };
-  root.addEventListener('wheel', e => {
-    if (!canPage(e.target) || e.ctrlKey || e.metaKey || e.altKey || e.buttons) return;
-    if (e.timeStamp - wheel.at > 240) wheel = { x: 0, y: 0, locked: false, vertical: false };
-    wheel.at = e.timeStamp;
-    if (wheel.locked) { e.preventDefault(); return; }
-    if (wheel.vertical) return;
-    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
-    wheel.x += e.deltaX * scale;
-    wheel.y += e.deltaY * scale;
-    if (Math.abs(wheel.y) >= 6 && Math.abs(wheel.y) > Math.abs(wheel.x) * 1.35) wheel.vertical = true;
-    if (wheel.vertical || Math.abs(wheel.x) <= Math.abs(wheel.y) * 1.35) return;
-    e.preventDefault();
-    if (Math.abs(wheel.x) >= 24) { wheel.locked = true; step(Math.sign(wheel.x)); }
-  }, { passive: false, signal });
-  let touch;
-  root.addEventListener('touchstart', e => {
-    touch = canPage(e.target) && e.touches.length === 1 ? e.touches[0] : null;
-  }, { passive: true, signal });
-  root.addEventListener('touchcancel', () => { touch = null; }, { passive: true, signal });
-  root.addEventListener('touchend', e => {
-    if (!touch) return;
-    const end = [...e.changedTouches].find(p => p.identifier === touch.identifier);
-    if (end && !e.touches.length) {
-      const dx = end.clientX - touch.clientX;
-      const dy = end.clientY - touch.clientY;
-      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-        if (e.cancelable) e.preventDefault();
-        step(-Math.sign(dx));
-      }
-    }
-    touch = null;
-  }, { passive: false, signal });
-
-  let keyboard = false;
-  root.addEventListener('keydown', e => {
-    clearDismiss();
-    keyboard = true;
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !s.open || e.target.closest('input, textarea, select')) return;
-    e.preventDefault();
-    if (s.menu) { s.menu = false; repaint('panel.more'); }
-    else if (s.page !== 'overview') { s.page = 'overview'; repaint('panel.more'); }
-    else close();
-  }, { signal });
-  root.addEventListener('pointerdown', () => { keyboard = false; clearDismiss(); }, { signal });
-  root.addEventListener('pointerenter', clearDismiss, { signal });
-  root.addEventListener('pointerleave', e => {
-    clearDismiss();
-    if (e.pointerType !== 'mouse' || !s.open || s.menu || keyboard || e.buttons || root.querySelector('input:focus, select:focus, textarea:focus')) return;
-    dismissTimer = setTimeout(() => { if (s.open && !s.menu) close(); }, 500);
-  }, { signal });
-  ctx.onCleanup(clearDismiss);
 }
 
 function renderLogin(ctx) {
@@ -705,7 +467,7 @@ export default [
       ['点击菜单栏的 Volair 图标，从顶部选择信息、待办、工具或系统。有已启用模块的分类才会显示。', 'Click the Volair menu bar icon. Choose Information, Tasks, Tools or System. Categories appear when they contain an enabled module.'],
       ['在总览上横滚鼠标或用触控板双指左右滑动。一次手势移动一个分类，到边界停止。', 'Scroll horizontally with a mouse or swipe sideways with two fingers on a trackpad. Each gesture moves one category and stops at the end.'],
       ['点右上「更多」进入常用设置。按 Esc 或移开鼠标收起面板，已开启的后台管理会继续。', 'Open More (更多) at the top right for settings. Press Escape or move the pointer away to close the panel. Background management continues.'],
-    ], requirement: ['样例已启用待办、天气、GitHub 贡献和截图，可在四个分类间切换。', 'Tasks, Weather, GitHub contributions and Screenshot are enabled here so you can try all four tabs.'], render: renderPanel,
+    ],
   },
   {
     id: 'modules', title: ['功能模块', 'Modules'],
