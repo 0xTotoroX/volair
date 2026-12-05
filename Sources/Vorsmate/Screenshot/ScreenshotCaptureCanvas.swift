@@ -279,7 +279,9 @@ final class CaptureCanvasView: NSView {
         let pt = clampedPoint(convert(event.locationInWindow, from: nil))
         let interaction = dragInteraction
         dragInteraction = .none
-        defer { updateCursor(at: pt) }
+        defer {
+            if window != nil { updateCursor(at: pt) }
+        }
 
         switch interaction {
         case .none:

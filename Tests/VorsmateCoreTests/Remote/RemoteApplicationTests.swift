@@ -6,18 +6,22 @@ import Foundation
 import Testing
 import VorsmateCore
 
-@Test("截图翻译参数保留旧截图动作的配置编码")
+@Test("截图翻译与直接复制沿用旧截图动作的配置编码")
 func screenshotActionCompatibility() throws {
-    enum LegacyAction: Codable, Equatable { case screenshot }
+    enum LegacyAction: Codable, Equatable { case screenshot(translatesSelection: Bool? = nil) }
     let decoder = JSONDecoder()
     let encoder = JSONEncoder()
-    let legacy = try encoder.encode(LegacyAction.screenshot)
+    let legacy = try encoder.encode(LegacyAction.screenshot())
     #expect(try decoder.decode(RemoteHostAction.self, from: legacy) == .screenshot())
 
     let translate = RemoteHostAction.screenshot(translatesSelection: true)
-    let current = try encoder.encode(translate)
-    #expect(try decoder.decode(RemoteHostAction.self, from: current) == translate)
-    #expect(try decoder.decode(LegacyAction.self, from: current) == .screenshot)
+    let legacyTranslate = try encoder.encode(LegacyAction.screenshot(translatesSelection: true))
+    #expect(try decoder.decode(RemoteHostAction.self, from: legacyTranslate) == translate)
+
+    let copy = RemoteHostAction.screenshot(copiesSelection: true)
+    let current = try encoder.encode(copy)
+    #expect(try decoder.decode(RemoteHostAction.self, from: current) == copy)
+    #expect(try decoder.decode(LegacyAction.self, from: current) == .screenshot())
 }
 
 @Test("Vorsmate 键位保存到独立档案，保留旧配置和无发送按键权限时的动作")

@@ -8,7 +8,7 @@
 - Remote/RemoteDeviceIdentity.swift：键位接管与只读诊断共用的 RC003 HID 匹配条件与映射标记。
 - Remote/RemoteApplicationMaps.swift：前台应用的逐手势覆盖、默认继承、按住模式与配置编辑。
 - Remote/RemoteEditor.swift：宿主与插件的按键编辑消息、实体键反馈、配置校验与单手势更新。
-- Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数，截图动作可选框选后自动翻译。
+- Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数，截图动作可选框选后自动复制或翻译。
 - Remote/RemoteModifiers.swift / Remote/RemoteVoice.swift：左右修饰键解析、16 kHz 能力识别、独立 IMA ADPCM 解码、语音包超时与既有音频 UID。
 - Configuration/PluginID.swift：模块标识、名称、图标、信息／待办／工具／系统归属和分类内排序规则。待办仅属一级待办分类，旧设备页选择映射到系统。
 - WindowDrag/WindowDragModifier.swift：窗口拖动的持久化修饰键、显示名和 Quartz 通用修饰位匹配。

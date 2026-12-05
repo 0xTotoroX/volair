@@ -26,7 +26,8 @@
 - Remote/RemotePanel.swift：在工具页向下展开遥控器键位矩阵，按格编辑单击、双击和长按，动作选择区在当前行下固定高度，按用途分组单列展示并原位切换，可按名称选择 Typeless 快捷键预设。保存成功后收起，连发归入长按格，机身图片连续放大并移到中央后可按热区选键。
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和动作选择、录键及对话框的交互保护。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
-- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与直接框选翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
+- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
+- Screenshot/ScreenshotOverlayWindow.swift：协调全屏截图窗口、工具条与桌面贴图，直接复制模式结束后将焦点还给原前台应用。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
 - Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的双引擎预设、密钥与语种设置。
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。

@@ -464,6 +464,8 @@ struct RemotePanel: View {
         case .tools:
             hostActionButton(.screenshot(), selected: action.hostAction, target: target, revision: revision)
             hostActionButton(
+                .screenshot(copiesSelection: true), selected: action.hostAction, target: target, revision: revision)
+            hostActionButton(
                 .screenshot(translatesSelection: true), selected: action.hostAction, target: target, revision: revision)
             groupButton(.typeless)
             hostActionButton(.cleanup, selected: action.hostAction, target: target, revision: revision)
