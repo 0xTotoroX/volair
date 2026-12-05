@@ -123,6 +123,7 @@ struct TasksPolicyTests {
         let projection = ProjectTasksProjection.project(from: tree)
 
         #expect(projection.projectLists.map(\.title) == ["Palboo", "Vorsmate", "0xTotoro"])
+        #expect(projection.projectLists.map(\.writable) == [true, true, true])
         #expect(projection.totalIncompleteCount == 2)
         #expect(projection.buckets.map(\.list.title) == ["Palboo", "Vorsmate"])
 
@@ -152,6 +153,7 @@ struct TasksPolicyTests {
                       "id": "l-palboo",
                       "name": "Palboo",
                       "parent_group_id": "g-project",
+                      "writable": false,
                       "sections": [{"id": "s-test", "name": "测试分区"}],
                       "items": [
                         {
@@ -186,6 +188,9 @@ struct TasksPolicyTests {
         let tree = try JSONDecoder().decode(ReminderTree.self, from: Data(json.utf8))
         let projection = ProjectTasksProjection.project(from: tree)
         #expect(projection.projectLists.map(\.title) == ["Palboo"])
+        #expect(projection.projectLists.map(\.writable) == [false])
+        let roundTrip = try JSONDecoder().decode(ReminderTree.self, from: JSONEncoder().encode(tree))
+        #expect(roundTrip.lists == tree.lists)
         #expect(projection.totalIncompleteCount == 1)
         let entry = try #require(projection.buckets.first?.items.first)
         #expect(entry.sectionTitle == "测试分区")

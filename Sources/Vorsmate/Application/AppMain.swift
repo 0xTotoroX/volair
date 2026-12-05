@@ -1,4 +1,4 @@
-// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸与动画选择、AppModel、BrandIcon、PanelAutomation。
+// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
 // [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -72,7 +72,7 @@ private enum DevelopmentBuild {
 
     static func stopForReload() -> Int32 {
         guard enabled, CommandLine.arguments.count == 2, let bundleID = Bundle.main.bundleIdentifier else {
-            fputs("此命令只用于重载 Vorsmate 开发版。\n", stderr)
+            fputs("此命令只用于重载 Volair 开发版。\n", stderr)
             return 2
         }
         let bundlePath = Bundle.main.bundleURL.resolvingSymlinksInPath().path
@@ -81,7 +81,7 @@ private enum DevelopmentBuild {
             !$0.isTerminated && $0.processIdentifier != ownPID
         }
         guard running.allSatisfy({ $0.bundleURL?.resolvingSymlinksInPath().path == bundlePath }) else {
-            fputs("请先通过菜单退出正在运行的其他 Vorsmate，再启动开发版。\n", stderr)
+            fputs("请先通过菜单退出正在运行的其他 Volair，再启动开发版。\n", stderr)
             return 1
         }
         guard let instance = running.first else { return 0 }
@@ -143,14 +143,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let view = PanelView(
             model: model, maximumHeight: maximumHeight,
             protectInteraction: { [weak self] active in
-                self?.panelEditing = active
-                self?.updateDismissalBehavior()
+                guard let self else { return }
+                if self.panelEditing && !active && !self.panelAutomation.isActive {
+                    self.dismissal.waitForPointerAfterEditing()
+                }
+                self.panelEditing = active
+                self.updateDismissalBehavior()
             },
             onHeightChange: { [weak self] height, animate in self?.resizePanel(to: height, animate: animate) })
         let host = NSHostingController(rootView: view)
         if preview && !previewOptions.popover {
             let window = NSWindow(contentViewController: host)
-            window.title = "Vorsmate 预览"
+            window.title = "Volair 预览"
             window.delegate = self
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.setContentSize(NSSize(width: 386, height: panelHeight))
@@ -208,8 +212,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func installStandardMenus() {
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Vorsmate")
-        appMenu.addItem(withTitle: "退出 Vorsmate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let appMenu = NSMenu(title: "Volair")
+        appMenu.addItem(withTitle: "退出 Volair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         mainMenu.addItem(appItem)
         appItem.submenu = appMenu
 
@@ -234,9 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.mainMenu = mainMenu
     }
     private func updateDismissalBehavior() {
-        let protected = panelEditing || panelAutomation.isActive
-        popover.behavior = protected ? .applicationDefined : .transient
-        dismissal.suspended = protected
+        dismissal.suspended = panelEditing || panelAutomation.isActive
     }
     private func automationDidChange() {
         updateDismissalBehavior()
@@ -311,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             let length = badge != nil ? NSStatusItem.variableLength : NSStatusItem.squareLength
             let title = badge ?? ""
             let imagePosition: NSControl.ImagePosition = badge != nil ? .imageLeading : .imageOnly
-            let itemName = model.preview ? "Vorsmate 预览" : "Vorsmate"
+            let itemName = model.preview ? "Volair 预览" : "Volair"
             if item.length != length { item.length = length }
             if let defaultStatusFont, button.font != defaultStatusFont { button.font = defaultStatusFont }
             if button.title != title { button.title = title }
@@ -394,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard let button = item?.button else { return }
         model?.panelVisible = true
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.behavior = dismissal.behavior
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         if makeKey { popover.contentViewController?.view.window?.makeKey() }
         popover.contentViewController?.view.window?.makeFirstResponder(nil)

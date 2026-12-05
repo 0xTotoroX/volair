@@ -1,5 +1,5 @@
 // [INPUT]: TasksModel、PanelSectionCard 与面板交互保护回调。
-// [OUTPUT]: 一级待办清单的原地新增、编辑、划线完成和失败回退。
+// [OUTPUT]: 一级待办清单以及可写项目的原地新增、编辑、划线完成和失败回退。
 // [POS]: 由 PanelView 提供分类导航和单层滚动，本页负责清单内容与编辑焦点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -7,6 +7,8 @@ import VorsmateCore
 
 struct TasksPageView: View {
     private let itemFont = Font.system(size: 16)
+    private let completionColumnWidth: CGFloat = 24
+    private let itemColumnSpacing: CGFloat = 8
     private static let strikeDuration = 0.26
     private static let fadeDuration = 0.16
 
@@ -93,18 +95,32 @@ struct TasksPageView: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(.primary)
                                 .accessibilityAddTraits(.isHeader)
-                            Button {
-                                begin(target)
-                            } label: {
-                                Image(systemName: "plus")
+                            if list.writable {
+                                Button {
+                                    begin(target)
+                                } label: {
+                                    Image(systemName: "plus")
+                                }
+                                .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
+                                .accessibilityLabel("在\(list.title)添加待办")
+                                .accessibilityIdentifier("tasks.add.\(list.id)")
+                            } else {
+                                Image(systemName: "lock")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("只读")
                             }
-                            .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
-                            .accessibilityLabel("在\(list.title)添加待办")
-                            .accessibilityIdentifier("tasks.add.\(list.id)")
                         }
-                        if drafts[target] != nil { editor(target) }
+                        if list.writable, drafts[target] != nil { editor(target) }
                         ForEach(buckets[list.id] ?? []) { entry in
-                            taskRow(entry.item)
+                            if list.writable {
+                                taskRow(entry.item)
+                            } else {
+                                taskTitle(Text(entry.item.displayTitle))
+                                    .padding(.leading, completionColumnWidth + itemColumnSpacing)
+                                    .padding(.vertical, 6)
+                                    .accessibilityValue("只读")
+                            }
                         }
                     }
                 }
@@ -116,7 +132,7 @@ struct TasksPageView: View {
         let target = Target.item(item.id)
         let completing = completingItemID == item.id
         let fading = completing && fadingCompletion
-        return HStack(alignment: .top, spacing: 8) {
+        return HStack(alignment: .top, spacing: itemColumnSpacing) {
             Button {
                 complete(item)
             } label: {
@@ -135,6 +151,7 @@ struct TasksPageView: View {
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
+            .frame(width: completionColumnWidth)
             .padding(.top, 3)
             .disabled(model.mutating || drafts[target] != nil)
             .accessibilityLabel("完成 \(item.displayTitle)")

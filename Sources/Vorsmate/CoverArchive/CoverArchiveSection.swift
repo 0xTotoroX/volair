@@ -113,6 +113,7 @@ struct CoverArchiveSection: View {
                 PanelInlineCard {
                     PanelInlineNotice(text: detail, isError: model.phase.indicator == .error)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .panelDisclosureFirstRow(.coverArchive)
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)

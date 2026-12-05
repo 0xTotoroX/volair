@@ -117,7 +117,7 @@ extension AppModel {
                     {
                         return .error
                     }
-                    return unattendedAuth.isEnabled ? .active : .none
+                    return (unattendedAuth.isEnabled || unattendedAuth.isResuming) ? .active : .none
                 },
                 row: { context in
                     UnattendedAuthView(
@@ -214,7 +214,7 @@ extension AppModel {
 }
 
 extension Channel {
-    fileprivate var pluginID: PluginID {
+    var pluginID: PluginID {
         switch self {
         case .inputSource: .inputSource
         case .audioInput: .audioInput

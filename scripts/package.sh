@@ -1,6 +1,6 @@
 #!/bin/bash
-# [INPUT]: 已构建且签名的 Universal Vorsmate.app、安装说明与系统磁盘镜像工具。
-# [OUTPUT]: dist/release/ 下的拖放安装 DMG；不上传、不安装、不公证。
+# [INPUT]: 已构建且签名的 Universal 应用、安装说明与系统磁盘镜像工具。
+# [OUTPUT]: dist/release/ 下内含 Volair.app 的拖放安装 DMG；不上传、不安装、不公证。
 # [POS]: 构建后的发行打包；检查两种架构、签名、版本和随包许可。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
@@ -30,11 +30,11 @@ mkdir -p "$OUTPUT"
 STAGING_ROOT="$(mktemp -d "$PROJECT_ROOT/dist/.vorsmate-package.XXXXXX")"
 trap 'rm -rf "$STAGING_ROOT"' EXIT
 mkdir "$STAGING_ROOT/image"
-ditto "$APP_PATH" "$STAGING_ROOT/image/Vorsmate.app"
+ditto "$APP_PATH" "$STAGING_ROOT/image/Volair.app"
 ln -s /Applications "$STAGING_ROOT/image/Applications"
 cp "$PROJECT_ROOT/Resources/Install.txt" "$STAGING_ROOT/image/Install.txt"
-DMG_NAME="Vorsmate-$VERSION.dmg"
-hdiutil create -volname "Vorsmate $VERSION" -srcfolder "$STAGING_ROOT/image" -format UDZO "$STAGING_ROOT/$DMG_NAME"
+DMG_NAME="Volair-$VERSION.dmg"
+hdiutil create -volname "Volair $VERSION" -srcfolder "$STAGING_ROOT/image" -format UDZO "$STAGING_ROOT/$DMG_NAME"
 hdiutil verify "$STAGING_ROOT/$DMG_NAME"
 mv "$STAGING_ROOT/$DMG_NAME" "$OUTPUT/$DMG_NAME"
 printf '%s\n' "$OUTPUT/$DMG_NAME"

@@ -9,12 +9,12 @@
 - Devices/ChannelController.swift：ObservableObject 运行时；选择与拖动松手单次保存、合并连续通知、无变化回读不重复刷新界面、冷却重试与持续异常反馈；保存失败保持原策略，停用取消复查并拒绝迟到通知，保留只读刷新与配置重载。
 
 - Power/KeepAwakeController.swift：按当前会话管理亮屏断言和空闲活动，模块停用与退出时释放。
-- Power/ShutdownController.swift：五秒倒计时、批量选择保存、开始时固定待退出进程、收起面板继续执行、取消反馈、强制退出有界回读与系统提交。
+- Power/ShutdownController.swift：十秒倒计时、批量选择保存、开始时固定待退出进程、收起面板继续执行、取消后复位、强制退出有界回读与系统提交。
 - Power/ShutdownDriver.swift：常规应用枚举、退出前资格复核、温和退出与 SIGKILL 强制退出、原进程内核存活回读、CFPreferences 窗口恢复设置与 ByHost 列表清理、后台线程 System Events 动作与权限错误归类及纯内存预览。
 - Authorization/UnattendedAuthCredentials.swift：本机非同步钥匙串密码存储、OpenDirectory 本地口令核验及内存 / 固定值测试替身。
 - Authorization/UnattendedAuthAccessibility.swift：Apple 进程签名核验（`anchor apple`）、有界 AX 弹窗 / 嵌套弹层遍历、软件权限许可弹窗识别、焦点远程控件归属查询、窗口存活判定与受控键盘提交辅助函数。
 - Authorization/UnattendedAuthDriver.swift：无人值守授权事件监听（含系统管理员弹窗、隐私与安全、应用软件权限许可及通行密钥 / Apple 密码内嵌远程验证服务）、开启时补查、审批流程协调、控件所属进程验签与内存预览驱动。
-- Authorization/UnattendedAuthController.swift：无人值守会话状态与后台凭据验证；待开启可取消，重开后保留开启意愿与截止选项，用户确认后恢复会话、按选项持久化并路由自动批准或保留本人确认、可选截止定时、锁屏状态保持与到期 / 失效核对、密码失效自动停用及脱敏活动记录。
+- Authorization/UnattendedAuthController.swift：无人值守会话状态与后台凭据验证；重开/重启或异常退出后保留开启意愿与原绝对截止时刻，离线到期自动关闭，未到期且凭据与辅助功能权限就绪时自动续用并防重入、条件暂不可用或锁屏等待时保留意愿并以独立 2/5/10/30 秒退避任务低频检查（锁屏期间不读钥匙串/不核验/不监听，解锁后自动续用）、可随时保持关闭或取消待开启、按选项持久化并路由自动批准或保留本人确认、可选截止定时、锁屏状态保持与到期 / 失效核对、密码失效自动停用及脱敏活动记录。
 - Screenshot/TranslationDriver.swift：ScreenCaptureKit 桌面快照与 CGWindowList 窗口矩形采集、录屏权限预检 / 引导、Vision 带位置框 OCR 区块提取、剪贴板图文读写、PNG 保存面板与离线预览替身。
 - Screenshot/SceneImageRenderer.swift：屏幕选区像素裁切、局部背景 / 前景对比色采样、原场景文字回填与矢量标注叠加合成图像。
 - Screenshot/TranslationService.swift：本机非同步钥匙串 API 密钥存储、NaturalLanguage 语种判断与 OpenAI 兼容批量翻译客户端（支持网络替身）。
@@ -22,7 +22,7 @@
 - WindowDrag/WindowDragEventTap.swift / WindowDrag/WindowTitleDrag.swift：独立事件线程和标题栏坐标换算，每次手势配平标题栏按下与松手，连续移动直接传递。
 - WindowDrag/WindowDragGesture.swift：按下时预读目标，聚焦窗口在系统报告拖动时预按已复核的空白标题栏，并传递首个移动采样以固定抓取点。微动松手恢复原点击，确认拖动后按原偏移跟随；辅助功能回退合并移动、暂忙重试，松键或停用取消。
 - WindowDrag/WindowDragTarget.swift：WindowServer 窗口命中、核对同一窗口的空白标题栏落点与可移动性，兼容回退区分暂时通信失败和窗口不可移动。
-- Tasks/TasksHubClient.swift 每次访问时查找当前用户的提醒事项连接器，使用本机地址、原状态核对与可替换的网络传输。
+- Tasks/TasksHubClient.swift 每次访问时查找当前用户的共享提醒事项连接器，使用本机地址、原状态核对和可重试的创建标识。
 - CoverArchive/MusicCoverReader.swift：读取 Apple Music 当前或选中曲目的元数据与原始封面。
 - CoverArchive/MusicCoverArchive.swift：Eagle 回环传输原图、分页去重与入库回读，支持预检及互斥写入。
 - OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。

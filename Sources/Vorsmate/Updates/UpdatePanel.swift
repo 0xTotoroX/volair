@@ -51,7 +51,7 @@ struct UpdatePanelView: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Vorsmate").font(.headline)
+                    Text("Volair").font(.headline)
                     Text(model.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 }
             }

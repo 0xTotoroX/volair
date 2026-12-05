@@ -6,11 +6,11 @@
 - Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
-- Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单范围 / 拖动 / 键盘 / 自动化保护；仅面板可见时观察，不影响后台管理。
+- Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单跟踪和受保护的编辑期间暂停自动收起；编辑结束后从指针实际移动开始重新判定，键盘与自动化有独立保护。仅面板可见时观察。
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
-- Panel/PanelView.swift：固定分类导航、按页测量内容，展开时逐帧同步列表与原生弹层高度；超出视口时定位展开项，提供模块拖动与面板级详情切换。
+- Panel/PanelView.swift：固定分类导航、按页测量内容，展开时逐帧同步列表与原生弹层高度；空间不足时只定位展开区首行，提供模块拖动与面板级详情切换。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，各分类共用标题和边框，按组管理启停与顺序；待办分组只管理启停。
@@ -21,10 +21,10 @@
 - Panel/PanelSummaryRow.swift：共用交互动效（PanelMotion）、总览摘要行（PanelSummaryRow / PanelActionSummaryRow）、固定的标题与图标、独立行内按钮、12 点摘要与详情文字共用的透明度过渡，以及分组卡片（PanelSectionCard）、左框对齐图标列、上沿原位淡入淡出的内联展开卡片（PanelInlineCard）与内联提示（PanelInlineNotice）。
 - Fan/FanModel.swift：保存全档位、启动 / 唤醒恢复、睡眠与关机前释放 / 唤醒或关机失败恢复、空闲停轮询；后台读数不切换界面忙碌态，成功回读清除读数故障并保留操作错误，串行请求与代次检查防止停用后的迟到接管。
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
-- Remote/RemotePanel.swift：在工具页向下展开遥控器的键位矩阵，按格编辑当前方案的单击、双击和长按，连发归入长按格并回显实际动作，机身图片连续放大并移到中央后可按热区选键。
-- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和录键交互保护。
+- Remote/RemotePanel.swift：在工具页向下展开遥控器键位矩阵，按格编辑单击、双击和长按，动作选择区在当前行下固定高度，按用途分组单列展示并原位切换，可按名称选择 Typeless 快捷键预设。保存成功后收起，连发归入长按格，机身图片连续放大并移到中央后可按热区选键。
+- Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和动作选择、录键及对话框的交互保护。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
-- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
+- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与直接框选翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
 - Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的双引擎预设、密钥与语种设置。
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
@@ -32,8 +32,8 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Tasks/TasksModel.swift 管理读写、完成确认后移除、改名冲突与连接器入口。停用时取消轮询与在途请求。
-- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单，支持行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
+- Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突与连接器入口。停用时取消轮询与在途请求。
+- Tasks/TasksView.swift 在一级待办分类内直接显示项目清单。可写清单提供行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
 - Screenshot/SystemTranslationBridge.swift：macOS 15+ Apple `Translation` 框架 `.translationTask` 离线批量翻译桥接与离线预览替身。
 - Screenshot/ScreenshotOverlayWindow.swift：全屏框选与浮动贴图协调器（OverlayKeyWindow、ScreenshotOverlayController）。
 - Screenshot/ScreenshotCaptureCanvas.swift：全屏窗口吸附框选画布、三分线与实时矢量标注绘制（CaptureCanvasView）。
@@ -43,7 +43,7 @@
 - Panel/PluginHost.swift：内置与可选插件生命周期协议、注册表、幂等启停、按显隐变化分发刷新与开关持久化失败保护；时间资源随视图启停。
 - Power/KeepAwakeView.swift：系统分类的防锁屏开关，显示电源请求的当前状态与失败。
 - Power/QuickShutdownView.swift：总览的关机 / 重启 / 取消和倒计时，原地下展的应用勾选、搜索、退出选项及提交反馈，菜单栏保留倒计时。
-- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权的原地展开区，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 系统与应用保护覆盖 / 已弹出的请求）、截止选项、自动续用状态（正在恢复 / 等待恢复）与保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
+- Authorization/UnattendedAuthView.swift：菜单栏无人值守授权的原地展开区，包含本机钥匙串密码录入 / 更换 / 删除、可展开自动批准选项（隐私与安全 / 软件权限许可 / 密码与通行密钥 / 已弹出的请求）、截止选项、自动续用状态（正在恢复 / 等待恢复）与保持关闭、开启验证与取消、辅助功能授权引导、运行状态一键关闭与脱敏活动记录。
 - Fan/FanView.swift：摘要显示档位下拉菜单，多风扇从摘要按目标选档，展开区展示各台状态和参数，转速与温度独立排版；有逐台控制、固定转速滑杆或授权等内容时可展开，兼容原有档位和旧自定义曲线；悬停区分热点与参考温度，临时保护与确认失败明确显示。
 - Time/TimeComparisonView.swift：收起时显示两地时间，原地展开双时钟、日期编辑与当天滑杆；完成保留换算，现在 / 关闭面板复位，仅可见时定时更新。
 

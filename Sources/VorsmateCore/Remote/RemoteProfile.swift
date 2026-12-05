@@ -1,5 +1,5 @@
 // [INPUT]: 插件自己的键位档案、RC003 Report 1 的三个小端键值。
-// [OUTPUT]: 实体按钮、互斥手势的动作、可回读的独立配置。
+// [OUTPUT]: 实体按钮、互斥手势的动作、Typeless 快捷键预设和可回读的独立配置。
 // [POS]: 默认仅启用确定键；迁移工具写入用户的完整配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -70,6 +70,10 @@ public struct RemoteAction: Codable, Equatable, Sendable {
         case vorsmate
         package static var choices: [Self] { allCases.filter { $0 != .typeless && $0 != .vorsmate } }
     }
+    package enum TypelessMode: String, Codable, CaseIterable, Sendable {
+        case dictate, translate, askAnything
+    }
+
     public var kind: Kind
     public var keyCode: UInt16?
     public var flags: UInt64?
@@ -77,12 +81,27 @@ public struct RemoteAction: Codable, Equatable, Sendable {
     public var bundleID: String?
     public var path: String?
     package var hostAction: RemoteHostAction?
+    package var typelessMode: TypelessMode?
     public init(_ kind: Kind) { self.kind = kind }
 
     package init(hostAction: RemoteHostAction, label: String? = nil) {
         self.init(.vorsmate)
         self.hostAction = hostAction
         self.label = label
+    }
+
+    package init(typelessMode: TypelessMode) {
+        self.init(.shortcut)
+        self.typelessMode = typelessMode
+        let key: (code: UInt16, label: String) =
+            switch typelessMode {
+            case .dictate: (105, "F13")
+            case .translate: (107, "F14")
+            case .askAnything: (113, "F15")
+            }
+        keyCode = key.code
+        flags = 0
+        label = key.label
     }
 
     package var canRepeat: Bool { kind != .none && kind != .vorsmate }

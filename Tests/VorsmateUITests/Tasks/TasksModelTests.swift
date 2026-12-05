@@ -1,5 +1,5 @@
 // [INPUT]: TasksModel、PluginHost 与内存 Mock TasksHubClientProtocol。
-// [OUTPUT]: 默认关闭与 PluginHost 启停零开销生命周期、离线回退、速记保存回执和勾选回归。
+// [OUTPUT]: 待办启停、离线回退、速记回执、勾选和只读列表回归。
 // [POS]: UI 层待办状态机测试，不连接真实本地 Hub 或真实 Apple Reminders。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -111,6 +111,8 @@ struct TasksModelTests {
         model.addItem(title: "编写单元测试", listID: "list-vorsmate") { saved += 1 }
         await waitUntil { !model.mutating }
         #expect(saved == 0)
+        model.addItem(title: "另一条待办", listID: "list-vorsmate")
+        await waitUntil { !model.mutating }
         await mock.setFailure(nil)
         model.addItem(title: "  编写单元测试  ", listID: "list-vorsmate") { saved += 1 }
         await waitUntil { model.projection.totalIncompleteCount == 2 }
@@ -119,6 +121,10 @@ struct TasksModelTests {
         #expect(created.count == 1)
         #expect(created.first?.title == "编写单元测试")
         #expect(created.first?.listID == "list-vorsmate")
+        let creationRequests = await mock.creationRequests
+        try #require(creationRequests.count == 3)
+        #expect(creationRequests[0] == creationRequests[2])
+        #expect(creationRequests[0] != creationRequests[1])
 
         model.renameItem(initialItem, to: "新标题") { saved += 1 }
         await waitUntil { !model.mutating }
@@ -158,6 +164,33 @@ struct TasksModelTests {
         model.deactivate()
     }
 
+    @Test("只读清单保留事项并拦截新增、改名和完成")
+    func readOnlyListBlocksWrites() async throws {
+        let mock = MockTasksHubClient(palbooWritable: false)
+        let model = TasksModel(client: mock)
+        model.activate()
+        await waitUntil { model.connectionState == .connected }
+
+        let list = try #require(model.projection.projectLists.first)
+        let item = try #require(model.projection.buckets.first?.items.first?.item)
+        #expect(!list.writable)
+        #expect(item.listID == list.id)
+
+        var didSave = false
+        var didFinish = false
+        model.addItem(title: "新事项", listID: list.id) { didSave = true }
+        model.renameItem(item, to: "新标题") { didSave = true }
+        model.completeItem(item, beforeRemoving: { didSave = true }, onFinished: { didFinish = true })
+
+        #expect(!model.mutating)
+        #expect(!didSave)
+        #expect(didFinish)
+        #expect(await mock.creationRequests.isEmpty)
+        #expect(await mock.completedIDs.isEmpty)
+        #expect(model.projection.buckets.first?.items.first?.item == item)
+        model.deactivate()
+    }
+
     private func waitUntil(
         timeout: Duration = .seconds(2),
         condition: @MainActor () async -> Bool
@@ -178,6 +211,7 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
     }
     var fetchCount = 0
     var createdItems: [CreatedItem] = []
+    var creationRequests: [UUID] = []
     var completedIDs: [String] = []
     private var delay: Duration = .zero
     private var failure: TasksHubError?
@@ -185,10 +219,7 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
     private let groups = [
         ReminderGroup(id: "grp-project", title: "Project")
     ]
-    private let lists = [
-        ReminderList(id: "list-palboo", title: "Palboo", groupID: "grp-project"),
-        ReminderList(id: "list-vorsmate", title: "Vorsmate", groupID: "grp-project"),
-    ]
+    private let lists: [ReminderList]
     private let sections = [
         ReminderSection(id: "sec-test", title: "测试分区", listID: "list-palboo")
     ]
@@ -203,8 +234,12 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
         )
     ]
 
-    init(failure: TasksHubError? = nil) {
+    init(failure: TasksHubError? = nil, palbooWritable: Bool = true) {
         self.failure = failure
+        lists = [
+            ReminderList(id: "list-palboo", title: "Palboo", groupID: "grp-project", writable: palbooWritable),
+            ReminderList(id: "list-vorsmate", title: "Vorsmate", groupID: "grp-project"),
+        ]
     }
 
     func setDelay(_ delay: Duration) {
@@ -240,7 +275,8 @@ private actor MockTasksHubClient: TasksHubClientProtocol {
         items[index].title = title
     }
 
-    func createItem(title: String, listID: String) async throws {
+    func createItem(title: String, listID: String, requestID: UUID) async throws {
+        creationRequests.append(requestID)
         if let failure { throw failure }
         createdItems.append(CreatedItem(title: title, listID: listID))
         items.append(ReminderItem(id: "new-\(createdItems.count)", title: title, completed: false, listID: listID))

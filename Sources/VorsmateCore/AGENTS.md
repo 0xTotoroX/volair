@@ -4,16 +4,16 @@
 
 - Devices/SelectionPolicy.swift：Channel、Source、Snapshot、SelectionPolicy；单次及 IndexSet 批量插入排序、锁定与未就绪回退，运行时就绪状态独立于持久优先级。
 - Devices/ReceiverStatus.swift：无线连接状态帧的流式校验、版本与记录识别、连接 / 断连确认和过期；不读取音量判断就绪。
-- Remote/RemoteProfile.swift / Remote/RemoteGestures.swift：RC003 三槽报告、独立键位存储、手势截止时间与互斥触发。
+- Remote/RemoteProfile.swift / Remote/RemoteGestures.swift：RC003 三槽报告、独立键位存储、Typeless 命名快捷键预设、手势截止时间与互斥触发。
 - Remote/RemoteDeviceIdentity.swift：键位接管与只读诊断共用的 RC003 HID 匹配条件与映射标记。
 - Remote/RemoteApplicationMaps.swift：前台应用的逐手势覆盖、默认继承、按住模式与配置编辑。
 - Remote/RemoteEditor.swift：宿主与插件的按键编辑消息、实体键反馈、配置校验与单手势更新。
-- Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数。
+- Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数，截图动作可选框选后自动翻译。
 - Remote/RemoteModifiers.swift / Remote/RemoteVoice.swift：左右修饰键解析、16 kHz 能力识别、独立 IMA ADPCM 解码、语音包超时与既有音频 UID。
 - Configuration/PluginID.swift：模块标识、名称、图标、信息／待办／工具／系统归属和分类内排序规则。待办仅属一级待办分类，旧设备页选择映射到系统。
 - WindowDrag/WindowDragModifier.swift：窗口拖动的持久化修饰键、显示名和 Quartz 通用修饰位匹配。
 - Tasks/RemindersConnectorRuntime.swift：发现共享连接器、兼容旧配对位置并解析本机地址。
-- Tasks/ReminderTree.swift：兼容新旧 Reminders tree 数据，保留原标题与原始字段。
+- Tasks/ReminderTree.swift：兼容新旧 Reminders tree 数据，保留原标题、清单写入权限与原始字段。
 - Tasks/TasksPolicy.swift：Project 分组投影与待办面板摘要。
 - Power/ShutdownPolicy.swift：关机 / 重启动作、强制退出 / 窗口恢复偏好、按 Bundle ID 聚合的应用条目与菜单栏倒计时格式化。
 - Authorization/UnattendedAuthPolicy.swift：无人值守授权的弹窗分类（常规管理员 / 隐私与安全 / 软件权限许可 / 密码与通行密钥）、自动批准选项（默认全开）、可选截止策略、上次开关选择、状态文案格式化、脱敏摘要与本机有界活动记录存储；不持有或落盘密码。

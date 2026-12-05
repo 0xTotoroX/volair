@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
     lazy var unattendedAuth: UnattendedAuthController = {
         if preview {
             return UnattendedAuthController(
-                driver: PreviewUnattendedAuthDriver(trusted: true),
+                driver: PreviewUnattendedAuthDriver(trusted: !previewOptions.unattendedRestore),
                 passwordStore: InMemoryUnattendedPasswordStore(
                     initialPassword: previewOptions.unattendedActive || previewOptions.unattendedRestore
                         ? "preview-admin" : nil),
@@ -179,8 +179,10 @@ final class AppModel: ObservableObject {
         if previewOptions.unattendedRestore {
             unattendedAuth.updatePreferences {
                 $0.offerRestoreOnLaunch = true
+                $0.lastSessionLimit = .init(deadline: nil)
                 $0.deadlineChoice = UnattendedAuthDeadlineChoice.none
             }
+            unattendedAuth.refresh()
         } else if previewOptions.unattendedActive {
             unattendedAuth.loadPreviewSampleHistory(now: unattendedAuth.now)
             _ = unattendedAuth.enable(deadlineChoice: previewOptions.unattendedDeadline ? .durationMinutes(25) : .none)

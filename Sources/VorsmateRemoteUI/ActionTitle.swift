@@ -1,5 +1,5 @@
 // [INPUT]: VorsmateCore 中的动作和修饰键编码。
-// [OUTPUT]: 两个原生界面共用的动作和左右修饰键名称。
+// [OUTPUT]: 两个原生界面共用的动作、Typeless 功能和左右修饰键名称。
 // [POS]: 遥控器宿主与配套应用共用的显示层。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import VorsmateCore
@@ -16,7 +16,7 @@ extension RemoteAction.Kind {
         case .playPause: "播放 / 暂停"
         case .previousTrack: "上一首"
         case .nextTrack: "下一首"
-        case .vorsmate: "Vorsmate"
+        case .vorsmate: "Volair"
         }
     }
 }
@@ -27,14 +27,25 @@ extension RemoteAction {
         if kind == .openApplication { return label ?? "打开应用" }
         if let hostAction { return hostAction.title(label: label) }
         guard kind == .shortcut else { return kind.title }
+        if let typelessMode { return "Typeless · " + typelessMode.title }
         return RemoteModifier.display(code: keyCode ?? 0, flags: flags ?? 0, label: label)
+    }
+}
+
+extension RemoteAction.TypelessMode {
+    package var title: String {
+        switch self {
+        case .dictate: "语音输入"
+        case .translate: "翻译"
+        case .askAnything: "问任何问题"
+        }
     }
 }
 
 extension RemoteHostAction {
     package func title(label: String? = nil) -> String {
         switch self {
-        case .screenshot: "截图"
+        case .screenshot(let translatesSelection): translatesSelection == true ? "截图翻译" : "截图"
         case .cleanup: "清理系统垃圾"
         case .cover: "收藏音乐封面"
         case .toggleKeepAwake: "切换防锁屏"

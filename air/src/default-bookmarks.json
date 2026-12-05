@@ -1,0 +1,15 @@
+{
+  "lists": [
+    {"title": "大模型", "items": [
+      {"name": "ChatGPT", "url": "https://chatgpt.com/"},
+      {"name": "Gemini", "url": "https://gemini.google.com/app"},
+      {"name": "Claude", "url": "https://claude.ai/"}
+    ]},
+    {"title": "工作", "items": [
+      {"name": "Gmail", "url": "https://mail.google.com/"},
+      {"name": "Google Drive", "url": "https://drive.google.com/"},
+      {"name": "Antigravity", "url": "https://antigravity.google/"},
+      {"name": "GitHub", "url": "https://github.com/"}
+    ]}
+  ]
+}

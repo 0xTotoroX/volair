@@ -1,5 +1,5 @@
 // [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与 NSWorkspace 打开回调。
-// [OUTPUT]: 面板可见时轮询、Project 待办投影、完成写入与行移除，以及速记保存回执。
+// [OUTPUT]: 面板可见时轮询、Project 待办投影、按清单写入权限更新事项，以及速记保存回执。
 // [POS]: AppModel 装配的可选工具模块；默认关闭，停用时立即取消全部轮询与在途请求。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -38,6 +38,12 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     private var fetchTask: Task<Void, Never>?
     private var mutationTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private struct PendingCreation: Hashable {
+        let listID: String
+        let title: String
+    }
+
+    private var pendingCreations: [PendingCreation: UUID] = [:]
 
     init(
         preview: Bool = false,
@@ -108,7 +114,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         }
         let panel = NSOpenPanel()
         panel.title = "选择提醒事项连接器"
-        panel.message = "请选择独立补丁中的 Reminders Connector.app。"
+        panel.message = "请选择从提醒事项连接器安装包解压的应用。"
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = false
         panel.begin { [weak self] result in
@@ -134,6 +140,10 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         beforeRemoving: @escaping @MainActor () async -> Void = {},
         onFinished: @escaping @MainActor () -> Void = {}
     ) {
+        guard isWritable(listID: item.listID) else {
+            onFinished()
+            return
+        }
         mutate(
             onSaved: { [weak self] in
                 await beforeRemoving()
@@ -146,17 +156,32 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
 
     func addItem(title: String, listID: String, onSaved: @escaping @MainActor () -> Void = {}) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, projection.projectLists.contains(where: { $0.id == listID }) else { return }
-        mutate(onSaved: onSaved) { [client] in try await client.createItem(title: trimmed, listID: listID) }
+        guard !trimmed.isEmpty, isWritable(listID: listID) else { return }
+        guard active, !mutating else { return }
+        let creation = PendingCreation(listID: listID, title: trimmed)
+        let requestID = pendingCreations[creation] ?? UUID()
+        pendingCreations[creation] = requestID
+        mutate(
+            onSaved: { [weak self] in
+                self?.pendingCreations[creation] = nil
+                onSaved()
+            },
+            write: { [client] in
+                try await client.createItem(title: trimmed, listID: listID, requestID: requestID)
+            })
     }
 
     func renameItem(_ item: ReminderItem, to title: String, onSaved: @escaping @MainActor () -> Void) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, isWritable(listID: item.listID) else { return }
         let edited = item.replacingDisplayTitle(with: trimmed)
         mutate(onSaved: onSaved) { [client] in
             try await client.renameItem(itemID: item.id, title: edited, expectedTitle: item.title)
         }
+    }
+
+    private func isWritable(listID: String?) -> Bool {
+        projection.projectLists.contains { $0.id == listID && $0.writable }
     }
 
     private func mutate(
@@ -370,7 +395,7 @@ actor PreviewTasksHubClient: TasksHubClientProtocol {
         items[index].title = title
     }
 
-    func createItem(title: String, listID: String) async throws {
+    func createItem(title: String, listID: String, requestID: UUID) async throws {
         if offline { throw TasksHubError.unconfigured }
         nextIndex += 1
         items.insert(
