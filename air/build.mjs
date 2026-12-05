@@ -17,7 +17,7 @@ const targets = {
     manifest: {
       manifest_version: 3,
       name: "Air",
-      version: "2.0.0",
+      version: "1.0.0",
       description: "按分组查找常用网站，一键打开。",
       icons,
       chrome_url_overrides: { newtab: "newtab.html" },
@@ -30,7 +30,7 @@ const targets = {
     options: ["--target=node", "--format=cjs", "--external=obsidian", "--external=electron", "--external=@electron/remote"],
     files: { "obsidian.css": "styles.css" },
     manifest: {
-      id: "air-library", name: "Air", version: "2.0.0", minAppVersion: "1.13.0",
+      id: "air-library", name: "Air", version: "1.0.0", minAppVersion: "1.13.0",
       description: "浏览笔记库，并在 macOS 跨应用拖放笔记和文件夹。",
       author: "Totoro", isDesktopOnly: true,
     },
