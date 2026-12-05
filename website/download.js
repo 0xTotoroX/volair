@@ -1,6 +1,6 @@
 // INPUT: Mac download links and the public GitHub Latest release.
 // OUTPUT: The published Mac disk image, or its official release page.
-// POS: Download links in the masthead, hero and footer.
+// POS: Download links in the masthead and hero.
 // PROTOCOL: Keep website/AGENTS.md in sync when these links change.
 
 async function latestInstaller(releasePage) {
