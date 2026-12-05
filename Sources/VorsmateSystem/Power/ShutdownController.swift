@@ -1,5 +1,5 @@
 // [INPUT]: ShutdownDriver、ShutdownPolicy、可注入的异步等待与保存回调。
-// [OUTPUT]: 菜单栏十秒倒计时、取消反馈、应用退出与有界回读和一次性系统动作的提交回执。
+// [OUTPUT]: 菜单栏十秒倒计时、可取消的任务、应用退出与有界回读和一次性系统动作的提交回执。
 // [POS]: 主线程一键关机运行时；收起面板不取消倒计时，停用时取消未提交动作，不访问真实驱动之外的系统。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -205,7 +205,6 @@ public final class ShutdownController: ObservableObject {
         pendingAction = nil
         executing = false
         if let action {
-            message = "已取消\(action.title)"
             logger.info(
                 "Cancelled \(action.rawValue, privacy: .public) before submission; panel visible: \(self.visible)")
             refresh()
