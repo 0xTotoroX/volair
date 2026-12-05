@@ -45,7 +45,9 @@ extension RemoteAction.TypelessMode {
 extension RemoteHostAction {
     package func title(label: String? = nil) -> String {
         switch self {
-        case .screenshot(let translatesSelection): translatesSelection == true ? "截图翻译" : "截图"
+        case .screenshot(true, _): "截图翻译"
+        case .screenshot(_, true): "截图到剪切板"
+        case .screenshot: "截图"
         case .cleanup: "清理系统垃圾"
         case .cover: "收藏音乐封面"
         case .toggleKeepAwake: "切换防锁屏"

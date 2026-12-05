@@ -17,11 +17,13 @@ extension AppModel {
             guard enabledPlugins.contains(plugin) else { throw HostActionError(message: "请先启用「\(plugin.title)」") }
         }
         switch action {
-        case .screenshot(let translatesSelection):
+        case .screenshot(let translatesSelection, let copiesSelection):
             try require(.translate)
             guard !translation.busy else { throw HostActionError(message: "截图正在处理") }
             if translatesSelection == true {
                 translation.triggerScreenshotTranslate()
+            } else if copiesSelection == true {
+                translation.triggerScreenshotToClipboard()
             } else {
                 translation.triggerScreenshot()
             }

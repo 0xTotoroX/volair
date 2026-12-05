@@ -135,6 +135,44 @@ struct TranslationModelTests {
         #expect(model.sceneSession == nil)
     }
 
+    @Test("截图到剪切板只复制完成的选区，取消后下一次普通截图仍打开编辑")
+    func directSelectionCopy() async {
+        let capture = MockCaptureDriver()
+        let snapshot = makeSnapshot()
+        capture.snapshots = [snapshot]
+        let overlay = MockOverlayPresenter()
+        let model = TranslationModel(preview: true, captureDriver: capture, overlayPresenter: overlay)
+        let selection = CGRect(x: 40, y: 40, width: 420, height: 280)
+        model.activate()
+
+        model.triggerScreenshotToClipboard()
+        await waitUntil { model.overlayActive }
+        #expect(model.overlayActive)
+        #expect(capture.writtenImagesCount == 0)
+        model.handleEscapeKey()
+        #expect(!model.overlayActive)
+        #expect(capture.writtenImagesCount == 0)
+
+        model.triggerScreenshotToClipboard()
+        await waitUntil { model.overlayActive }
+        #expect(model.overlayActive)
+        model.beginSelectionInteraction()
+        model.completeScreenSelection(snapshot: snapshot, selectionScreenRect: selection)
+        #expect(capture.writtenImagesCount == 1)
+        #expect(capture.lastWrittenImageSize == CGSize(width: 840, height: 560))
+        #expect(capture.recognizeCount == 0)
+        #expect(capture.savedImagesCount == 0)
+        #expect(!model.overlayActive)
+        #expect(model.sceneSession == nil)
+
+        model.triggerScreenshot()
+        await waitUntil { model.overlayActive }
+        model.completeScreenSelection(snapshot: snapshot, selectionScreenRect: selection)
+        #expect(model.overlayActive)
+        #expect(model.sceneSession != nil)
+        #expect(capture.writtenImagesCount == 1)
+    }
+
     @Test("截图翻译只在确认选区后开始，取消后下一次普通截图仍手动翻译")
     func directSelectionTranslation() async {
         let capture = MockCaptureDriver()
@@ -748,6 +786,7 @@ private final class MockCaptureDriver: TranslationCaptureDriver {
     var clipboardText: String?
     var writtenClipboards: [String] = []
     var writtenImagesCount = 0
+    var lastWrittenImageSize: CGSize?
     var savedImagesCount = 0
     var saveResult: ImageSaveResult?
     var onSaveImage: (@MainActor () -> Void)?
@@ -799,6 +838,7 @@ private final class MockCaptureDriver: TranslationCaptureDriver {
 
     func writeClipboardImage(_ image: CGImage) {
         writtenImagesCount += 1
+        lastWrittenImageSize = CGSize(width: image.width, height: image.height)
     }
 
     func saveImageToFile(_ image: CGImage, suggestedName: String) -> ImageSaveResult {
@@ -843,7 +883,7 @@ private final class MockOverlayPresenter: ScreenshotOverlayPresenting {
     var closeCaptureOnlyCount = 0
     var closeAllCount = 0
 
-    func beginCapture(snapshots: [CapturedScreenSnapshot]) {
+    func beginCapture(snapshots: [CapturedScreenSnapshot], copiesSelection: Bool) {
         isActive = true
         beganCaptureSnapshots.append(snapshots)
     }

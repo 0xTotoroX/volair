@@ -1,5 +1,5 @@
 // [INPUT]: TranslationPreferences、屏幕捕获与识别驱动、全局热键中心、按源隔离密钥存储、双语翻译服务及叠层协议。
-// [OUTPUT]: 截图工作流状态机；编排框选叠层、按需 OCR／译文回填、直接框选翻译、标注和贴图。
+// [OUTPUT]: 截图工作流状态机；编排框选叠层、框选即复制或翻译、按需 OCR／译文回填、标注和贴图。
 // [POS]: VorsmatePlugin 实现；禁用时不持有热键或叠层窗口，密钥仅存本机非同步钥匙串并按服务源隔离。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -10,6 +10,10 @@ import VorsmateSystem
 
 @MainActor
 final class TranslationModel: ObservableObject, VorsmatePlugin {
+    private enum SelectionAction {
+        case edit, copy, translate
+    }
+
     let id = PluginID.translate
 
     @Published var preferences: TranslationPreferences
@@ -49,7 +53,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     private var lifecycleGeneration: UInt64 = 0
     private var workGeneration: UInt64 = 0
     private var sceneGeneration: UInt64 = 0
-    private var translatesNextSelection = false
+    private var selectionAction: SelectionAction = .edit
 
     var statusText: String {
         if !active { return "未启用" }
@@ -108,7 +112,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         busy = false
         translating = false
         ocrRunning = false
-        translatesNextSelection = false
+        selectionAction = .edit
         hotKeys.unregisterAll()
         overlayPresenter?.closeAll()
         overlayActive = false
@@ -212,14 +216,18 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     }
 
     func triggerScreenshot() {
-        beginScreenshot(translateSelection: false)
+        beginScreenshot(selectionAction: .edit)
     }
 
     func triggerScreenshotTranslate() {
-        beginScreenshot(translateSelection: true)
+        beginScreenshot(selectionAction: .translate)
     }
 
-    private func beginScreenshot(translateSelection: Bool) {
+    func triggerScreenshotToClipboard() {
+        beginScreenshot(selectionAction: .copy)
+    }
+
+    private func beginScreenshot(selectionAction: SelectionAction) {
         guard active, !busy else { return }
         let token = beginNewWork()
         let capturedLifecycle = lifecycleGeneration
@@ -266,8 +274,8 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
                 self.sceneGeneration &+= 1
                 self.sceneSession = nil
                 let overlay = self.ensureOverlayPresenter()
-                self.translatesNextSelection = translateSelection
-                overlay.beginCapture(snapshots: snapshots)
+                self.selectionAction = selectionAction
+                overlay.beginCapture(snapshots: snapshots, copiesSelection: selectionAction == .copy)
                 self.overlayActive = overlay.isActive
             } catch is CancellationError {
                 return
@@ -318,6 +326,14 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
             return
         }
 
+        let action = selectionAction
+        selectionAction = .edit
+        if action == .copy {
+            copyImageDirect(cropped)
+            cancelCaptureOverlay()
+            return
+        }
+
         let session = TranslationSceneSession(
             screenFrame: snapshot.screenFrame,
             selectionScreenRect: selectionScreenRect,
@@ -329,10 +345,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         feedbackIsError = false
         sceneSession = session
         overlayPresenter?.updateSceneState(session)
-        if translatesNextSelection {
-            translatesNextSelection = false
-            toggleSceneTranslation()
-        }
+        if action == .translate { toggleSceneTranslation() }
     }
 
     func updateSelectionRect(snapshot: CapturedScreenSnapshot, selectionScreenRect: CGRect) {
@@ -584,7 +597,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     }
 
     func cancelCaptureOverlay() {
-        translatesNextSelection = false
+        selectionAction = .edit
         sceneGeneration &+= 1
         _ = beginNewWork()
         toastTask?.cancel()

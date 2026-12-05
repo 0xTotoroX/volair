@@ -1,5 +1,5 @@
 // [INPUT]: CapturedScreenSnapshot、TranslationSceneSession、TranslationModel 与 AppKit/SwiftUI。
-// [OUTPUT]: 全屏聚焦框选窗口协调器（OverlayKeyWindow、ScreenshotOverlayController）。
+// [OUTPUT]: 全屏聚焦框选窗口协调器；直接复制模式结束后将键盘焦点交回前台应用。
 // [POS]: 截图插件的窗口生命周期边界；装配画布、A2 工具条与独立桌面贴图，自身不直接绘制图形。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -11,7 +11,7 @@ import VorsmateSystem
 protocol ScreenshotOverlayPresenting: AnyObject {
     var isActive: Bool { get }
     var windowNumbers: [Int] { get }
-    func beginCapture(snapshots: [CapturedScreenSnapshot])
+    func beginCapture(snapshots: [CapturedScreenSnapshot], copiesSelection: Bool)
     func setCaptureOverlayVisible(_ visible: Bool)
     func updateSceneState(_ session: TranslationSceneSession?)
     func pinCurrentScene(_ session: TranslationSceneSession)
@@ -113,6 +113,7 @@ final class ScreenshotOverlayController: NSObject, ScreenshotOverlayPresenting, 
     private var captureWindows:
         [(snapshot: CapturedScreenSnapshot, window: OverlayKeyWindow, canvas: CaptureCanvasView)] = []
     private var captureOverlayHidden = false
+    private var applicationToRestore: NSRunningApplication?
     private var toolbarHost: NSHostingView<SceneOverlayToolbarView>?
     private var pinnedWindows: [PinnedStickerWindow] = []
 
@@ -126,9 +127,14 @@ final class ScreenshotOverlayController: NSObject, ScreenshotOverlayPresenting, 
         super.init()
     }
 
-    func beginCapture(snapshots: [CapturedScreenSnapshot]) {
-        closeCaptureWindows()
+    func beginCapture(snapshots: [CapturedScreenSnapshot], copiesSelection: Bool) {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let previous =
+            frontmost?.processIdentifier == NSRunningApplication.current.processIdentifier
+            ? applicationToRestore : frontmost
+        closeCaptureWindows(restoreFocus: false)
         guard let model else { return }
+        if copiesSelection { applicationToRestore = previous }
 
         var created: [(snapshot: CapturedScreenSnapshot, window: OverlayKeyWindow, canvas: CaptureCanvasView)] = []
         let pointer = NSEvent.mouseLocation
@@ -227,17 +233,17 @@ final class ScreenshotOverlayController: NSObject, ScreenshotOverlayPresenting, 
         }
 
         captureWindows = created
-        let host = NSHostingView(rootView: SceneOverlayToolbarView(model: model))
-        host.sizingOptions = [.intrinsicContentSize]
-        host.isHidden = true
-        host.translatesAutoresizingMaskIntoConstraints = true
-        toolbarHost = host
-        if let preferred = created.first(where: { $0.window === targetKeyWindow }) ?? created.first {
-            preferred.canvas.addSubview(host)
+        let targetEntry = created.first(where: { $0.window === targetKeyWindow }) ?? created.first
+        if !copiesSelection, let targetEntry {
+            let host = NSHostingView(rootView: SceneOverlayToolbarView(model: model))
+            host.sizingOptions = [.intrinsicContentSize]
+            host.isHidden = true
+            host.translatesAutoresizingMaskIntoConstraints = true
+            toolbarHost = host
+            targetEntry.canvas.addSubview(host)
         }
 
         Self.activateApplication()
-        let targetEntry = created.first(where: { $0.window === targetKeyWindow }) ?? created.first
         if let targetEntry {
             targetEntry.window.makeKeyAndOrderFront(nil)
             targetEntry.window.makeFirstResponder(targetEntry.canvas)
@@ -423,7 +429,9 @@ final class ScreenshotOverlayController: NSObject, ScreenshotOverlayPresenting, 
         model?.updateSelectionRect(snapshot: entry.snapshot, selectionScreenRect: screenRect)
     }
 
-    private func closeCaptureWindows() {
+    private func closeCaptureWindows(restoreFocus: Bool = true) {
+        let previous = applicationToRestore
+        applicationToRestore = nil
         captureOverlayHidden = false
         toolbarHost?.removeFromSuperview()
         toolbarHost = nil
@@ -434,6 +442,10 @@ final class ScreenshotOverlayController: NSObject, ScreenshotOverlayPresenting, 
             entry.window.close()
         }
         NSCursor.arrow.set()
+        if restoreFocus, let previous, !previous.isTerminated, NSRunningApplication.current.isActive {
+            NSApp.yieldActivation(to: previous)
+            previous.activate(from: .current, options: [])
+        }
     }
 
     private func removePinnedWindow(_ window: PinnedStickerWindow) {
