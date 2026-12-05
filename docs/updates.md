@@ -28,14 +28,14 @@ Sparkle 锁定于 `Package.resolved`。更新私钥保存在登录钥匙串，�
 ```sh
 # 将示例替换为已验收的版本标签
 tag=vX.Y.Z
-bash scripts/prepare-release.sh "$tag"
+VORSMATE_REMINDERS_CONNECTOR_ARCHIVE="$connector_archive" bash scripts/prepare-release.sh "$tag"
 ```
 
-脚本读取本机仓库设置 `vorsmate.signIdentity`，也接受 `VORSMATE_SIGN_IDENTITY`。日常使用的应用、当前分支及未提交的工作可继续使用。
+脚本读取本机仓库设置 `vorsmate.signIdentity`，也接受 `VORSMATE_SIGN_IDENTITY`。连接器压缩包按[连接器构建说明](../connector/README.md)准备，须含两种运行时和签名的编辑及分区读取助手。日常使用的应用、当前分支及未提交的工作可继续使用。
 
 发布标题使用 `Volair v<版本>`，设为常规发布；最新版本标记为 Latest。发布说明先完整英文、再完整中文，两个语言区块不交叉；仅列功能变化。项目更名前已经发布的版本保留原记录。
 
-常规 Release 上传 `Volair-<版本>.dmg`，镜像中包含 `Volair.app`。1.0.0 另附字节完全相同的 `Vorsmate-1.0.0.dmg`，用于旧版更新器。签名更新清单单独发布至 updates 分支。以后只更新 `volair.xml`，让旧版仍能先升级至 1.0.0。版本、构建号、系统要求和签名都从最终产物取得。
+常规 Release 上传 `Volair-<版本>.dmg`，镜像中的 `Volair.app` 自带提醒事项连接器。1.0.0 另附字节完全相同的 `Vorsmate-1.0.0.dmg`，用于旧版更新器，并提供两份 Air 独立 ZIP。签名更新清单单独发布至 updates 分支。以后只更新 `volair.xml`，让旧版仍能先升级至 1.0.0。版本、构建号、系统要求和签名都从最终产物取得。
 
 审核发布说明并推送已确认的版本标签后，使用同一份产物创建 Release。下面的 `notes` 为已审核的双语说明文件。Release 公开后，再发布该包对应的更新清单。
 
@@ -44,7 +44,7 @@ release_dir="artifacts/releases/$tag"
 dmg="$release_dir/Volair-${tag#v}.dmg"
 attachments=("$dmg")
 if [ "$tag" = v1.0.0 ]; then
-    attachments+=("$release_dir/Vorsmate-1.0.0.dmg")
+    attachments+=("$release_dir/Vorsmate-1.0.0.dmg" "$air_browser_zip" "$air_obsidian_zip")
 fi
 gh release create "$tag" "${attachments[@]}" --verify-tag --title "Volair $tag" --notes-file "$notes" --latest
 bash scripts/publish-appcast.sh "$release_dir/volair.xml" "$release_dir/Vorsmate.app" "$dmg"

@@ -11,6 +11,9 @@ Fan control requires enabling the helper in the app and completing macOS authori
 Enhanced cooling is enabled only for the validated Mac16,10 model. Other models
 retain system cooling. Read the fan update instructions before replacing an enabled helper.
 
+To connect Apple Reminders, enable Tasks in Volair, then choose Open Connector
+from the Tasks tab and follow the system authorization prompt.
+
 Downloads: https://github.com/0xTotoroX/volair/releases
 Fan updates: https://github.com/0xTotoroX/volair/blob/main/docs/fan-control.md
 Command line: /Applications/Volair.app/Contents/MacOS/volair --help
@@ -29,6 +32,8 @@ macOS 14 或更新版本。通用程序，包含 Apple Silicon 与 Intel 两种�
 风扇调速需要从应用中启用助手，并完成 macOS 管理员授权。
 增强散热仅对已核验的 Mac16,10 开启；其他型号保持系统调速。
 更新已启用助手的版本前，请阅读仓库的风扇更新说明。
+
+要连接 Apple 提醒事项，请在 Volair 启用「待办」，进入该页点「打开连接器」并按系统提示授权。
 
 下载：https://github.com/0xTotoroX/volair/releases
 风扇更新：https://github.com/0xTotoroX/volair/blob/main/docs/fan-control.md
