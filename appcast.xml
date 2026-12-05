@@ -2,18 +2,18 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
-    <title>Vorsmate</title>
+    <title>Volair</title>
     <item>
-      <title>Vorsmate 0.8.0</title>
-      <link>https://github.com/0xTotoroX/vorsmate/releases/tag/v0.8.0</link>
-      <sparkle:version>12</sparkle:version>
-      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+      <title>Volair 1.0.0</title>
+      <link>https://github.com/0xTotoroX/volair/releases/tag/v1.0.0</link>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 04 Dec 2026 11:46:15 +0000</pubDate>
-      <enclosure sparkle:edSignature="uSSvVFj0HosstLNVIi2OnrPUBxSphilKPc+Pip29yVvczcMKo/UoFB93lGkBMypkWGg/FVEPBgsqJasel9abBg==" length="9350726" url="https://github.com/0xTotoroX/vorsmate/releases/download/v0.8.0/Vorsmate-0.8.0.dmg" type="application/octet-stream"></enclosure>
+      <pubDate>Sat, 05 Dec 2026 06:42:42 +0000</pubDate>
+      <enclosure sparkle:edSignature="ahfh/lXSBjHPzNdYRUUi3jQWYboTeHGVgu2kCg4p+ot648O7uPBlK2Xo0VDJa0qq6KhYplkswf/aFHPfr6MsAQ==" length="40155942" url="https://github.com/0xTotoroX/vorsmate/releases/download/v1.0.0/Vorsmate-1.0.0.dmg" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EUhLv2aFGWTYbNlBGQoLv5Ll+TtHtDkA91yccpa6B6em1rf/Q2dfJLwdQ00phuyuzQpMtokpj/rY/Bcy7KChCQ==
-length: 1094
+edSignature: ZYjMsVHquXi0jiG0Tzgnbtb1MGMrLJzCd3QPsllkiTZxZ+JZ68CnmbXeXI1kpx1lWDElqA5c11FmSxfRCGFsDw==
+length: 1089
 -->
