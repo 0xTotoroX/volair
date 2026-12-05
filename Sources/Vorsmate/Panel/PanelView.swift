@@ -16,7 +16,7 @@ struct PanelView: View {
     @State private var previewCategoryOverride: PluginCategory?
     @State private var expandedSection: PluginID?
     private enum SettingsPage: Hashable {
-        case modules, shortcuts
+        case modules, shortcuts, cloudSync
     }
     private enum ScrollPage: Hashable {
         case category(PluginCategory)
@@ -139,6 +139,10 @@ struct PanelView: View {
                             ShortcutSettingsView(model: model, protectInteraction: protectInteraction) {
                                 settingsPage = nil
                             }
+                        case .settings(.cloudSync):
+                            CloudSyncSettings(model: model.cloudSync, protectInteraction: protectInteraction) {
+                                settingsPage = nil
+                            }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -202,6 +206,11 @@ struct PanelView: View {
                             settingsPage = .shortcuts
                         }
                         .accessibilityIdentifier("shortcuts.open")
+                        Button("iCloud 备份与同步…") {
+                            expandedSection = nil
+                            settingsPage = .cloudSync
+                        }
+                        .accessibilityIdentifier("icloud.open")
 
                         if model.canManageLogin {
                             Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))

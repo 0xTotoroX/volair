@@ -1,5 +1,5 @@
 // [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件的发现、编辑与保存回执管道、统一预设菜单及行内编辑期间的面板保护。
+// [OUTPUT]: 可选插件的发现、编辑与保存回执管道、同步后重读按键配置、统一预设菜单及行内编辑期间的面板保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -144,6 +144,13 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         observing = false
         if child != nil, supportsEditor { send(.stopObserving) }
         editor = nil
+    }
+
+    func reloadSavedMapping() {
+        guard child != nil, !stopping, supportsEditor, pending == nil else { return }
+        // 复用配套插件的回读入口，并恢复收起面板时的订阅状态。
+        send(.observe)
+        if !observing { send(.stopObserving) }
     }
 
     @discardableResult

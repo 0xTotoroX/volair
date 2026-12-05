@@ -49,6 +49,10 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Save Cover | Save the original artwork of the playing or selected Apple Music track to Eagle with metadata and duplicate detection. Open Eagle and allow Volair to access Music. |
 | OpenList | Mount or stop drives, open your OpenList site, or manage rclone from Tools. Requires a [local connector](docs/tool-integrations.md). |
 
+## iCloud backup and sync
+
+Turn on `iCloud 备份与同步…` in the More menu to sync supported preferences, remote key mappings, and documentation through iCloud Drive. The settings page also lets you restore earlier versions. See [iCloud backup and sync](docs/icloud.md).
+
 ## Installation
 
 ### Requirements

@@ -1,5 +1,5 @@
 // [INPUT]: PluginID、插件生命周期与可失败的禁用集合保存回调。
-// [OUTPUT]: 固定顺序的内置注册表、幂等启停与可见性转发。
+// [OUTPUT]: 固定顺序的内置注册表、幂等启停、配置恢复差量与可见性转发。
 // [POS]: AppModel 的资源宿主；视图移除与后台停止使用同一开关。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -48,14 +48,21 @@ final class PluginHost: ObservableObject {
         var next = disabledPlugins
         if enabled { next.remove(id) } else { next.insert(id) }
         try persist(next)
+        applyDisabled(next)
+    }
+    func applyDisabled(_ next: Set<PluginID>) {
+        let changed = disabledPlugins.symmetricDifference(next)
+        guard !changed.isEmpty else { return }
         disabledPlugins = next
         guard running else { return }
-        if enabled {
-            plugins[id]?.activate()
-            plugins[id]?.panelDidChangeVisibility(visible)
-        } else {
-            plugins[id]?.panelDidChangeVisibility(false)
-            plugins[id]?.deactivate()
+        for id in PluginID.allCases where changed.contains(id) {
+            if next.contains(id) {
+                plugins[id]?.panelDidChangeVisibility(false)
+                plugins[id]?.deactivate()
+            } else {
+                plugins[id]?.activate()
+                plugins[id]?.panelDidChangeVisibility(visible)
+            }
         }
     }
     func panelDidChangeVisibility(_ visible: Bool) {
