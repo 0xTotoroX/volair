@@ -15,6 +15,10 @@ python3 -m http.server 8070 --bind 127.0.0.1 --directory website/dist
 
 [中文](http://127.0.0.1:8070/?lang=zh) · [English](http://127.0.0.1:8070/?lang=en) · [全部功能](http://127.0.0.1:8070/?lang=zh#guide)
 
+## 官网部署 · Production deployment
+
+[volair.0xtotoro.com](https://volair.0xtotoro.com/) 由 GitHub Pages 托管。在官方仓库本地检出中运行 `bash website/publish.sh <已审核的修订>`，需要 GitHub CLI 登录及仓库写入权限。脚本从指定提交重新构建，将纯静态文件发到独立 `gh-pages` 分支。Pages 读取该分支根目录，Cloudflare 中 `volair` 的 DNS-only CNAME 指向 `0xtotorox.github.io`。执行后核对公网 HTTPS、两种语言和下载链接。
+
 ## 外观、语言与链接 · Appearance, language and links
 
 页面随浏览器明暗偏好切换，使用钴蓝强调色和透明导航。海岸和灯塔照片的边缘融入目录的浅雾蓝或深海蓝底色。Volair 字标使用 Cormorant Garamond 斜体，目录标题配简体中文宋体和同款英文正体，功能链接沿用系统字体。
