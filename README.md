@@ -5,7 +5,7 @@
   <p>
     <strong>简体中文</strong> ·
     <a href="README.en.md">English</a> ·
-    <a href="website/README.md">交互介绍页预览说明</a> ·
+    <a href="https://volair.0xtotoro.com/?lang=zh">官网</a> ·
     <a href="https://github.com/0xTotoroX/volair/releases/latest">下载</a> ·
     <a href="https://github.com/0xTotoroX/volair/issues">问题反馈</a>
   </p>

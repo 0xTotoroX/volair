@@ -5,7 +5,7 @@
   <p>
     <a href="README.md">简体中文</a> ·
     <strong>English</strong> ·
-    <a href="website/README.md">Preview the interactive product page</a> ·
+    <a href="https://volair.0xtotoro.com/?lang=en">Website</a> ·
     <a href="https://github.com/0xTotoroX/volair/releases/latest">Download</a> ·
     <a href="https://github.com/0xTotoroX/volair/issues">Issues</a>
   </p>
