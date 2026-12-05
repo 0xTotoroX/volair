@@ -53,7 +53,7 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 | [Tests](Tests/AGENTS.md) | 纯规则、系统控制器及原生界面的测试入口 |
 | [Resources](Resources/AGENTS.md) | 应用身份、素材与风扇助手注册描述 |
 | [scripts](scripts/AGENTS.md) | 开发构建、签名、打包、配置导入和更新 |
-| [website](website/AGENTS.md) | 双语静态官网、功能演示和站点构建 |
+| [website](website/AGENTS.md) | 双语静态官网、功能演示、站点构建与独立 Pages 部署 |
 | [air](air/AGENTS.md) | Air 浏览器扩展和 Obsidian 插件及对应的本机迁移 |
 | [connector](connector/AGENTS.md) | Volair 和 Palboo 共用的提醒事项服务、本机安装与 rem 命令 |
 | [Sources/VorsmateRemote](Sources/VorsmateRemote/AGENTS.md) | 可选 RC003 插件、后台设备接入、配置写入与听写输出 |

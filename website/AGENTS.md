@@ -9,7 +9,9 @@
 - scenes/：双语操作说明与配套演示，包括遥控器、截图以及独立的 Air 安装指南。菜单栏面板一篇采用文字说明。
 - locale.js：中英文选择、记忆及地址参数。
 - assets/：品牌、摄影和本地字体。fonts/ 包含字标斜体、英文目录正体与中文目录字形，字体随许可文件分发。
-- build.sh：将网站源码及资源复制到 dist/。本地预览入口见 [README.md](README.md)。
+- build.sh：将网站源码及资源复制到 dist/。遥控器照片复用 Resources/Remote/RC003.png。本地预览入口见 [README.md](README.md)。
+
+- publish.sh：从已审核修订隔离构建，只向公开仓库的 gh-pages 推送网站产物；应用源码与标签沿原交付流程。
 
 网站演示使用浏览器内样例数据。原生功能及菜单栏规则见 [DESIGN.md](../DESIGN.md)。
 
