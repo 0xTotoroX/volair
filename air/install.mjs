@@ -39,7 +39,8 @@ function checkCollection(books) {
 
 function installBrowser(source, destination) {
   const files = ["newtab.html", "newtab.js", "air.css", "manifest.json",
-    ...[16, 32, 48, 128].map(size => `icons/${size}.png`)];
+    ...[16, 32, 48, 128].map(size => `icons/${size}.png`),
+    "fonts/PirataOne-Regular.woff2", "fonts/OFL-PirataOne.txt"];
   const changes = packageFiles(source, destination, files);
   const collection = path.join(destination, "bookmarks.json");
   const existing = fs.existsSync(collection);

@@ -1,4 +1,4 @@
-// [INPUT] Air 源码、公开默认站点与 Bun。
+// [INPUT] Air 源码、静态素材、公开默认站点与 Bun。
 // [OUTPUT] 可独立安装的 Chromium 或 Obsidian 插件。
 // [POS] 只构建指定宿主，普通构建不写用户目录。
 // [PROTOCOL] 变更时检查 air/AGENTS.md。
@@ -14,6 +14,7 @@ const targets = {
     output: "newtab.js",
     options: ["--target=browser", "--format=esm"],
     files: { "newtab.html": "newtab.html", "launcher.css": "air.css", "default-bookmarks.json": "bookmarks.json" },
+    assets: [...Object.values(icons), "fonts/PirataOne-Regular.woff2", "fonts/OFL-PirataOne.txt"],
     manifest: {
       manifest_version: 3,
       name: "Air",
@@ -48,9 +49,10 @@ execFileSync(process.env.AIR_BUN || "bun", [
 for (const [source, destination] of Object.entries(target.files)) {
   fs.copyFileSync(path.join(root, "src", source), path.join(output, destination));
 }
-if (name === "browser") {
-  fs.mkdirSync(path.join(output, "icons"), { recursive: true });
-  for (const icon of Object.values(icons)) fs.copyFileSync(path.join(root, "assets", icon), path.join(output, icon));
+for (const asset of target.assets ?? []) {
+  const destination = path.join(output, asset);
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  fs.copyFileSync(path.join(root, "assets", asset), destination);
 }
 fs.writeFileSync(path.join(output, "manifest.json"), JSON.stringify(target.manifest, null, 2) + "\n");
 console.log(output);
