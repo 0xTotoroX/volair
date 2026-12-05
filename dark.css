@@ -1,0 +1,23 @@
+:root {
+  color-scheme: dark;
+  --paper: #151515;
+  --surface: #202020;
+  --raised: #2a2a2a;
+  --soft: #373737;
+  --ink: #f1f1f1;
+  --muted: #b6b6b6;
+  --rule: #414141;
+  --line-strong: #878787;
+  --accent: #9bb3ff;
+  --accent-ink: var(--accent);
+  --accent-fill: #3d60cf;
+  --mist: #142632;
+  --sky: #223744;
+  --catalog-ink: #edf3f5;
+  --control-accent: #79b1ff;
+  --warning: #f0be79;
+  --error: #ff9798;
+  --panel-glass: rgb(31 31 35 / 70%);
+  --glass-edge: rgb(0 0 0 / 42%);
+  --glass-light: rgb(255 255 255 / 24%);
+}
