@@ -333,6 +333,35 @@ const actions = [
   ['volumeDown', '减小音量', 'Volume down'], ['mute', '静音', 'Mute'],
   ['playPause', '播放 / 暂停', 'Play / pause'], ['previousTrack', '上一首', 'Previous track'], ['nextTrack', '下一首', 'Next track'],
 ];
+// Match the four sections of the RC003 action editor. Only sample bindings are saved here.
+const remoteGroups = [
+  ['tools', '工具', 'Tools'], ['system', '系统', 'System'], ['media', '媒体', 'Media'], ['general', '通用', 'General'],
+];
+const inputTargets = {
+  input: [['pinyin', '简体拼音', 'Pinyin – Simplified'], ['abc', 'ABC', 'ABC']],
+  mic: [['builtin', '内置麦克风', 'Built-in mic'], ['usb', 'USB 麦克风', 'USB mic']],
+  output: [['builtin', '内置扬声器', 'Built-in speakers'], ['headphones', '蓝牙耳机', 'Bluetooth headphones']],
+};
+const remoteMenus = {
+  tools: [['host.screenshot','截图','Screenshot'],['host.translate','截图翻译','Screenshot translation'],['group.typeless','Typeless','Typeless'],['host.cleanup','清理系统垃圾','System cleanup'],['host.cover','收藏音乐封面','Save music cover'],['group.drive','网盘','Drive']],
+  typeless: [['typeless.dictate','语音输入 · F13','Voice input · F13'],['typeless.translate','翻译 · F14','Translate · F14'],['typeless.ask','问任何问题 · F15','Ask anything · F15']],
+  system: [['group.fan','风扇','Fan'],['group.input','输入法','Input source'],['group.mic','麦克风','Microphone'],['group.output','播放设备','Playback devices'],['host.awake','切换防锁屏','Toggle Keep Awake'],['group.power','电源','Power']],
+  drive: [['host.driveOpen','打开网盘','Open drive'],['host.driveClose','关闭网盘','Close drive']],
+  fan: [['host.fanAuto','自动','Automatic'],['host.fanBalanced','均衡','Balanced'],['host.fanEnhanced','增强','Enhanced']],
+  power: [['host.shutdown','关机','Shut down'],['host.restart','重启','Restart'],['host.cancelPower','取消电源操作','Cancel power action']],
+  media: actions.filter(([key]) => !['none','shortcut','app'].includes(key)),
+  general: [['record','自定义快捷键','Record shortcut'],['group.apps','打开应用','Open an app'],['none','无动作','No action']],
+  apps: [['app.music','音乐','Music'],['app.notes','备忘录','Notes']],
+};
+for (const [channel, targets] of Object.entries(inputTargets)) {
+  remoteMenus[channel] = [
+    ['host.' + channel + '-auto','自动选择','Select automatically'],['host.' + channel + '-lock','锁定当前','Lock current'],
+    ['host.' + channel + '-off','关闭管理','Turn management off'],
+    ...targets.map(([id, zh, en]) => ['host.' + channel + '-' + id, zh, en])
+  ];
+}
+const remoteActionNames = new Map(Object.values(remoteMenus).flat().map(([id, zh, en]) => [id, [zh, en]]));
+function repeatable(value) { return value !== 'none' && !value.startsWith('host.'); }
 const shortcuts = [
   ['dictation', '左 Control + 左 Option + V', 'Left Control + Left Option + V'],
   ['f18', 'F18', 'F18'], ['commandK', '左 Command + K', 'Left Command + K'],
@@ -348,10 +377,16 @@ function nameOf(table, id, t) {
   return t(zh, en);
 }
 
-function remoteFace(t, selected, choose) {
+function remoteFace(t, selected, choose, zoom, enlarged) {
   const face = vector('svg', {viewBox: '0 0 460 1440', class: 'vt-remote', role: 'group',
     'aria-label': t('RC003 实体键', 'RC003 buttons')});
-  face.append(vector('image', {href: new URL('../assets/rc003.png', import.meta.url).href, width: 460, height: 1440}));
+  const photo = vector('image', {href: new URL('../assets/rc003.png', import.meta.url).href, width: 460, height: 1440, role: 'button', tabindex: 0,
+    'aria-label': enlarged ? t('缩小遥控器','Zoom out on remote') : t('放大遥控器','Zoom in on remote'), 'aria-pressed': String(enlarged), 'data-action':'zoom-remote'});
+  photo.addEventListener('click', zoom);
+  photo.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); zoom(); }
+  });
+  face.append(photo);
   for (const [id, zh, en, region] of remoteKeys) {
     const key = region();
     key.classList.add('vt-hardware-key');
@@ -376,9 +411,9 @@ function remoteFace(t, selected, choose) {
   return face;
 }
 
-function resolveBinding(s, gesture) {
-  const key = s.key + '/' + gesture;
-  const fallback = gesture === 'hold' ? 'once' : s.key === 'ok' && gesture === 'single' ? 'shortcut.dictation' : 'none';
+function resolveBinding(s, gesture, buttonKey = s.key) {
+  const key = buttonKey + '/' + gesture;
+  const fallback = gesture === 'hold' ? 'once' : buttonKey === 'ok' && gesture === 'single' ? 'shortcut.dictation' : 'none';
   return s.bindings[s.profile + '/' + key] ?? s.bindings['default/' + key] ?? fallback;
 }
 
@@ -387,7 +422,9 @@ function actionName(value, t) {
   if (kind === 'shortcut' && target.startsWith('keys:')) return chordName(target, t);
   if (kind === 'shortcut') return nameOf(shortcuts, target, t);
   if (kind === 'app') return t('打开', 'Open ') + nameOf(appChoices, target, t);
-  return nameOf(actions, kind, t);
+  const title = t(...remoteActionNames.get(value));
+  const group = ['fan', 'input', 'mic', 'output', 'typeless'].find(key => remoteMenus[key].some(([id]) => id === value));
+  return group ? t(...remoteActionNames.get('group.' + group)) + ' · ' + title : title;
 }
 
 const chordModifiers = [['Control', 'Control'], ['Alt', 'Option'], ['Shift', 'Shift'], ['Meta', 'Command']];
@@ -438,7 +475,7 @@ function testRemote(s) {
   const repeats = s.gesture === 'long' && hold !== 'once';
   const gesture = repeats && hold === 'repeatSingle' ? 'single' : s.gesture;
   const action = resolveBinding(s, gesture);
-  const count = repeats && action !== 'none' ? 3 : 1;
+  const count = repeats && repeatable(action) ? 3 : 1;
   switch (action) {
     case 'volumeUp': s.volume = clamp(s.volume + count * 5, 0, 100); break;
     case 'volumeDown': s.volume = clamp(s.volume - count * 5, 0, 100); break;
@@ -485,68 +522,130 @@ function voiceEditor(s, t, say, cleanup) {
 }
 
 function remote(ctx) {
-  let recordingFor = '';
+  const compact = Boolean(ctx.compact);
   scene(ctx, 'remote', {
-    key: 'ok', gesture: 'single', profile: 'default', bindings: {}, volume: 50, muted: false,
-    track: 0, playing: false, result: null, voiceTested: false,
+    key: 'ok', gesture: 'single', profile: 'default', profiles: ['music'], bindings: {}, edit: false, category: 'tools', submenu: '',
+    recording: false, enlarged: false, volume: 50, muted: false, track: 0, playing: false, result: null, voiceTested: false,
   }, ({ body, state: s, t, update, say, cleanup }) => {
-    const chooseKey = id => { s.key = id; s.result = null; s.voiceTested = false; recordingFor = ''; update(); };
-    const picker = select('physical-key', t('遥控器按键', 'Remote button'),
-      remoteKeys.map(([id, zh, en]) => [id, t(zh, en)]), s.key, chooseKey);
-    picker.classList.add('vt-key-picker');
-    const layout = group('demo-visual vt-remote-layout', remoteFace(t, s.key, chooseKey));
-    body.append(picker, layout);
-    if (s.key === 'voice') {
-      layout.append(voiceEditor(s, t, say, cleanup));
-      return s.voiceTested ? t('示例收音已结束。', 'Sample voice input ended.') : t('按住语音键收音，松开结束。', 'Hold the voice button to capture audio. Release to stop.');
+    const cellID = (key, gesture) => 'binding-' + key + '-' + gesture;
+    function selectCell(key, gesture, toggle = true) {
+      s.edit = !(toggle && s.edit && s.key === key && s.gesture === gesture);
+      Object.assign(s, { key, gesture, recording: false, submenu: '', result: null, voiceTested: false });
+      update(cellID(key, gesture));
     }
-    const editor = group('vt-editor', el('strong', '', nameOf(remoteKeys, s.key, t)));
-    layout.append(editor);
-    function selectState(key, value) { s[key] = value; s.result = null; recordingFor = ''; update(); }
-    editor.append(select('gesture', t('手势', 'Gesture'), localizedOptions(t, gestures), s.gesture, v => selectState('gesture', v)),
-      select('profile', t('键位方案', 'Profile'), [['default', t('默认', 'Default')], ['music', t('音乐（示例）', 'Music (sample)')]],
-        s.profile, v => selectState('profile', v)));
-    const mappingKey = gesture => [s.profile, s.key, gesture].join('/');
-    function write(gesture, value, focus) {
-      recordingFor = '';
-      if (value === 'inherit') delete s.bindings[mappingKey(gesture)];
-      else s.bindings[mappingKey(gesture)] = value;
-      s.result = null; update(focus);
+    const profileNames = { music: ['音乐','Music'], notes: ['备忘录','Notes'] };
+    const profileOptions = [['default',t('默认方案','Default preset')], ...s.profiles.map(id => [id,t(...profileNames[id])])];
+    for (const [id, name] of Object.entries(profileNames)) {
+      if (!s.profiles.includes(id)) profileOptions.push(['add-' + id, t('添加方案 · ','Add preset · ') + t(...name)]);
     }
-    const resolved = resolveBinding(s, s.gesture);
-    const [kind, target] = resolved.split('.');
-    const inherited = s.profile !== 'default' && !s.bindings[mappingKey(s.gesture)];
-    const choices = localizedOptions(t, actions);
-    if (s.profile !== 'default') choices.unshift(['inherit', t('沿用默认动作', 'Use default action')]);
-    editor.append(select('action', t('动作', 'Action'), choices, inherited ? 'inherit' : kind, value => {
-      const initial = { shortcut: 'shortcut.dictation', app: 'app.music' };
-      write(s.gesture, initial[value] ?? value);
-    }));
-    if (inherited) editor.append(el('span', 'vt-mapping', actionName(resolved, t)));
-    else if (kind === 'shortcut' || kind === 'app') {
-      const targets = localizedOptions(t, kind === 'shortcut' ? shortcuts : appChoices);
-      if (kind === 'shortcut') {
-        if (target.startsWith('keys:')) targets.push([target, chordName(target, t)]);
-        targets.push(['record', t('重新录入…', 'Record a shortcut…')]);
+    if (s.profile !== 'default') profileOptions.push(['remove', t('移除当前方案','Remove current preset')]);
+    const preset = select('profile', t('预设','Presets'), profileOptions, s.profile, value => {
+      if (value === 'remove') {
+        s.profiles = s.profiles.filter(id => id !== s.profile);
+        for (const key of Object.keys(s.bindings)) if (key.startsWith(s.profile + '/')) delete s.bindings[key];
+        s.profile = 'default';
+      } else {
+        const id = value.replace(/^add-/, '');
+        if (value.startsWith('add-')) s.profiles.push(id);
+        s.profile = id;
       }
-      editor.append(select('target', kind === 'shortcut' ? t('快捷键', 'Shortcut keys') : t('示例应用', 'Sample app'),
-        targets, target, value => {
-          if (value === 'record') { recordingFor = mappingKey(s.gesture); update('recorder'); }
-          else write(s.gesture, kind + '.' + value);
-        }));
-      if (recordingFor === mappingKey(s.gesture)) {
-        editor.append(shortcutRecorder(t, chord => write(s.gesture, 'shortcut.' + chord, 'target'),
-          () => { recordingFor = ''; update('target'); }));
-      }
+      Object.assign(s, { edit: false, recording: false, result: null, submenu: '' });
+      ctx.openPresets?.();
+      update('profile');
+      ctx.presetSlot?.querySelector('select').focus({ preventScroll: true });
+    });
+    const top = group('vt-remote-head');
+    if (ctx.presetSlot) {
+      const menu = preset.querySelector('select');
+      menu.className = 'panel-mode';
+      menu.setAttribute('aria-label', t('遥控器预设', 'Remote presets'));
+      menu.addEventListener('pointerdown', ctx.openPresets);
+      ctx.presetSlot.replaceChildren(menu);
+    } else {
+      top.append(preset);
     }
-    const modes = localizedOptions(t, holdModes).map(([key, name]) => [key, name,
-      (key === 'repeatSingle' && resolveBinding(s, 'single') === 'none') || (key === 'repeatLong' && resolveBinding(s, 'long') === 'none')]);
-    if (s.profile !== 'default') modes.unshift(['inherit', t('沿用默认方式', 'Use default behavior')]);
-    editor.append(select('hold', t('按住时', 'On hold'), modes,
-      s.profile !== 'default' && !s.bindings[mappingKey('hold')] ? 'inherit' : resolveBinding(s, 'hold'), value => write('hold', value)));
-    const repeating = s.gesture === 'long' && resolveBinding(s, 'hold') !== 'once';
-    editor.append(control('test', repeating ? t('试按（连发三次）', 'Test three repeats') : t('试按此手势', 'Test this gesture'),
-      () => { testRemote(s); update(); }, 'demo-button primary'));
+    if (compact) top.append(select('physical-key', t('实体键','Button'), localizedOptions(t, remoteKeys), s.key, key => selectCell(key, 'single', false)));
+    const face = remoteFace(t, s.key, key => selectCell(key, 'single', false), () => { s.enlarged = !s.enlarged; update('zoom-remote'); }, s.enlarged);
+    const layout = group('vt-remote-board', face, top);
+    layout.dataset.enlarged = String(s.enlarged);
+    layout.dataset.compact = String(compact);
+    body.append(layout);
+    const table = el('table', 'vt-matrix');
+    table.setAttribute('aria-label', t('RC003 键位方案','RC003 button mappings'));
+    const head = table.createTHead().insertRow();
+    for (const label of [t('实体键','Button'), ...gestures.map(([,zh,en])=>t(zh,en))]) {
+      const th = el('th','',label); th.scope = 'col'; head.append(th);
+    }
+    const rows = table.createTBody();
+    function write(gesture, value) {
+      const name = [s.profile, s.key, gesture].join('/');
+      if (value === 'inherit') delete s.bindings[name]; else s.bindings[name] = value;
+      s.edit = false; s.recording = false; s.result = null;
+      update(cellID(s.key, s.gesture));
+    }
+    function editor() {
+      const box = el('div', 'vt-inline-editor');
+      const close = () => { s.edit = false; s.recording = false; update(cellID(s.key, s.gesture)); };
+      const title = nameOf(remoteKeys, s.key, t) + ' · ' + nameOf(gestures, s.gesture, t);
+      box.append(group('vt-edit-title', el('strong','',title), control('cancel-edit', t('取消','Cancel'), close, 'vt-text-button')));
+      if (s.key === 'voice') { box.append(voiceEditor(s, t, say, cleanup)); return box; }
+      if (s.gesture === 'long') {
+        const options = localizedOptions(t, holdModes).map(([key, name]) => [key, name,
+          key !== 'once' && !repeatable(resolveBinding(s, key === 'repeatSingle' ? 'single' : 'long'))]);
+        const own = s.bindings[[s.profile, s.key, 'hold'].join('/')];
+        if (s.profile !== 'default') options.unshift(['inherit',t('沿用默认','Use default')]);
+        box.append(select('hold', t('连发','Repeat'), options, own ?? (s.profile === 'default' ? 'once' : 'inherit'), value => write('hold',value)));
+      }
+      if (s.recording) {
+        box.append(shortcutRecorder(t, chord => write(s.gesture, 'shortcut.' + chord), () => { s.recording = false; update('choose-record'); }));
+        return box;
+      }
+      const nav = group('vt-action-groups');
+      for (const [id,zh,en] of remoteGroups) {
+        const button = control('category-' + id,t(zh,en), () => { s.category = id; s.submenu = ''; update('category-' + id); },'vt-text-button');
+        button.setAttribute('aria-pressed',String(id === s.category));
+        nav.append(button);
+      }
+      box.append(nav);
+      if (s.submenu) box.append(control('back-actions','‹ ' + nameOf(remoteGroups,s.category,t), () => { const from = s.submenu; s.submenu = ''; update('choose-group.' + from); },'vt-text-button'));
+      const list = group('vt-action-list');
+      const options = [...remoteMenus[s.submenu || s.category]];
+      if (s.profile !== 'default' && s.category === 'general' && !s.submenu) options.unshift(['inherit','沿用默认动作','Use default action']);
+      for (const [id, zh, en] of options) {
+        const sub = id.startsWith('group.');
+        const btn = control('choose-' + id, t(zh,en) + (sub ? ' ›' : ''), () => {
+          if (sub) { s.submenu = id.slice(6); update('back-actions'); }
+          else if (id === 'record') { s.recording = true; update('recorder'); }
+          else write(s.gesture, id);
+        },'vt-option');
+        if (!sub && resolveBinding(s,s.gesture) === id) btn.setAttribute('aria-pressed','true');
+        list.append(btn);
+      }
+      box.append(list);
+      return box;
+    }
+    for (const [key,zh,en] of remoteKeys.filter(([id]) => !compact || s.key === id)) {
+      const row = rows.insertRow();
+      const keyName = t(zh,en);
+      const th = el('th','',keyName); th.scope = 'row'; row.append(th);
+      const voice = key === 'voice';
+      for (const [gesture, c, e] of voice ? gestures.slice(0,1) : gestures) {
+        const hold = gesture === 'long' ? resolveBinding(s,'hold',key) : 'once';
+        const value = resolveBinding(s,hold === 'repeatSingle' ? 'single' : gesture,key);
+        const name = voice ? t('按住说话','Hold to talk') : value === 'none' ? '—' : actionName(value,t);
+        const cell = row.insertCell();
+        if (voice) cell.colSpan = 3;
+        const btn = control(cellID(key,gesture), name + (hold !== 'once' && repeatable(value) ? t(' · 连发',' · Repeat') : ''),
+          () => selectCell(key,gesture), 'vt-matrix-cell');
+        btn.setAttribute('aria-label',[keyName,voice ? '' : t(c,e),value === 'none' && !voice ? t('无动作','No action') : name].filter(Boolean).join(' · '));
+        btn.setAttribute('aria-expanded',String(s.edit && key === s.key && gesture === s.gesture));
+        cell.append(btn);
+      }
+      if (s.edit && s.key === key) { const cell = rows.insertRow().insertCell(); cell.colSpan = 4; cell.append(editor()); }
+    }
+    layout.append(table);
+    if (s.key !== 'voice') layout.append(control('test', t('试按','Test') + ' · ' + nameOf(remoteKeys,s.key,t) + ' · ' + nameOf(gestures,s.gesture,t),
+      () => { testRemote(s); update('test'); },'demo-button secondary vt-test'));
     const result = s.result;
     if (!result) return '';
     const media = ['volumeUp', 'volumeDown', 'mute', 'playPause', 'previousTrack', 'nextTrack'].includes(result.action);
@@ -935,21 +1034,21 @@ export default [
       ['在「更多 → 功能模块…」开启「截图」，回到「工具 → 截图」。', 'Enable Screenshot (截图) in More → Modules (更多 → 功能模块…), then open it under Tools (工具).'],
       ['点「开始截图」或按默认快捷键 ⌥⇧A。点选吸附的窗口，或拖出选区。', 'Choose Start capture (开始截图) or press ⌥⇧A. Click the highlighted window or drag out a region.'],
       ['用矩形、箭头或画笔标注。点「识别文字并复制」提取原文，点「翻译选区」就地翻译，再点「对照」查看原图。', 'Mark up the image with a rectangle, arrow, or pen. Use 识别文字并复制 to copy the text, or 翻译选区 to translate it in place. Choose 对照 to see the original.'],
-      ['点图钉将选区留在桌面，再调缩放和透明度。快捷键、翻译引擎和目标语种可在截图行内设置。', 'Pin the selection to your desktop, then adjust its zoom and opacity. The Screenshot row also has controls for the shortcut, translation engine, and target language.'],
+      ['点图钉将选区留在桌面，再调缩放和透明度。翻译引擎和语种在截图行内设置，触发键位于「更多 → 快捷键…」。', 'Pin the selection to your desktop, then adjust its zoom and opacity. Set the engine and language in the Screenshot row. Change the shortcut in More → Shortcuts.'],
     ],
     requirement: ['可选，默认关闭。截图需屏幕录制权限。默认的系统离线翻译需 macOS 15 及适用语言包，也可设置自定义模型接口。', 'Optional and off by default. Capture requires Screen Recording permission. Apple’s default offline translator needs macOS 15 or later and the appropriate language packs. A custom model endpoint is also available.'],
     render: screenshot,
   },
   {
     id: 'remote', title: ['遥控器', 'Xiaomi Remote'],
-    summary: ['给 RC003 实体键分配快捷键、媒体控制或应用，单击、双击和长按可各自设置。', 'Map RC003 buttons to shortcuts, media controls, or apps. Give single, double, and long presses different actions.'],
+    summary: ['把截图翻译、Typeless 或常用设备绑到小米 RC003 的单击、双击和长按。', 'Bind screenshot translation, Typeless or device choices to single, double and long presses on a Xiaomi RC003.'],
     guide: [
-      ['将 VorsmateRemote.app 放在主应用旁，配对 RC003，在「更多 → 功能模块…」开启「遥控器」。', 'Place VorsmateRemote.app beside Vorsmate.app, pair the RC003, then enable Remote (遥控器) in More → Modules (功能模块…).'],
-      ['进入「工具 → 遥控器」，从列表或机身图选择一个实体键，再选「单击」「双击」或「长按」。', 'Open Tools → Remote (工具 → 遥控器). Pick a button from the list or handset, then choose Single press (单击), Double press (双击), or Long press (长按).'],
-      ['在「动作」中选媒体动作、打开应用或录入快捷键。「键位方案」可按应用覆盖，「按住时」可选连发。', 'Choose a media action, app, or recorded shortcut under Action (动作). Use Profiles (键位方案) for app-specific overrides and On hold (按住时) for repeat behavior.'],
-      ['收音时选择麦克风「MiRemoteV 2ch」，按住右上角语音键说话，松开结束。', 'For voice input, select the MiRemoteV 2ch microphone. Hold the upper-right voice button to speak and release to stop.'],
+      ['在 Mac 上配对 RC003，将 VorsmateRemote.app 放在主应用旁，在「更多 → 功能模块…」启用遥控器。', 'Pair the RC003 on your Mac, place VorsmateRemote.app beside the main app, and enable Remote in More → Modules.'],
+      ['在「工具 → 遥控器」点标题或「预设」。点实体键所在行的手势格，就能在原行下选择工具、系统、媒体或通用动作。', 'In Tools → Remote, choose a preset or expand the title. Click a gesture in the button matrix and pick a Tools, System, Media or General action in place.'],
+      ['「截图翻译」会在框选后翻译。「工具 → Typeless」的语音输入、翻译和问任何问题分别对应 F13、F14、F15，需在 Typeless 绑定同一个键。', 'Screenshot translation translates a selected region. Under Tools → Typeless, Voice input, Translate and Ask anything send F13, F14 and F15. Assign the matching key in Typeless.'],
+      ['应用预设可沿用默认动作或覆盖单个手势。长按格里可设置连发。实体语音键按住收音，松开结束。', 'App presets inherit default actions and can override a single gesture. Set repeat in the long-press cell. Hold the physical voice button to speak and release to stop.'],
     ],
-    requirement: ['可选，默认关闭。v0.7.0 的 DMG 仅打包主应用。RC003 需独立配套应用和输入监控权限。发送快捷键需辅助功能权限，收音另需蓝牙访问与 MiRemoteV 2ch。', 'Optional and off by default. The v0.7.0 DMG contains the host app only. RC003 input needs the separate companion and Input Monitoring permission. Sending shortcuts requires Accessibility. Voice input also requires Bluetooth access and MiRemoteV 2ch.'],
+    requirement: ['按键映射需配套应用和输入监控权限，发送快捷键需辅助功能权限。遥控器收音另需蓝牙访问与 MiRemoteV 2ch。网页使用示例方案。', 'Button mapping requires the companion app and Input Monitoring. Sending shortcuts requires Accessibility. Voice input also needs Bluetooth access and MiRemoteV 2ch. This page uses sample presets.'],
     render: remote,
   },
   {
@@ -960,7 +1059,7 @@ export default [
       ['进入 macOS 调度中心，把指针移到要关闭的窗口缩略图上。', 'Enter Mission Control and move the pointer over the window you want to close.'],
       ['点缩略图左上角的 ×。如有未存储更改，在原应用的提示中选择存储、放弃或取消。', 'Click × at the top left of the thumbnail. If the document has edits, use its app’s prompt to save, discard, or cancel.'],
     ],
-    requirement: ['可选，默认关闭，需要辅助功能权限。能确认目标窗口并执行关闭时才会显示 ×。', 'Optional and off by default. Requires Accessibility permission. The × appears when Vorsmate can identify the window and its close action.'],
+    requirement: ['可选，默认关闭，需要辅助功能权限。能确认目标窗口并执行关闭时才会显示 ×。', 'Optional and off by default. Requires Accessibility permission. The × appears when Volair can identify the window and its close action.'],
     render: missionControl,
   },
   {
@@ -968,7 +1067,7 @@ export default [
     summary: ['按住修饰键，从可移动窗口内部拖动它，松键即可停下。', 'Hold a modifier and drag from inside a movable window. Release the key to stop.'],
     guide: [
       ['在「更多 → 功能模块…」开启「窗口拖动」，从「工具 → 窗口拖动」打开辅助功能设置并授权。', 'Enable Window dragging (窗口拖动) in More → Modules (功能模块…). Open its row under Tools (工具) to grant Accessibility access if prompted.'],
-      ['展开工具行，在「修饰键」保留默认 ⌥ Option，或改成自己的组合。', 'Expand the row and keep the default ⌥ Option or choose another Modifier (修饰键).'],
+      ['在「更多 → 快捷键…」保留默认 ⌥ Option 或更改窗口拖动的触发键。', 'Keep ⌥ Option or change the window drag modifier in More → Shortcuts.'],
       ['按住该键，用鼠标左键从窗口内部拖动。松开鼠标或修饰键后窗口停在当前位置。', 'Hold that modifier, then left-drag anywhere inside a movable window. Release the mouse or the modifier to leave it in place.'],
     ],
     requirement: ['可选，默认关闭，需要辅助功能权限。可选 Option、Command、Shift、Control、fn、Option + Command 或 Control + Option。', 'Optional and off by default. Requires Accessibility permission. Choose Option, Command, Shift, Control, fn, Option + Command, or Control + Option.'],
@@ -979,10 +1078,10 @@ export default [
     summary: ['将当前歌曲的原始封面和歌曲信息收藏到 Eagle，自动跳过重复封面。', 'Save original album art and track details to Eagle, with duplicate covers skipped automatically.'],
     guide: [
       ['在「更多 → 功能模块…」开启「收藏封面」。打开 Eagle 并载入目标素材库。', 'Enable Save album artwork (收藏封面) in More → Modules (功能模块…). Open Eagle and load the destination library.'],
-      ['在「音乐」中播放或选中歌曲。展开「工具 → 收藏封面」，点「收藏当前封面」。', 'Play or select a track in Music. Expand Tools → Save album artwork (工具 → 收藏封面) and choose 收藏当前封面.'],
+      ['在「音乐」中播放或选中歌曲。在「工具 → 收藏封面」点「收藏」。', 'Play or select a track in Music. In Tools → Save Cover (工具 → 收藏封面), choose Save (收藏).'],
       ['在 Eagle 的「音乐封面」查看封面、歌名、歌手和专辑。同名或同歌手同专辑的封面会跳过。', 'Look in Eagle’s Music Covers (音乐封面) folder for the artwork, title, artist, and album. A matching item name or artist-and-album pair counts as a duplicate.'],
     ],
-    requirement: ['可选，默认关闭。需运行 Eagle 并载入素材库，首次需允许 Vorsmate 自动化控制「音乐」。', 'Optional and off by default. Eagle must be running with a library loaded. Grant Vorsmate Automation access to Music on first use.'],
+    requirement: ['可选，默认关闭。需运行 Eagle 并载入素材库，首次需允许 Volair 自动化控制「音乐」。', 'Optional and off by default. Eagle must be running with a library loaded. Grant Volair Automation access to Music on first use.'],
     render: coverArchive,
   },
   {

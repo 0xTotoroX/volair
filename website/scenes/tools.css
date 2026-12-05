@@ -78,15 +78,45 @@
 .vt-excerpt { color: var(--ink); white-space: pre-line; user-select: text; }
 
 /* RC003. The rocker and direction ring use separate physical hit targets. */
-.vt-remote-layout {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(12px, 4cqi, 24px); align-items: center;
-  padding: clamp(8px, 3cqi, 17px); border-radius: .3rem; background: var(--soft);
+/* Keep the photographed handset beside the same matrix used by the Mac editor. */
+.vt-remote-board { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: auto minmax(0, 1fr); gap: 10px clamp(12px, 3cqi, 24px); align-items: start; }
+.vt-remote-board > .vt-remote { grid-row: 1 / 4; width: clamp(64px, 14cqi, 100px); height: auto; justify-self: center; }
+.vt-remote image { cursor: zoom-in; }
+.vt-remote-board[data-enlarged="true"] > .vt-remote { grid-column: 1 / -1; grid-row: auto; width: min(34%,140px); }
+.vt-remote-board[data-enlarged="true"] > :is(.vt-remote-head, .vt-matrix) { grid-column: 1 / -1; }
+.vt-remote-board[data-enlarged="true"] image { cursor: zoom-out; }
+.vt-remote-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 17px; }
+.vt-remote-head .vt-field { min-height: 0; gap: 5px; }
+.vt-matrix { width: 100%; border-collapse: collapse; table-layout: fixed; font: 13px/1.35 var(--sans); }
+.vt-matrix th { text-align: start; font-weight: 530; padding: 5px 3px; }
+.vt-matrix th:first-child { width: 22%; }
+.vt-matrix thead { color: var(--muted); }
+.vt-matrix td { padding: 2px; overflow-wrap: anywhere; }
+.vt-matrix-cell { width: 100%; min-height: 32px; padding: 3px; border-radius: 5px; color: var(--ink); }
+.vt-matrix-cell:hover, .vt-matrix-cell[aria-expanded=true] { color: var(--accent-ink); background: var(--accent-wash); }
+.vt-inline-editor { padding: 9px 10px; background: var(--surface); border-radius: 9px; }
+.vt-edit-title, .vt-action-groups { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.vt-edit-title strong { font-weight: 600; }
+.vt-text-button { padding: 4px 2px; min-height: 27px; color: var(--muted); font-size: 13px; }
+.vt-action-groups [aria-pressed=true], .vt-option[aria-pressed=true] { color: var(--accent-ink); font-weight: 600; }
+.vt-action-list { max-height: 9rem; overflow-y: auto; }
+.vt-option { display: block; width: 100%; padding: 5px 6px; min-height: 29px; text-align: start; border-radius: 5px; }
+.vt-option:hover { background: var(--accent-wash); }
+.vt-test { justify-self: start; align-self: start; }
+.vt-remote-board[data-enlarged="true"] .vt-test { grid-column: 1 / -1; }
+#hero-remote .vt-remote-board { grid-template-columns: minmax(0,1fr); }
+#hero-remote .vt-remote { grid-area: auto; width: 46px; }
+#hero-remote [data-enlarged=true] .vt-remote { width: 90px; }
+@container (max-width: 500px) {
+  .vt-remote-board { grid-template-columns: minmax(0,1fr); }
+  .vt-remote-board > .vt-remote { grid-area: auto; width: 60px; }
 }
-.vt-remote { display: block; width: clamp(115px, 28cqi, 154px); height: auto; }
+@media (pointer: coarse) {
+  .vt-matrix-cell, .vt-text-button, .vt-option { min-height: 44px; }
+}
 .vt-hardware-key { fill: transparent; stroke: transparent; stroke-width: 1.6px; vector-effect: non-scaling-stroke; cursor: pointer; }
 .vt-hardware-key[aria-pressed="true"] { stroke: #68a9ff; }
 .library .vt-hardware-key:focus-visible, .vt-hardware-key:active { outline: none; stroke: #68a9ff; stroke-width: 2.4px; fill: rgb(70 151 255 / 28%); }
-.vt-scene .vt-key-picker { display: none; }
 .vt-editor { align-content: center; gap: 7px; }
 .vt-editor > strong { font-size: 17px; }
 .vt-editor .vt-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -204,29 +234,10 @@
 .vt-dot { width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 2px; }
 
 @container (max-width: 340px) {
-  .vt-remote-layout { padding: 8px; gap: 7px 10px; }
-  .vt-remote-layout:has(select) .vt-remote { grid-column: 1; grid-row: 1 / span 4; }
-  .vt-remote-layout:has(select) .vt-editor { display: contents; }
-  .vt-remote-layout:has(select) .vt-editor > strong { grid-column: 2; grid-row: 1; align-self: end; }
-  .vt-editor [data-field="gesture"] { grid-column: 2; grid-row: 2; }
-  .vt-editor [data-field="profile"] { grid-column: 2; grid-row: 3; }
-  .vt-editor [data-field="action"] { grid-column: 2; grid-row: 4; align-self: start; }
-  .vt-editor :is([data-field="target"], [data-field="hold"]), .vt-recorder-row, .vt-mapping, .vt-editor > .demo-button { grid-column: 1 / -1; }
-  .vt-editor :is([data-field="target"], [data-field="hold"]) { display: flex; }
-  .vt-editor :is([data-field="target"], [data-field="hold"]) select { width: auto; max-width: 100%; }
-  .vt-editor .vt-field { gap: 1px; }
-  .vt-editor .vt-select { font-size: 13px; }
   .vt-thumb .vt-notepaper { padding: 5px 7px; gap: 2px; }
   .vt-thumb .vt-notepaper b { font-size: 13px; }
 }
-@container (max-width: 245px) {
-  .vt-remote-layout { display: flex; flex-direction: column; }
-  .vt-remote-layout:has(select) .vt-editor { display: grid; }
-  .vt-remote-layout:has(select) .vt-editor > * { grid-area: auto; }
-  .vt-editor { width: 100%; }
-}
 @media (pointer: coarse) {
-  .vt-scene .vt-key-picker { display: flex; }
   .vt-scene .demo-button, .vt-scene .vt-select, .vt-setup > summary { min-height: 44px; }
   .vt-scene .vt-window-close { width: 42px; height: 42px; }
 }

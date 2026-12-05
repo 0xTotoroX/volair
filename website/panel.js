@@ -1,17 +1,22 @@
 import { lang, t } from "./locale.js";
 import { createTimeComparison } from "./clock.js";
 
+import { renderTasks, renderContributionCalendar, overviewReading } from "./scenes/information.js";
+import tools from "./scenes/tools.js";
+
 (() => {
   const get = id => document.getElementById(id);
   const moduleRow = id => get("panel-" + id);
   const nativePanel = get("native-panel");
   const clock = createTimeComparison();
   const groups = {
-    info: { title: ["信息", "Information"], modules: ["time"], scene: "time" },
-    tools: { title: ["工具", "Tools"], modules: ["capture"], scene: "capture" },
+    info: { title: ["信息", "Information"], modules: ["time", "github"], scene: "time" },
+    tasks: { title: ["待办", "Tasks"], modules: ["tasks"], scene: "tasks" },
+    tools: { title: ["工具", "Tools"], modules: ["capture", "remote"], scene: "capture" },
     system: { title: ["系统", "System"], modules: ["input", "mic", "output"], scene: "mic" }
   };
   const titles = {
+    tasks: ["待办", "Tasks"], github: ["GitHub 贡献", "GitHub contributions"], remote: ["遥控器", "Remote"],
     time: ["时间对照", "Time comparison"], capture: ["截图", "Screenshot"],
     input: ["输入法", "Input source"], mic: ["麦克风", "Microphone"], output: ["播放设备", "Playback devices"]
   };
@@ -52,15 +57,14 @@ import { createTimeComparison } from "./clock.js";
     const root = moduleRow(id);
     const detail = document.createElement("div");
     detail.className = "device-detail";
-    const modes = document.createElement("div");
-    modes.className = "segments";
-    modes.setAttribute("role", "group");
+    const modes = document.createElement("select");
+    modes.className = "panel-mode";
+    root.querySelector("summary").append(modes);
     const hint = document.createElement("p");
     hint.className = "device-hint";
     const waiting = document.createElement("p");
     waiting.className = "waiting";
     waiting.id = id + "-waiting";
-    const modeButtons = new Map();
     const deviceButtons = [];
     let mode = "off";
     let current = names[0];
@@ -78,9 +82,8 @@ import { createTimeComparison } from "./clock.js";
       const [zhTitle, enTitle] = titles[id];
       const [zhCurrent, enCurrent] = devices[current];
       modes.setAttribute("aria-label", t(zhTitle + "管理模式", enTitle + " management mode"));
-      root.querySelector(".row-name small").textContent = t(...status);
       root.querySelector(".row-value").textContent = t(zhCurrent, enCurrent);
-      for (const [key, control] of modeButtons) control.setAttribute("aria-pressed", String(key === mode));
+      modes.value = mode;
       names.forEach((name, i) => {
         const row = deviceButtons[i];
         const selected = mode === "locked" && locked === name;
@@ -107,19 +110,18 @@ import { createTimeComparison } from "./clock.js";
     }
 
     for (const [key, label] of Object.entries(modeLabels)) {
-      const control = button();
-      appendLabel(control, label);
-      control.addEventListener("click", () => {
-        if (mode === key) return;
-        mode = key;
-        if (key === "locked") locked = current;
-        if (key === "auto") locked = null;
-        update(true);
-      });
-      modes.append(control);
-      modeButtons.set(key, control);
+      const option = document.createElement("option");
+      option.value = key;
+      appendLabel(option, label);
+      modes.append(option);
     }
-    detail.append(modes);
+    modes.addEventListener("click", event => event.stopPropagation());
+    modes.addEventListener("change", () => {
+      mode = modes.value;
+      if (mode === "locked") locked = current;
+      if (mode === "auto") locked = null;
+      update(true);
+    });
     for (const name of names) {
       const row = button("device-choice");
       row.innerHTML = '<span></span><small></small><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>';
@@ -143,6 +145,24 @@ import { createTimeComparison } from "./clock.js";
   const mic = deviceChannel("mic", { builtin: ["内置麦克风", "Built-in mic"], usb: ["USB 麦克风", "USB mic"] });
   const output = deviceChannel("output", { speakers: ["内置扬声器", "Built-in speakers"], headphones: ["蓝牙耳机", "Bluetooth headphones"] });
 
+  const sampleStates = { tasks: {}, github: {}, remote: {} };
+  const sampleCleanups = [];
+  function renderPanelSamples() {
+    sampleCleanups.splice(0).forEach(fn => fn());
+    const views = [
+      ["tasks", "panel-tasks", renderTasks],
+      ["github", "hero-github", renderContributionCalendar],
+      ["remote", "hero-remote", tools.find(item => item.id === "remote").render]
+    ];
+    for (const [key, id, render] of views) {
+      const mount = get(id);
+      mount.replaceChildren();
+      const presetControl = key === "remote" ? { presetSlot: get("hero-remote-presets"), openPresets: () => openOnly("remote") } : {};
+      render({ mount, state: sampleStates[key], lang, t, compact: true, onCleanup: fn => sampleCleanups.push(fn), ...presetControl });
+    }
+    get("github-reading").textContent = overviewReading("githubContributions", {}, t);
+  }
+  renderPanelSamples();
   function closeMenu() {
     get("more-menu").hidden = true;
     get("more").setAttribute("aria-expanded", "false");
@@ -171,7 +191,7 @@ import { createTimeComparison } from "./clock.js";
   }
 
   function openOnly(id) {
-    for (const module of modules) moduleRow(module).open = module === id;
+    for (const module of modules) if (moduleRow(module) instanceof HTMLDetailsElement) moduleRow(module).open = module === id;
   }
   for (const id of modules) {
     const item = moduleRow(id);
@@ -185,7 +205,7 @@ import { createTimeComparison } from "./clock.js";
     page = "overview";
     closeMenu();
     const featured = groups[key].scene;
-    openOnly(moduleRow(featured).hidden ? null : featured);
+    openOnly(key === "system" && !moduleRow(featured).hidden ? featured : null);
     renderNavigation();
   }
   for (const tab of tabs) tab.addEventListener("click", () => selectCategory(tab.id.slice(4)));
@@ -349,6 +369,7 @@ import { createTimeComparison } from "./clock.js";
   window.addEventListener("vorsmate-language", () => {
     for (const [text, words] of panelLabels) text.data = t(...words);
     for (const channel of [input, mic, output]) channel.update();
+    renderPanelSamples();
     renderCable();
     clock.render();
     showTranslation(translated);

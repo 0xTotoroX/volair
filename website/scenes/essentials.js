@@ -2,12 +2,13 @@ import { el, featureIcon, symbol } from './ui.js';
 import information, { action, disclosure, fact, field, mark, overviewReading, scene, select } from './information.js';
 
 const categories = {
-  information: ['信息', 'Information'], tools: ['工具', 'Tools'], system: ['系统', 'System'],
+  information: ['信息', 'Information'], tasks: ['待办','Tasks'], tools: ['工具', 'Tools'], system: ['系统', 'System'],
 };
 
 // PluginCategory.orderedPlugins(in: PluginID.allCases), with the optional remote companion present.
 const order = {
-  information: ['time', 'weather', 'markets', 'tasks'],
+  information: ['time', 'weather', 'markets', 'githubContributions'],
+  tasks: ['tasks'],
   tools: ['remote', 'translate', 'windowDrag', 'coverArchive', 'openList', 'missionControlClose', 'moleCleanup'],
   system: ['inputSource', 'audioInput', 'audioOutput', 'fan', 'quickShutdown', 'unattendedAuth', 'keepAwake'],
 };
@@ -92,7 +93,6 @@ function renderModules(ctx) {
       row.dataset.module = id;
       const label = el('div', 'vi-stack');
       label.append(el('strong', 'demo-label', name));
-      if (id === 'tasks') label.append(el('span', 'vi-muted', t('固定在末尾', 'Pinned last')));
       const moves = el('div', 'vi-moves');
       for (const [delta, dir, symbol] of [[-1, 'moveUp', '↑'], [1, 'moveDown', '↓']]) {
         const key = 'modules.' + dir + '.' + id;
@@ -100,10 +100,10 @@ function renderModules(ctx) {
         const arrow = action(key, symbol, () => {
           [ids[i], ids[dest]] = [ids[dest], ids[i]];
           const next = dest + delta;
-          const focus = ids[next] && ids[next] !== 'tasks' ? key : 'modules.toggle.' + id;
+          const focus = ids[next] ? key : 'modules.toggle.' + id;
           paint(focus, t(name + '移至第 ' + (dest + 1) + ' 位', name + ' moved to position ' + (dest + 1)));
         }, 'demo-button vi-icon-button');
-        arrow.disabled = id === 'tasks' || dest < 0 || dest >= ids.length || ids[dest] === 'tasks';
+        arrow.disabled = dest < 0 || dest >= ids.length;
         arrow.title = delta < 0 ? t('上移' + name, 'Move ' + name + ' up') : t('下移' + name, 'Move ' + name + ' down');
         arrow.setAttribute('aria-label', arrow.title);
         moves.append(arrow);
@@ -142,7 +142,7 @@ function renderPanel(ctx) {
   const { state: s, t } = ctx;
   if (!s.modules) {
     s.modules = moduleSettings({});
-    s.modules.enabled.weather = s.modules.enabled.translate = true;
+    s.modules.enabled.tasks = s.modules.enabled.githubContributions = s.modules.enabled.weather = s.modules.enabled.translate = true;
   }
   s.open ??= true;
   s.category ??= 'information';
@@ -168,9 +168,9 @@ function renderPanel(ctx) {
       else { s.open = true; paint('panel.toggle'); }
     }, 'demo-button vi-menubar-button');
     togglePanel.append(icon(wing, 23));
-    if (s.quit) togglePanel.append(el('span', '', t('重新打开 Vorsmate', 'Reopen Vorsmate')));
-    togglePanel.setAttribute('aria-label', s.quit ? t('重新打开 Vorsmate', 'Reopen Vorsmate')
-      : s.open ? t('收起 Vorsmate 面板', 'Close the Vorsmate panel') : t('打开 Vorsmate 面板', 'Open the Vorsmate panel'));
+    if (s.quit) togglePanel.append(el('span', '', t('重新打开 Volair', 'Reopen Volair')));
+    togglePanel.setAttribute('aria-label', s.quit ? t('重新打开 Volair', 'Reopen Volair')
+      : s.open ? t('收起 Volair 面板', 'Close the Volair panel') : t('打开 Volair 面板', 'Open the Volair panel'));
     togglePanel.setAttribute('aria-expanded', String(s.open));
     bar.append(togglePanel, el('span', 'vi-muted', t('菜单栏', 'Menu bar')));
     stage.append(bar);
@@ -194,7 +194,7 @@ function renderPanel(ctx) {
         body.append(aboutCard(t));
         return;
       }
-      const views = { modules: renderModules, updates: renderUpdates, tasks: infoScenes.tasks.render };
+      const views = { modules: renderModules, updates: renderUpdates, shortcuts: renderShortcuts };
       child(body, s.page, views[s.page], s.page === 'modules' ? s.modules : undefined);
       return;
     }
@@ -223,13 +223,14 @@ function renderPanel(ctx) {
       };
       const items = [
         ['modules', t('功能模块…', 'Modules…'), () => openPage('modules')],
+        ['shortcuts', t('快捷键…', 'Shortcuts…'), () => openPage('shortcuts')],
         ['login', t('登录时启动', 'Open at Login'), () => {
           s.login = !s.login; s.menu = false;
           paint('panel.more', s.login ? t('已开启登录时启动。', 'Open at Login enabled.') : t('已关闭登录时启动。', 'Open at Login disabled.'));
         }],
         ['updates', t('检查更新…', 'Check for Updates…'), () => openPage('updates')],
-        ['about', t('关于 Vorsmate', 'About Vorsmate'), () => openPage('about')],
-        ['quit', t('退出 Vorsmate', 'Quit Vorsmate'), () => { s.quit = true; close(); }],
+        ['about', t('关于 Volair', 'About Volair'), () => openPage('about')],
+        ['quit', t('退出 Volair', 'Quit Volair'), () => { s.quit = true; close(); }],
       ];
       for (const [key, label, run] of items) {
         const b = action('panel.menu.' + key, label, run, 'demo-choice vi-menu-item');
@@ -260,14 +261,14 @@ function renderPanel(ctx) {
         tab.className = '';
         tab.title = tab.textContent;
         tab.setAttribute('aria-label', tab.title);
-        tab.replaceChildren(symbol(groups[i] === 'information' ? 'info' : groups[i]));
+        tab.replaceChildren(symbol(({information:'info',tasks:'tasks'})[groups[i]] || groups[i]));
       }
       pages.append(tabs);
     }
     const list = el('div', 'demo-list vi-list');
     for (const id of s.modules.order[s.category].filter(id => s.modules.enabled[id])) {
       if (id === 'tasks') {
-        list.append(action('panel.row.tasks', t('待办', 'Tasks') + ' ›', () => { s.page = 'tasks'; paint('panel.back'); }, 'demo-row vi-city'));
+        child(list, id, infoScenes.tasks.render);
       } else if (infoScenes[id]) {
         if (s.inline === id) child(list, id, infoScenes[id].render);
         else {
@@ -374,10 +375,10 @@ function renderLogin(ctx) {
     if (s.settings) {
       const box = el('div', 'demo-visual vi-sheet');
       box.append(el('h4', '', t('登录项 · 模拟系统设置', 'Login Items · simulated settings')),
-        fact('Vorsmate', t('需要允许', 'Approval required')),
-        controlRow(action('login.approve', t('允许 Vorsmate', 'Allow Vorsmate'), () => {
+        fact('Volair', t('需要允许', 'Approval required')),
+        controlRow(action('login.approve', t('允许 Volair', 'Allow Volair'), () => {
           s.policy = 'allow'; s.settings = false; s.test = null;
-          paint('login.toggle', t('Vorsmate 将在下次登录时启动。', 'Vorsmate will open the next time you log in.'));
+          paint('login.toggle', t('Volair 将在下次登录时启动。', 'Volair will open the next time you log in.'));
         }, 'demo-button primary'), action('login.back', t('返回', 'Back'), () => {
           s.settings = false; paint('login.settings');
         }, 'demo-button secondary')));
@@ -395,21 +396,21 @@ function renderLogin(ctx) {
       t('模拟系统响应', 'Simulated system response'), [
         ['allow', t('已允许', 'Already approved')], ['ask', t('需要在登录项中允许', 'Ask for approval in Login Items')],
       ], s.policy, v => { s.policy = v; s.test = null; paint('login.policy'); })));
-    if (pending) body.append(el('p', 'vi-notice', t('请在系统设置的登录项中允许 Vorsmate。', 'Allow Vorsmate in Login Items in System Settings.')),
+    if (pending) body.append(el('p', 'vi-notice', t('请在系统设置的登录项中允许 Volair。', 'Allow Volair in Login Items in System Settings.')),
       action('login.settings', t('打开登录项设置', 'Open Login Items settings'), () => { s.settings = true; paint('login.approve'); }, 'demo-button primary'));
     body.append(action('login.test', t('模拟下次登录', 'Try the next login'), () => {
       s.test = !s.registered ? 'off' : pending ? 'pending' : 'opened';
       paint('login.test', t('模拟登录已完成。', 'Simulated login complete.'));
     }, 'demo-button secondary'));
     if (s.test) {
-      const results = { off: ['已关闭自动启动', 'Automatic launch is off'], pending: ['仍在等待系统允许', 'Still waiting for approval'], opened: ['Vorsmate 已启动', 'Vorsmate opened'] };
+      const results = { off: ['已关闭自动启动', 'Automatic launch is off'], pending: ['仍在等待系统允许', 'Still waiting for approval'], opened: ['Volair 已启动', 'Volair opened'] };
       body.append(fact(t('本次登录结果', 'Login result'), t(...results[s.test])));
     }
   });
 }
 
-const baseVersion = '0.6.0';
-const release = '0.7.0';
+const baseVersion = '0.8.0';
+const release = '1.0.0';
 function renderUpdates(ctx) {
   const { state: s, t } = ctx;
   s.stage ??= 'idle';
@@ -424,9 +425,9 @@ function renderUpdates(ctx) {
         t('检查完成。', 'Check complete.'));
     }
     function dismiss() { s.stage = 'idle'; paint('updates.check'); }
-    body.append(fact(t('已安装的样例版本', 'Installed sample version'), 'Vorsmate ' + s.installed));
+    body.append(fact(t('已安装的样例版本', 'Installed sample version'), (s.installed === baseVersion ? 'Vorsmate ' : 'Volair ') + s.installed));
     const feedOptions = [
-      ['available', t('提供 v0.7.0', 'v0.7.0 available')], ['current', t('已是最新版本', 'Already up to date')],
+      ['available', t('提供 v1.0.0', 'v1.0.0 available')], ['current', t('已是最新版本', 'Already up to date')],
       ['offline', t('离线', 'Offline')], ['signature', t('安装包签名无效', 'Invalid package signature')],
     ];
     body.append(field(t('模拟更新源', 'Simulated update feed'), select('updates.feed', t('模拟更新源', 'Simulated update feed'),
@@ -471,8 +472,8 @@ function renderUpdates(ctx) {
         break;
       case 'done':
       case 'current':
-        if (s.stage === 'done') header('更新完成', 'Update complete', 'Vorsmate ' + s.installed);
-        else header('已是最新版本', 'You’re up to date', 'Vorsmate ' + s.installed);
+        if (s.stage === 'done') header('更新完成', 'Update complete', (s.installed === baseVersion ? 'Vorsmate ' : 'Volair ') + s.installed);
+        else header('已是最新版本', 'You’re up to date', (s.installed === baseVersion ? 'Vorsmate ' : 'Volair ') + s.installed);
         box.append(action('updates.close', t('好', 'OK'), dismiss));
         break;
     }
@@ -486,20 +487,20 @@ function renderUpdates(ctx) {
 // A real pointer drag and a two-button keyboard/touch path share the same copy operation.
 function installerDisk(body, s, t, paint, say, clean) {
   const disk = el('div', 'demo-visual vi-disk');
-  disk.append(el('h4', '', 'Vorsmate-0.7.0.dmg'));
+  disk.append(el('h4', '', 'Volair-1.0.0.dmg'));
   const targets = el('div', 'vi-disk-targets');
   function copy() {
     if (s.stage !== 'mounted') return;
     s.stage = 'copied'; s.selected = false;
-    paint('install.launch', t('Vorsmate.app 已拷贝到样例「应用程序」。', 'Vorsmate.app was copied to the sample Applications folder.'));
+    paint('install.launch', t('Volair.app 已拷贝到样例「应用程序」。', 'Volair.app was copied to the sample Applications folder.'));
   }
   const source = action('install.app', '', () => {
     s.selected = true;
     source.setAttribute('aria-pressed', 'true');
-    say(t('已选中 Vorsmate.app。点「应用程序」拷贝。', 'Vorsmate.app selected. Choose Applications to copy it.'));
+    say(t('已选中 Volair.app。点「应用程序」拷贝。', 'Volair.app selected. Choose Applications to copy it.'));
   }, 'demo-choice vi-disk-target vi-file');
   source.setAttribute('aria-pressed', String(!!s.selected));
-  source.append(icon(appIcon, 44), el('span', '', 'Vorsmate.app'));
+  source.append(icon(appIcon, 44), el('span', '', 'Volair.app'));
   const target = action('install.copy', '', copy, 'demo-choice vi-disk-target');
   target.setAttribute('aria-label', t('拷贝到应用程序', 'Copy to Applications'));
   target.append(el('span', 'vi-folder'), el('span', '', t('应用程序', 'Applications')));
@@ -569,14 +570,14 @@ function renderInstall(ctx) {
     body.append(fields);
     const supported = Number(s.os) >= 14;
     if (!supported) {
-      body.append(el('p', 'vi-notice', t('macOS 13 无法运行 Vorsmate。选择 macOS 14 或更新版本继续练习。', 'Vorsmate requires macOS 14 or later. Choose a supported version to continue.')));
+      body.append(el('p', 'vi-notice', t('macOS 13 无法运行 Volair。选择 macOS 14 或更新版本继续练习。', 'Volair requires macOS 14 or later. Choose a supported version to continue.')));
       return;
     }
     const architecture = s.chip === 'arm64' ? 'arm64' : 'x86_64';
     body.append(fact(t('适用安装包', 'Compatible package'), 'Universal · ' + architecture));
     switch (s.stage) {
       case 'image':
-        body.append(action('install.mount', t('打开 Vorsmate-0.7.0.dmg', 'Open Vorsmate-0.7.0.dmg'), () => {
+        body.append(action('install.mount', t('打开 Volair-1.0.0.dmg', 'Open Volair-1.0.0.dmg'), () => {
           s.stage = 'mounted'; paint('install.app', t('样例磁盘镜像已打开。', 'Sample disk image opened.'));
         }, 'demo-button primary'));
         break;
@@ -585,9 +586,9 @@ function renderInstall(ctx) {
         break;
       case 'copied': {
         const folder = el('div', 'demo-visual vi-sheet');
-        folder.append(el('h4', '', t('应用程序', 'Applications')), fact('Vorsmate.app', 'v' + release),
+        folder.append(el('h4', '', t('应用程序', 'Applications')), fact('Volair.app', 'v' + release),
           action('install.launch', t('从应用程序打开', 'Open from Applications'), () => {
-            s.stage = 'running'; paint('install.panel', t('Vorsmate 已出现在样例菜单栏。', 'Vorsmate appeared in the sample menu bar.'));
+            s.stage = 'running'; paint('install.panel', t('Volair 已出现在样例菜单栏。', 'Volair appeared in the sample menu bar.'));
           }, 'demo-button primary'));
         body.append(folder);
         break;
@@ -598,7 +599,7 @@ function renderInstall(ctx) {
           s.stage = s.stage === 'panel' ? 'running' : 'panel'; paint('install.panel');
         }, 'demo-button vi-menubar-button');
         open.setAttribute('aria-expanded', String(s.stage === 'panel'));
-        open.append(icon(wing, 25), el('span', '', t('菜单栏中的 Vorsmate', 'Vorsmate in the menu bar')));
+        open.append(icon(wing, 25), el('span', '', t('菜单栏中的 Volair', 'Volair in the menu bar')));
         body.append(open);
         if (s.stage === 'panel') body.append(fact(t('信息 · 时间对照', 'Information · Time comparison'), t('当地 / 美西', 'Local / Pacific')));
         break;
@@ -614,7 +615,7 @@ function aboutCard(t) {
   const card = el('div', 'demo-visual vi-about');
   card.append(icon(appIcon, 48));
   const text = el('div', 'vi-stack');
-  text.append(el('strong', '', 'Vorsmate'), el('span', 'vi-muted', t('版本 ', 'Version ') + release));
+  text.append(el('strong', '', 'Volair'), el('span', 'vi-muted', t('版本 ', 'Version ') + release));
   card.append(text);
   return card;
 }
@@ -628,13 +629,13 @@ function renderAbout(ctx) {
       }, 'demo-button secondary'));
     } else if (s.view === 'quit') {
       body.append(el('p', '', t('模拟应用已退出，菜单栏图标已移除。', 'The simulated app has quit and its menu bar icon is gone.')),
-        action('about.reopen', t('重新打开 Vorsmate', 'Reopen Vorsmate'), () => { s.view = 'menu'; paint('about.open'); }, 'demo-button primary'));
+        action('about.reopen', t('重新打开 Volair', 'Reopen Volair'), () => { s.view = 'menu'; paint('about.open'); }, 'demo-button primary'));
     } else {
       const menu = el('div', 'demo-list vi-menu');
       menu.setAttribute('role', 'group');
       menu.setAttribute('aria-label', t('更多', 'More'));
-      menu.append(action('about.open', t('关于 Vorsmate', 'About Vorsmate'), () => { s.view = 'about'; paint('about.close'); }, 'demo-choice vi-menu-item'),
-        action('about.quit', t('退出 Vorsmate', 'Quit Vorsmate'), () => {
+      menu.append(action('about.open', t('关于 Volair', 'About Volair'), () => { s.view = 'about'; paint('about.close'); }, 'demo-choice vi-menu-item'),
+        action('about.quit', t('退出 Volair', 'Quit Volair'), () => {
           s.view = 'quit'; paint('about.reopen', t('模拟应用已退出。', 'The simulated app has quit.'));
         }, 'demo-choice vi-menu-item'));
       body.append(menu);
@@ -648,8 +649,51 @@ function renderAbout(ctx) {
     draft.placeholder = t('写下版本、操作和看到的结果…', 'Describe the version, what you did and what happened…');
     draft.value = s.draft ?? '';
     draft.addEventListener('input', () => { s.draft = draft.value; });
-    body.append(el('p', 'vi-muted', '0xTotoroX/vorsmate · GitHub Issues'),
+    body.append(el('p', 'vi-muted', '0xTotoroX/volair · GitHub Issues'),
       field(t('网页内的反馈草稿', 'Feedback draft on this page'), draft));
+  });
+}
+
+function renderShortcuts(ctx) {
+  const { t, state } = ctx;
+  state.modifier ??= 'option';
+  scene(ctx, 'shortcuts', (body, paint) => {
+    body.append(fact(t('截图','Screenshot'), '⌥⇧A'),
+      field(t('窗口拖动触发键','Window drag modifier'), select('shortcuts.modifier', t('触发键','Modifier'),
+        [['option','⌥ Option'],['control','⌃ Control'],['command','⌘ Command'],['shift','⇧ Shift']], state.modifier,
+        value => { state.modifier = value; paint('shortcuts.modifier'); })),
+      action('shortcuts.check', t('检查 Typeless','Check Typeless'), () => {
+        state.checked = true; paint('shortcuts.check', t('示例检查完成','Sample check complete'));
+      },'demo-button secondary'));
+    if (state.checked) body.append(fact('Typeless', t('示例快捷键已就绪','Sample shortcut ready')));
+  });
+}
+function renderAirBrowser(ctx) {
+  const { t, state } = ctx;
+  const bookmarks = [['docs','文档','Docs'],['maps','地图','Maps'],['music','音乐','Music']];
+  state.query ??= '';
+  scene(ctx, 'airBrowser', body => {
+    const input = mark(el('input','vi-input'), 'air.search');
+    input.type = 'search'; input.value = state.query; input.placeholder = t('搜索收藏','Search bookmarks');
+    const list = el('ul','vi-air-links');
+    function filter() {
+      state.query = input.value;
+      const matches = bookmarks.filter(row => row.join(' ').toLowerCase().includes(state.query.trim().toLowerCase()));
+      list.replaceChildren(...matches.map(([,zh,en]) => el('li','',t(zh,en))));
+      if (!matches.length) list.append(el('li','vi-muted',t('没有匹配的收藏','No matching bookmarks')));
+    }
+    input.addEventListener('input',filter); filter();
+    body.append(field(t('新标签页收藏','New tab bookmarks'), input),list);
+  });
+}
+function renderAirObsidian(ctx) {
+  const { t, state } = ctx;
+  state.room ??= 'projects';
+  const rooms = [['projects', t('项目','Projects')],['reading', t('阅读','Reading')]];
+  scene(ctx, 'airObsidian', (body, paint) => {
+    body.append(choices('air.room', t('房间','Room'), rooms, state.room, key => {
+      state.room = key; paint('air.room.' + key);
+    }), fact(t('当前房间','Current room'), rooms.find(([id]) => id === state.room)[1]));
   });
 }
 
@@ -658,26 +702,50 @@ export default [
     id: 'panel', title: ['菜单栏面板', 'Menu bar panel'],
     summary: ['从展翼图标打开总览，横向切换分类，再从「更多」进入设置。', 'Open the overview from the gull icon, move between categories and reach settings from More.'],
     guide: [
-      ['点击菜单栏的 Vorsmate 图标，选择顶部的「信息」「工具」或「系统」。有已启用模块的分类才会显示。', 'Click the Vorsmate menu bar icon. Choose Information (信息), Tools (工具) or System (系统). Categories appear when they contain an enabled module.'],
+      ['点击菜单栏的 Volair 图标，从顶部选择信息、待办、工具或系统。有已启用模块的分类才会显示。', 'Click the Volair menu bar icon. Choose Information, Tasks, Tools or System. Categories appear when they contain an enabled module.'],
       ['在总览上横滚鼠标或用触控板双指左右滑动。一次手势移动一个分类，到边界停止。', 'Scroll horizontally with a mouse or swipe sideways with two fingers on a trackpad. Each gesture moves one category and stops at the end.'],
       ['点右上「更多」进入常用设置。按 Esc 或移开鼠标收起面板，已开启的后台管理会继续。', 'Open More (更多) at the top right for settings. Press Escape or move the pointer away to close the panel. Background management continues.'],
-    ], requirement: ['此样例已开启天气和截图，方便试用三个分类。', 'Weather and Screenshot are enabled in this sample so you can try all three categories.'], render: renderPanel,
+    ], requirement: ['样例已启用待办、天气、GitHub 贡献和截图，可在四个分类间切换。', 'Tasks, Weather, GitHub contributions and Screenshot are enabled here so you can try all four tabs.'], render: renderPanel,
   },
   {
     id: 'modules', title: ['功能模块', 'Modules'],
     summary: ['挑选总览里要显示的模块，在分类内排好顺序，随时恢复默认排列。', 'Choose which modules appear in the overview, arrange each category and restore the default order.'],
     guide: [
       ['在面板右上角选「更多 → 功能模块…」，找到要调整的分类。', 'Open More (更多) → Modules (功能模块…) at the top right of the panel and find a category.'],
-      ['用行末开关启停模块。用上下箭头调整分类内顺序。待办固定在信息页末尾。', 'Use a row’s switch to enable or disable it. The arrows reorder the category. Tasks (待办) stays last in Information.'],
-      ['调整后可点「恢复默认」恢复顺序，已选开关会保留。点左上「Vorsmate」返回总览。', 'After a move, Restore defaults (恢复默认) restores the order and keeps your switches. Choose Vorsmate at the top left to go back.'],
+      ['用行末开关启停模块。用上下箭头调整分类内顺序。启用待办后，顶部会出现独立分类。', 'Use a row’s switch to enable or disable it. The arrows reorder the category. Enabling Tasks adds its own tab.'],
+      ['调整后可点「恢复默认」恢复顺序，已选开关会保留。点左上「Volair」返回总览。', 'After a move, Restore defaults (恢复默认) restores the order and keeps your switches. Choose Volair at the top left to go back.'],
     ], requirement: ['初始显示时间对照和七个系统模块。遥控器需要配套应用，本样例按已安装展示。', 'Time comparison and the seven System modules start enabled. Remote appears when its companion app is present, as in this sample.'], render: renderModules,
   },
   {
-    id: 'login', title: ['登录时启动', 'Open at Login'],
-    summary: ['选择 Vorsmate 是否随登录启动，核对需要系统允许时的开关状态。', 'Choose whether Vorsmate opens when you log in and see how a pending approval affects startup.'],
+    id: 'shortcuts', title: ['快捷键','Shortcuts'],
+    summary: ['在同一处管理截图和窗口拖动的快捷键，也可以检查 Typeless。','Manage screenshot and window drag shortcuts and check Typeless in one place.'],
     guide: [
-      ['从菜单栏打开 Vorsmate，在右上「更多」勾选「登录时启动」。', 'Open Vorsmate from the menu bar, then choose Open at Login (登录时启动) in More (更多).'],
-      ['若面板提示需要允许，点「打开登录项设置」，在 macOS 登录项中允许 Vorsmate。', 'If approval is needed, choose Open Login Items settings (打开登录项设置) and allow Vorsmate in macOS.'],
+      ['点菜单栏图标，在「更多 → 快捷键…」选择要设置的工具。','Open the menu bar panel and choose More → Shortcuts.'],
+      ['修改截图快捷键或窗口拖动的触发键。需要排查听写时，在 Typeless 行点「检查」。','Change the screenshot shortcut or window drag modifier. To troubleshoot dictation, choose Check beside Typeless.']
+    ], render: renderShortcuts,
+  },
+  {
+    id: 'airBrowser', title: ['Air 浏览器扩展','Air for Chromium'],
+    summary: ['在新标签页搜索本机收藏、调整分组顺序，并在同一窗口复用新标签页。','Search local bookmarks, reorder groups and reuse a New Tab in the same window.'],
+    guide: [
+      ['浏览器扩展单独分发为 Air-Browser.zip。解压后在 Chromium 的扩展管理页加载该目录。','The extension ships separately as Air-Browser.zip. Extract it and load the folder from Chromium’s extensions page.'],
+      ['打开一个新标签页查看收藏和分组。升级解压版时沿用原有扩展目录和浏览器配置。','Open a new tab to see your bookmarks and groups. When upgrading an unpacked copy, keep its directory and browser profile.']
+    ], requirement: ['属于 Volair 1.0 的配套项目，独立安装。','A Volair 1.0 companion, installed separately.'], render: renderAirBrowser,
+  },
+  {
+    id: 'airObsidian', title: ['Air Obsidian 插件','Air for Obsidian'],
+    summary: ['在笔记库内切换房间、复用标签，或将笔记和文件夹拖给 Codex。','Switch rooms, reuse tabs and drag notes or folders from a vault into Codex.'],
+    guide: [
+      ['Air-Obsidian.zip 独立分发。在目标笔记库安装后，到 Obsidian 的第三方插件中启用 Air。','Air-Obsidian.zip is distributed separately. Install it in the target vault and enable Air under Community plugins.'],
+      ['打开 Air 切换房间。升级已有 Chibi 时使用随项目提供的迁移安装方式，可保留房间顺序、工作区标签和快捷键。','Open Air to switch rooms. Use the project’s migration installer when upgrading from Chibi to keep room order, workspace tabs and shortcuts.']
+    ], requirement: ['需要 Obsidian 与目标笔记库。','Requires Obsidian and a vault.'], render: renderAirObsidian,
+  },
+  {
+    id: 'login', title: ['登录时启动', 'Open at Login'],
+    summary: ['选择 Volair 是否随登录启动，核对需要系统允许时的开关状态。', 'Choose whether Volair opens when you log in and see how a pending approval affects startup.'],
+    guide: [
+      ['从菜单栏打开 Volair，在右上「更多」勾选「登录时启动」。', 'Open Volair from the menu bar, then choose Open at Login (登录时启动) in More (更多).'],
+      ['若面板提示需要允许，点「打开登录项设置」，在 macOS 登录项中允许 Volair。', 'If approval is needed, choose Open Login Items settings (打开登录项设置) and allow Volair in macOS.'],
       ['回到同一个菜单取消勾选，即可关闭登录启动。', 'Clear the same menu item to turn automatic launch off.'],
     ], requirement: ['正式应用由用户主动注册登录项。待系统允许时，菜单开关仍显示已勾选。', 'You enable the login item yourself in the release app. Its switch stays checked while macOS approval is pending.'], render: renderLogin,
   },
@@ -691,20 +759,20 @@ export default [
     ], requirement: ['正式版分别验证更新清单与安装包签名。v0.3.2 及以前需先手动安装一次 v0.4.0 或更高版本。', 'The release app verifies both the feed and the package. For v0.3.2 or earlier, manually install v0.4.0 or later once.'], render: renderUpdates,
   },
   {
-    id: 'install', title: ['安装 Vorsmate', 'Install Vorsmate'],
+    id: 'install', title: ['安装 Volair', 'Install Volair'],
     summary: ['核对系统与处理器，练习把应用从磁盘镜像拖到「应用程序」，再从菜单栏打开。', 'Check your Mac’s compatibility, copy the app from its disk image to Applications, then open its menu bar panel.'],
     guide: [
-      ['从仓库 README 的下载入口进入 GitHub Releases，取得 Vorsmate-0.7.0.dmg。', 'Follow Download (下载) in the project README to GitHub Releases and get Vorsmate-0.7.0.dmg.'],
-      ['打开磁盘镜像，把 Vorsmate.app 拖入「应用程序」。', 'Open the disk image and drag Vorsmate.app into Applications (应用程序).'],
-      ['从「应用程序」启动 Vorsmate，再点菜单栏的展翼图标。', 'Launch Vorsmate from Applications, then click the gull icon in the menu bar.'],
-    ], requirement: ['Vorsmate 需要 macOS 14 或更高版本。Apple 芯片与 Intel 机型共用一个 Universal 安装包，应用界面为简体中文。', 'Vorsmate requires macOS 14 or later. Apple silicon and Intel Macs use the same Universal disk image. The app interface is in Simplified Chinese.'], render: renderInstall,
+      ['在项目发布页确认版本并下载对应 DMG。此处演练的是 Volair 1.0。', 'Check the version on the project’s Releases page and download its DMG. This walkthrough uses the Volair 1.0 sample.'],
+      ['打开磁盘镜像，把 Volair.app 拖入「应用程序」。', 'Open the disk image and drag Volair.app into Applications (应用程序).'],
+      ['从「应用程序」启动 Volair，再点菜单栏的展翼图标。', 'Launch Volair from Applications, then click the gull icon in the menu bar.'],
+    ], requirement: ['Volair 需要 macOS 14 或更高版本。Apple 芯片与 Intel 机型共用一个 Universal 安装包，应用界面为简体中文。', 'Volair requires macOS 14 or later. Apple silicon and Intel Macs use the same Universal disk image. The app interface is in Simplified Chinese.'], render: renderInstall,
   },
   {
     id: 'about', title: ['关于与退出', 'About and quit'],
-    summary: ['查看版本、退出 Vorsmate，或找到 README 中的反馈入口。', 'Look up your version, quit Vorsmate or find the project’s feedback channel in the README.'],
+    summary: ['查看版本、退出 Volair，或找到 README 中的反馈入口。', 'Look up your version, quit Volair or find the project’s feedback channel in the README.'],
     guide: [
-      ['在菜单栏面板打开「更多 → 关于 Vorsmate」，查看版本后关闭关于窗口。', 'Open More (更多) → About Vorsmate (关于 Vorsmate) in the panel to check the version, then close the About window.'],
-      ['需要退出时，在「更多」选择「退出 Vorsmate」。之后可从「应用程序」重新打开。', 'Choose Quit Vorsmate (退出 Vorsmate) in More to quit. You can reopen it from Applications.'],
+      ['在菜单栏面板打开「更多 → 关于 Volair」，查看版本后关闭关于窗口。', 'Open More (更多) → About Volair (关于 Volair) in the panel to check the version, then close the About window.'],
+      ['需要退出时，在「更多」选择「退出 Volair」。之后可从「应用程序」重新打开。', 'Choose Quit Volair (退出 Volair) in More to quit. You can reopen it from Applications.'],
       ['要反馈问题，在仓库 README 顶部点「问题反馈」进入 GitHub Issues，附上版本和复现步骤。', 'To report a problem, use Issues (问题反馈) at the top of the project README. Include the version and steps to reproduce it.'],
     ], render: renderAbout,
   },

@@ -30,7 +30,7 @@ export const localized = pair => t(...pair);
 function updateLanguage() {
   lang = preferredLanguage();
   document.documentElement.lang = t('zh-CN', 'en');
-  document.title = t('Vorsmate · 原生 Mac 菜单栏工具', 'Vorsmate · Native Mac menu bar tools');
+  document.title = t('Volair · 原生 Mac 菜单栏工具', 'Volair · Native Mac menu bar tools');
   description.content = t(originalDescription, description.dataset.enContent);
   for (const [node, chinese] of labels) node.textContent = t(chinese, node.dataset.en);
   for (const {node, name, zh, en} of attributes) node.setAttribute(name, t(zh, en));

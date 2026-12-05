@@ -95,7 +95,7 @@ textarea.vi-input { resize: vertical; }
 #scene-mount:has(> [data-vm-scene="panel"]) {
   padding: 0 0 16px; overflow: hidden; background: #667d85 url("../assets/coast.webp") 55% 55% / cover;
 }
-.vi-menubar { display: grid; grid-template-columns: 1fr auto 1fr; padding-inline: 12px; background: var(--surface); }
+.vi-menubar { display: grid; grid-template-columns: 1fr auto 1fr; padding-inline: 12px; background: transparent; }
 .vi-menubar > .vi-muted { grid-column: 1; grid-row: 1; }
 .vi-scene .vi-menubar-button { grid-column: 2; grid-row: 1; gap: 8px; min-height: 29px; border: 0; background: transparent; }
 .vi-menubar-button[aria-expanded=true] { background: var(--panel-inline); }
@@ -173,3 +173,9 @@ textarea.vi-input { resize: vertical; }
 @media (prefers-reduced-transparency: reduce) {
   .vi-popover .vi-list { background: var(--raised); }
 }
+
+.vi-heatmap { --cell: clamp(8px, 1.15vw, 12px); display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, var(--cell)); grid-auto-columns: var(--cell); gap: 3px; max-width: 100%; overflow-x: auto; padding: 4px; }
+.vi-day { border: 0; padding: 0; border-radius: 2px; background: var(--soft); }
+.vi-day[data-level="1"] { background: color-mix(in srgb, var(--raised) 68%, #25874a); }
+.vi-day[data-level="2"] { background: #58ad77; } .vi-day[data-level="3"] { background: #2b8750; } .vi-day[data-level="4"] { background: #155e37; }
+.vi-contribution-reading { display: block; margin: 4px; color: var(--muted); font-size: 13px; }

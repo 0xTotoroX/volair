@@ -24,7 +24,7 @@ export function symbol(name) {
 }
 
 const icons = {
-  time:'clock',weather:'weather',markets:'market',tasks:'check',inputSource:'keys',audioInput:'mic',audioOutput:'sound',
+  githubContributions:'github',shortcuts:'keys',airBrowser:'drive',airObsidian:'list',time:'clock',weather:'weather',markets:'market',tasks:'tasks',inputSource:'keys',audioInput:'mic',audioOutput:'sound',
   fan:'fan',quickShutdown:'sunset',unattendedAuth:'shield',keepAwake:'sun',remote:'remote',translate:'crop',
   windowDrag:'move',missionControlClose:'closewindow',coverArchive:'music',openList:'drive',moleCleanup:'clean',
   panel:'window',modules:'list',login:'login',updates:'update',install:'download',about:'info'
