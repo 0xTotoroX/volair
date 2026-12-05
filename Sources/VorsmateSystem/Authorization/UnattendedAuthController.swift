@@ -370,7 +370,7 @@ public final class UnattendedAuthController: ObservableObject {
         statusBannerMessage = nil
         accessibilityTrusted = driver.isAccessibilityTrusted()
         guard accessibilityTrusted else {
-            errorMessage = isRestore ? "恢复前需授予 Vorsmate 辅助功能权限。" : "开启前需授予 Vorsmate 辅助功能权限。"
+            errorMessage = isRestore ? "恢复前需授予 Volair 辅助功能权限。" : "开启前需授予 Volair 辅助功能权限。"
             return false
         }
         return true
@@ -393,7 +393,7 @@ public final class UnattendedAuthController: ObservableObject {
         }
         accessibilityTrusted = driver.isAccessibilityTrusted()
         guard accessibilityTrusted else {
-            errorMessage = "恢复前需授予 Vorsmate 辅助功能权限。"
+            errorMessage = "恢复前需授予 Volair 辅助功能权限。"
             schedulePendingExpiry()
             scheduleAutoResumeRetry()
             return
