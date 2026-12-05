@@ -35,7 +35,11 @@ const directories = {
   guide: { search: get('home-search'), list: get('home-feature-list'), count: get('home-count'), empty: get('home-empty') },
   start: { search: get('guide-search'), list: get('feature-list'), count: get('search-count'), empty: get('no-results') }
 };
-const aliases = { '#clock': '#guide-time', '#time': '#guide-time', '#get': '#install', '#all-modules': '#guide' };
+const aliases = {
+  '#mic': '#top', '#demo': '#top', '#get': '#download', '#features': '#guide', '#all-modules': '#guide',
+  '#clock': '#guide-time', '#time': '#guide-time', '#unattended': '#guide-unattendedAuth',
+  '#capture': '#guide-translate', '#mic-order': '#guide-audioInput', '#remote-preview': '#guide-remote'
+};
 let route = null;
 let selected = null;
 let cleanups = [];
@@ -98,13 +102,18 @@ function releaseScene() {
 }
 function renderScene(keepFocus=false) {
   const feature=entries.get(selected).feature;
-  if(!states.has(selected)) states.set(selected,{});
   const focusables='button,input,select,textarea,a[href],[tabindex="0"]';
   const active=document.activeElement;
   const oldIndex=keepFocus && mount.contains(active) ? [...mount.querySelectorAll(focusables)].indexOf(active) : -1;
   const id=selected;
   releaseScene();
   mount.replaceChildren();
+  mount.closest('.demo-surface').hidden = !feature.render;
+  if (!feature.render) {
+    delete mount.dataset.scene;
+    return;
+  }
+  if(!states.has(selected)) states.set(selected,{});
   mount.dataset.scene=id;
   feature.render({
     mount,lang,t,state:states.get(id),
@@ -141,7 +150,7 @@ function renderDetail(keepFocus = false) {
 function paintLibrary(keepFocus = false) {
   const { id, scope } = route;
   const back = get('guide-back');
-  back.href = id ? '#' + scope : (homeOrigin ? (homeOrigin.hash || '#top') : '#install');
+  back.href = id ? '#' + scope : (homeOrigin ? (homeOrigin.hash || '#top') : '#guide');
   get('back-label').textContent = id ? (scope === 'guide' ? t('返回功能总览', 'All features')
     : t('返回使用入门', 'Getting started')) : t('返回首页', 'Back to overview');
   const heading = id ? 'feature-title' : 'library-title';
@@ -175,7 +184,6 @@ function showLocation() {
   route = next;
   selected = next?.id ?? null;
   library.hidden = !next;
-  get('library-footer').hidden = !next;
   landing.hidden = Boolean(next);
   if (next) {
     paintLibrary();
@@ -186,7 +194,6 @@ function showLocation() {
   } else {
     document.querySelector('.skip-link').href = '#product';
     const target = get(canonical.slice(1));
-    if (canonical === '#mic') window.dispatchEvent(new Event('vorsmate-home-shown'));
     const restored = canonical === '#guide' && previous?.scope === 'guide' && restoreIndex('guide');
     if (target && !restored) {
       target.scrollIntoView({ block: 'start' });

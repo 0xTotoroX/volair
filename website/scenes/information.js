@@ -362,23 +362,11 @@ function renderContributions(ctx) {
   const { state, t } = ctx;
   state.expanded ??= true;
   scene(ctx, 'githubContributions', (body, paint) => {
-    body.append(disclosure('github.summary', t('GitHub 贡献', 'GitHub contributions'), overviewReading('githubContributions', state, t), state.expanded,
+    const total = t(contributionTotal + ' 次贡献', contributionTotal + ' contributions');
+    body.append(disclosure('github.summary', t('GitHub 贡献', 'GitHub contributions'), total, state.expanded,
       () => { state.expanded = !state.expanded; paint('github.summary'); }));
     if (state.expanded) renderContributionCalendar({ ...ctx, mount: body });
   });
-}
-
-export function overviewReading(id, state, t) {
-  if (id === 'githubContributions') return t(contributionTotal + ' 次贡献', contributionTotal + ' contributions');
-  if (id === 'time') {
-    const ms = state.instant ?? Date.now();
-    return clockParts(ms, localZone()).time + ' / ' + clockParts(ms, state.zone ?? PACIFIC).time;
-  }
-  if (id === 'weather') {
-    const city = cities[state.city ?? 'shanghai'];
-    return t(...city.name) + ' · ' + city.temp + ' °C';
-  }
-  return t('纳指 100 · SOL · 美元汇率', 'NDX · SOL · USD/CNY');
 }
 
 function renderWeather(ctx) {
