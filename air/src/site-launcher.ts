@@ -59,10 +59,10 @@ export function mountLauncher(root: HTMLElement) {
     directory.hidden = open;
     refreshField();
   });
-  const header = el("header", {}, [el("h1", {}, [
-    el("span", { className: "air-wordmark", text: "Air" }),
-    el("img", { attrs: { src: "./icons/48.png", width: "26", height: "26", alt: "" } }),
-  ]), search.toggle]);
+  const header = el("header", {}, [
+    el("h1", { className: "air-wordmark", text: "Air" }),
+    search.toggle,
+  ]);
   const page = el("main", { className: "launcher" }, [header, search.panel, directory, status]);
   root.replaceChildren(page);
   const refreshField = mountSiteField(page);
