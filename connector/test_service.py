@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from unittest.mock import Mock
 
 from .backend import ConnectorError
 from .server import Connector
@@ -45,6 +46,16 @@ class MemoryStore:
                 result['layout'] = self.layout
             return result
         item_id = payload.get('id')
+        if op == 'remove-checked':
+            item = self.items.get(item_id)
+            if item is None:
+                raise ConnectorError(404, 'missing')
+            if (item['readOnly'] or item['recurring'] or item['calendarId'] != payload['calendarID']
+                    or any(item[k] != v for k, v in payload['identity'].items())
+                    or any(item['fields'][k] != v for k, v in payload['expected'].items())):
+                raise ConnectorError(409, 'changed')
+            del self.items[item_id]
+            return {'id': item_id, 'deleted': True}
         if item_id:
             item = self.items[item_id]
             if item['readOnly']:
@@ -112,6 +123,28 @@ class ConnectorTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_section_pruning_requires_fresh_membership_and_includes_completed_items(self):
+        section = str(uuid.uuid4())
+        item = {'id': str(uuid.uuid4()), 'section_id': section, 'completed': True}
+        calendar = {'id': LIST, 'sections': [{'id': section}], 'items': [item], 'writable': True}
+        tree = {'accounts': [{'lists': [calendar]}], 'section_membership_fresh': False}
+        self.server.tree = Mock(return_value=tree)
+        self.server.hierarchy.call = Mock()
+        self.server.native.request = Mock(return_value={'removedSection': section})
+        request = {'op': 'pruneEmptySection', 'listId': LIST, 'sectionId': section}
+        self.assertEqual(self.request('sync', request)[0], 409)
+        tree['section_membership_fresh'] = True
+        self.assertEqual(self.request('sync', request), (200, {'occupied': True}))
+        self.server.hierarchy.call.assert_not_called()
+        item['section_id'] = None
+        self.server.hierarchy.call.return_value = {'memberships': {LIST.lower(): {item['id']: section}}}
+        self.assertEqual(self.request('sync', request), (200, {'occupied': True}))
+        self.server.native.request.assert_not_called()
+        self.server.hierarchy.call.return_value = {'memberships': {LIST.lower(): {}}}
+        self.assertEqual(self.request('sync', request), (200, {'removedSection': section}))
+        self.server.native.request.assert_called_once_with({'op': 'prune-empty-section',
+            'calendarID': LIST, 'sectionID': section, 'itemIDs': [item['id']]})
+
     def test_two_clients_share_the_object_and_field_preflight(self):
         code, first = self.request('items', {'title': 'Initial', 'list_id': LIST})
         self.assertEqual(code, 200)
@@ -131,6 +164,27 @@ class ConnectorTests(unittest.TestCase):
         self.assertTrue(item['completed'])
         self.assertEqual(item['title'], 'Changed from Palboo')
         self.assertEqual(self.native.writes, 3)
+
+    def test_checked_removal_requires_exact_current_identity_and_fields(self):
+        bindings = {'calendarId': LIST}
+        _, one = self.request('items', {'title': 'Delete this', 'list_id': LIST})
+        _, other = self.request('items', {'title': 'Keep this', 'list_id': LIST})
+        _, snapshot = self.request('sync', {'op': 'snapshot', 'bindings': bindings})
+        prior = next(row for row in snapshot['reminders'] if row['id'] == one['id'])
+        intent = {'taskId': 'test', 'action': 'deleteBoth', 'expected': prior, 'desired': prior['fields']}
+        request = {'op': 'write', 'bindings': {'calendarId': READ_ONLY}, 'intent': intent}
+        self.assertEqual(self.request('sync', request)[0], 409)
+        request['bindings'] = bindings
+        self.native.items[one['id']]['fields']['notes'] = 'Concurrent change'
+        self.assertEqual(self.request('sync', request)[0], 409)
+        self.assertIn(one['id'], self.native.items)
+        self.native.items[one['id']]['fields']['notes'] = prior['fields']['notes']
+        self.native.items[one['id']]['externalId'] = 'different'
+        self.assertEqual(self.request('sync', request)[0], 409)
+        self.native.items[one['id']]['externalId'] = prior['externalId']
+        self.assertEqual(self.request('sync', request), (200, {'id': one['id'], 'deleted': True}))
+        self.assertEqual(self.request('sync', request)[0], 404)
+        self.assertEqual(list(self.native.items), [other['id']])
 
     def test_lost_response_does_not_duplicate_either_clients_create(self):
         self.native.fail_after_create = True
