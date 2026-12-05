@@ -309,7 +309,67 @@ const cities = {
   tokyo: { name: ['东京', 'Tokyo'], region: ['日本', 'Japan'], sky: ['阴', 'Overcast'], temp: 20, low: 16, high: 22, at: '2026-05-21T07:00:00Z' },
 };
 
+// Local sample days, shared by the overview and the standalone guide.
+const lastDay = new Date();
+const todayUTC = Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth(), lastDay.getUTCDate());
+const contributionDays = Array.from({ length: 365 }, (_, index) => {
+  const date = new Date(todayUTC - (364 - index) * 86_400_000);
+  const count = (index * 13 + Math.floor(index / 7) * 5) % 17;
+  return { date, count: count < 8 ? 0 : count - 7 };
+});
+const contributionTotal = contributionDays.reduce((sum, day) => sum + day.count, 0);
+
+export function renderContributionCalendar(ctx) {
+  const { t, state, mount } = ctx;
+  const format = new Intl.DateTimeFormat(ctx.lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const reading = el('output', 'vi-contribution-reading');
+  const grid = el('div', 'vi-heatmap');
+  const cells = [];
+  function label(day) {
+    return format.format(day.date) + ' · ' + t(day.count + ' 次贡献', day.count + (day.count === 1 ? ' contribution' : ' contributions'));
+  }
+  function selectDay(index, focus = false) {
+    if (cells[state.day]) cells[state.day].tabIndex = -1;
+    state.day = index;
+    cells[index].tabIndex = 0;
+    reading.textContent = label(contributionDays[index]);
+    if (focus) cells[index].focus();
+  }
+  const offset = contributionDays[0].date.getUTCDay();
+  for (let blank = 0; blank < offset; blank++) grid.append(el('span'));
+  contributionDays.forEach((day, index) => {
+    const cell = action('github.day.' + index, '', () => selectDay(index), 'vi-day');
+    cell.tabIndex = -1;
+    cell.title = label(day);
+    cell.setAttribute('aria-label', cell.title);
+    cell.dataset.level = day.count ? Math.min(4, Math.ceil(day.count / 2.5)) : 0;
+    cell.addEventListener('pointerenter', () => { reading.textContent = cell.title; });
+    cell.addEventListener('focus', () => selectDay(index));
+    cell.addEventListener('keydown', e => {
+      const deltas = { ArrowRight: 7, ArrowLeft: -7, ArrowUp: -1, ArrowDown: 1, Home: -index, End: 364 - index };
+      if (!(e.key in deltas)) return;
+      e.preventDefault();
+      selectDay(Math.max(0, Math.min(364, index + deltas[e.key])), true);
+    });
+    cells.push(cell);
+    grid.append(cell);
+  });
+  grid.addEventListener('pointerleave', () => { reading.textContent = label(contributionDays[state.day]); });
+  mount.append(grid, reading);
+  selectDay(state.day ?? 364);
+}
+function renderContributions(ctx) {
+  const { state, t } = ctx;
+  state.expanded ??= true;
+  scene(ctx, 'githubContributions', (body, paint) => {
+    body.append(disclosure('github.summary', t('GitHub 贡献', 'GitHub contributions'), overviewReading('githubContributions', state, t), state.expanded,
+      () => { state.expanded = !state.expanded; paint('github.summary'); }));
+    if (state.expanded) renderContributionCalendar({ ...ctx, mount: body });
+  });
+}
+
 export function overviewReading(id, state, t) {
+  if (id === 'githubContributions') return t(contributionTotal + ' 次贡献', contributionTotal + ' contributions');
   if (id === 'time') {
     const ms = state.instant ?? Date.now();
     return clockParts(ms, localZone()).time + ' / ' + clockParts(ms, state.zone ?? PACIFIC).time;
@@ -465,7 +525,7 @@ const taskTitles = {
   lens: ['带上备用镜头', 'Pack the spare lens'],
 };
 
-function renderTasks(ctx) {
+export function renderTasks(ctx) {
   const { state: s, t } = ctx;
   s.items ??= [
     { id: 'proof', project: 'studio' }, { id: 'paper', project: 'studio' }, { id: 'lens', project: 'field' },
@@ -577,12 +637,20 @@ export default [
     ], requirement: ['默认关闭。正式版展开后分别读取三个数据源，无需账号。', 'Off by default. Expanding the module reads three independent sources. No account is required.'], render: renderMarkets,
   },
   {
+    id: 'githubContributions', title: ['GitHub 贡献', 'GitHub contributions'],
+    summary: ['按天查看近一年的贡献，点选或悬停可读当天的次数。', 'Explore a year of GitHub contributions and inspect an individual day.'],
+    guide: [
+      ['在本机 GitHub CLI 登录后，到「更多 → 功能模块…」启用「GitHub 贡献」。', 'Sign in to GitHub CLI on your Mac, then enable GitHub contributions in More → Modules.'],
+      ['在「信息」点标题展开日历，将指针移到某一天查看贡献次数。', 'In Information, click the title to expand the calendar. Hover over a day to see its contribution count.'],
+    ], requirement: ['默认关闭。网页使用示例贡献记录。', 'Off by default. The website displays sample contributions.'], render: renderContributions,
+  },
+  {
     id: 'tasks', title: ['待办', 'Tasks'],
     summary: ['在项目清单旁新增待办，点标题改名，点圆圈完成。', 'Add a reminder to its project, click a title to rename it, or check the circle to complete it.'],
     guide: [
-      ['在「更多 → 功能模块…」启用「待办」，从「信息」页最下方进入。', 'Enable Tasks (待办) under More (更多) → Modules (功能模块…), then open it at the bottom of Information (信息).'],
+      ['在「更多 → 功能模块…」启用「待办」，点顶部「待办」直接查看清单。', 'Enable Tasks (待办) under More (更多) → Modules (功能模块…), then open the Tasks tab to see your lists.'],
       ['若提示连接，点「打开连接器」并允许读取提醒事项。详情按 Project 分组中的项目列出待办。', 'If prompted, choose Open connector (打开连接器) and allow Reminders access. The detail view shows lists from the Project group.'],
       ['点项目名旁的「＋」新增，点标题原地编辑。回车保存，Esc 取消，左侧圆圈用于完成。', 'Choose + beside a project to add a task, or click an existing title to edit it. Return saves, Escape cancels, and the circle completes the task.'],
-    ], requirement: ['默认关闭。实机需要单独安装提醒事项连接器并授权。v0.7.0 配套连接器要求 Apple Silicon 和 macOS 27.2 或更高版本。', 'Off by default. Install the separate Reminders Connector and grant access. The connector documented for v0.7.0 requires Apple silicon and macOS 27.2 or later.'], render: renderTasks,
+    ], requirement: ['Volair 1.0 内置提醒事项连接器，首次使用需允许访问提醒事项。只读清单可查看。', 'Volair 1.0 includes the Reminders connector. Grant Reminders access on first use. Read-only lists can be viewed.'], render: renderTasks,
   },
 ];

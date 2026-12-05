@@ -117,8 +117,24 @@ function route(s) {
   else s.current = s.order.find(id => s.online[id]);
 }
 
+function choiceMenu(key, label, options, value, change, disabled = false) {
+  const row = el('label', 'sys-field sys-inline-field', label);
+  const menu = el('select', 'sys-select');
+  menu.dataset.action = key;
+  menu.disabled = disabled;
+  for (const [id, title] of options) {
+    const option = el('option', '', title);
+    option.value = id;
+    menu.append(option);
+  }
+  menu.value = value;
+  menu.addEventListener('change', () => change(menu.value));
+  row.append(menu);
+  return row;
+}
+
 function modes(t, s, paint) {
-  return choices('mode', t('管理模式', 'Management mode'), [
+  return choiceMenu('mode', t('管理模式', 'Management mode'), [
     ['off', t('关闭', 'Off')], ['auto', t('自动', 'Automatic')], ['locked', t('锁定', 'Locked')]
   ], s.mode, id => {
     s.mode = id;
@@ -374,9 +390,9 @@ function fanDemo(ctx) {
 
     if (!s.helper) body.append(action('enable-helper', t('启用调速（模拟）', 'Enable fan control (demo)'), () => {
       s.helper = true;
-      paint('profile-auto');
+      paint('profile');
     }, 'primary'));
-    body.append(choices('profile', t('风扇模式', 'Fan mode'), fanProfiles.map(([id, title]) => [id, t(...title)]),
+    body.append(choiceMenu('profile', t('风扇模式', 'Fan mode'), fanProfiles.map(([id, title]) => [id, t(...title)]),
       s.profile, id => { s.profile = id; paint(); }, !s.helper));
     if (s.profile === 'custom') {
       const label = el('label', 'sys-field');
@@ -419,6 +435,8 @@ function fanDemo(ctx) {
 const shutdownApps = [
   ['notes', ['松纸笔记', 'Pine Notes']], ['player', ['潮汐播放器', 'Tide Player']], ['canvas', ['墨线画板', 'Inkpad Studio']]
 ];
+const shutdownCountdownSeconds = 10;
+
 function shutdownDemo(ctx) {
   const { t, state: s } = ctx;
   const title = id => id === 'restart' ? t('重启', 'Restart') : t('关机', 'Shut down');
@@ -443,12 +461,12 @@ function shutdownDemo(ctx) {
     visual.append(clock);
     const ticks = el('div', 'sys-ticks');
     ticks.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 5; i++) ticks.append(el('i'));
+    for (let i = 0; i < shutdownCountdownSeconds; i++) ticks.append(el('i'));
     visual.append(ticks);
     body.append(visual);
     function cancel() {
       if (Date.now() >= s.until) settle();
-      else { s.until = null; s.result = 'cancelled'; }
+      else { s.until = null; s.result = null; }
       paint(s.operation);
     }
     if (counting) {
@@ -460,7 +478,7 @@ function shutdownDemo(ctx) {
         }
       }
       // Keep a pressed Cancel button in the DOM as the clock ticks. Reconcile the
-      // absolute deadline on remount, even if this scene was closed for all five seconds.
+      // absolute deadline on remount, even if this scene was closed for the full countdown.
       let timer;
       function tick(stamp) {
         const ms = s.until - stamp;
@@ -486,7 +504,7 @@ function shutdownDemo(ctx) {
 
     const start = id => {
       s.operation = id;
-      s.until = Date.now() + 5000;
+      s.until = Date.now() + shutdownCountdownSeconds * 1000;
       s.options = false;
       s.result = null;
       paint('cancel');
@@ -514,7 +532,6 @@ function shutdownDemo(ctx) {
     body.append(section, settings, controls(
       action('shutdown', t('模拟关机', 'Simulate shutdown'), () => start('shutdown'), s.force && selected > 0 ? 'destructive' : 'primary'),
       action('restart', t('模拟重启', 'Simulate restart'), () => start('restart'))));
-    if (s.result === 'cancelled') return t('已取消' + name + '。应用勾选与关机选项已保留。', 'Cancelled the ' + operationName + '. Your app choices and options are saved.');
     if (s.result === 'blocked') return t('墨线画板仍有未存文稿，模拟' + name + '已停止。', 'Inkpad Studio kept its document open. The simulated ' + operationName + ' stopped.');
     if (s.result === 'done') {
       const windows = s.noWindows ? t('下次开机不恢复窗口。', 'Windows will stay closed on next login.') : t('窗口恢复沿用系统设置。', 'Window reopening follows the system setting.');
@@ -522,7 +539,7 @@ function shutdownDemo(ctx) {
     }
     return selected < shutdownApps.length
       ? t('未勾选的应用留到系统关机或重启时退出。', 'Unchecked apps quit with macOS at shutdown or restart.')
-      : t('勾选要提前退出的应用，再试一次五秒倒计时。', 'Choose which apps quit first, then try the five-second countdown.');
+      : t('勾选要提前退出的应用，再试一次十秒倒计时。', 'Choose which apps quit first, then try the 10-second countdown.');
   });
 }
 
@@ -617,27 +634,45 @@ function authDemo(ctx) {
   const clockText = value => formatter.format(value);
   scene(ctx, 'unattendedAuth', {
     choice: 'duration', duration: '30', custom: '45', lastCustom: '45', exact: '2026-04-16T09:45',
-    now: demoMorning, end: null, phase: 'off', restore: false, request: 'none', notice: null
+    now: demoMorning, end: null, phase: 'off', request: 'none', notice: null
   }, (body, paint) => {
     const on = s.phase === 'on';
     const confirming = s.phase === 'confirm';
     function close(reason) {
       s.phase = 'off';
-      s.restore = false;
       s.end = null;
       s.request = 'none';
       s.notice = reason;
     }
-    const reopen = action('relaunch', t('模拟重开应用', 'Simulate relaunch'), () => {
-      const offer = on || s.restore;
-      close('relaunch');
-      s.restore = offer;
+    function relaunch(locked) {
+      s.request = 'none';
       if (s.duration === 'custom') s.custom = s.lastCustom;
-      paint();
+      if (!on) close('relaunch');
+      else if (s.end !== null && s.now >= s.end) close('expired');
+      else {
+        s.phase = locked ? 'waiting' : 'on';
+        s.notice = 'resumed';
+      }
+      paint(locked ? 'unlock' : 'relaunch');
+    }
+    const reopen = action('relaunch', t('模拟重开应用', 'Simulate relaunch'), () => relaunch(false));
+    const expire = action('expire', t('推进到截止时刻', 'Jump to deadline'), () => {
+      s.now = s.end;
+      close('expired');
+      paint('enable');
     });
     const status = on ? t('已开启', 'On') : confirming ? t('待本人确认', 'Awaiting your confirmation')
-      : s.restore ? t('待恢复', 'Ready to restore') : t('关闭', 'Off');
+      : s.phase === 'waiting' ? t('等待解锁', 'Waiting for unlock') : t('关闭', 'Off');
     body.append(reading(t('授权会话', 'Authorization session'), status));
+    if (s.phase === 'waiting') {
+      if (s.end !== null) body.append(reading(t('原截止时刻', 'Original deadline'), clockText(s.end)));
+      const buttons = controls(action('unlock', t('模拟解锁', 'Simulate unlock'), () => {
+        s.phase = 'on'; s.notice = 'resumed'; paint('relaunch');
+      }, 'primary'), action('stay-off', t('保持关闭', 'Keep off'), () => { close('manual'); paint('enable'); }));
+      if (s.end !== null) buttons.append(expire);
+      body.append(buttons);
+      return t('锁屏时重开会等到解锁，原截止时间仍然有效。', 'When the app reopens on a locked Mac, the session waits for unlock. Its original deadline still applies.');
+    }
     if (on) {
       if (s.end === null) {
         body.append(el('div', 'demo-visual sys-session', t('手动关闭', 'Open until you turn it off')));
@@ -660,20 +695,18 @@ function authDemo(ctx) {
         }));
       }
       const stop = action('disable', t('关闭会话', 'Turn session off'), () => { close('manual'); paint('enable'); });
-      const footer = controls(stop, reopen);
-      if (s.end !== null) footer.append(action('expire', t('推进到截止时刻', 'Jump to deadline'), () => {
-        s.now = s.end;
-        close('expired');
-        paint('enable');
-      }));
+      const footer = controls(stop, reopen, action('relaunch-locked', t('模拟锁屏时重开', 'Relaunch while locked'), () => relaunch(true)));
+      if (s.end !== null) footer.append(expire);
       body.append(request, footer);
       if (s.request === 'pending') return t('示例请求已留给本人处理。', 'The sample request is waiting for your decision.');
       if (s.request === 'reviewed') return t('已记录本人确认。会话仍在运行。', 'Your review was recorded. The demo session is still on.');
+      if (s.notice === 'resumed') return s.end === null
+        ? t('已自动续用，会话仍不设截止。', 'The session resumed automatically with no deadline.')
+        : t('已自动续用，仍在原截止时刻结束。', 'The session resumed automatically and will end at its original deadline.');
       return t('演示会话已开启。可试一次本人确认或重开应用。', 'The demo session is on. Try a manual review or relaunch the app.');
     }
 
-    const begin = action(s.restore ? 'restore' : 'enable',
-      s.restore ? t('恢复', 'Restore') : t('开启演示会话', 'Start demo session'), () => {
+    const begin = action('enable', t('开启演示会话', 'Start demo session'), () => {
         s.phase = 'confirm';
         s.notice = null;
         paint('confirm');
@@ -683,21 +716,16 @@ function authDemo(ctx) {
       body.append(controls(action('confirm', t('本人确认开启', 'Confirm demo session'), () => {
         s.end = deadline(s);
         s.phase = 'on';
-        s.restore = false;
         s.request = 'none';
         paint('sample-request');
       }, 'primary'), action('cancel-enable', t('取消开启', 'Cancel start'), () => {
         s.phase = 'off';
         s.notice = 'cancelled';
-        paint(s.restore ? 'restore' : 'enable');
+        paint('enable');
       })));
       return t('请本人确认是否开始这次演示会话。', 'Confirm that you want to start this demo session.');
     }
-    const buttons = controls(begin);
-    if (s.restore) buttons.append(action('stay-off', t('保持关闭', 'Keep off'), () => { close('manual'); paint('enable'); }));
-    buttons.append(reopen);
-    body.append(buttons);
-    if (s.restore) return t('上次开着退出。点「恢复」可按记住的截止设置开始新会话。', 'You quit with a session on. Restore starts a new one using your saved deadline choice.');
+    body.append(controls(begin, reopen));
     if (s.notice === 'expired') return t('已到截止时间，会话已关闭。', 'The deadline was reached. The session is off.');
     if (s.notice === 'relaunch') return t('应用已重开，截止设置已保留。', 'The app reopened with your deadline choice saved.');
     if (s.notice === 'cancelled') return t('已取消开启。', 'Session start cancelled.');
@@ -749,7 +777,7 @@ export default [
     id: 'inputSource', title: ['输入法', 'Input Sources'],
     summary: ['锁定常用输入法，也可以按自己的顺序自动选择。', 'Lock a favorite input source or let your priority list choose one.'],
     guide: [
-      ['打开菜单栏的 Vorsmate，点「系统」里的「输入法」。', 'Open Vorsmate in the menu bar. Under System (系统), expand Input Sources (输入法).'],
+      ['打开菜单栏的 Volair，点「系统」里的「输入法」。', 'Open Volair in the menu bar. Under System (系统), expand Input Sources (输入法).'],
       ['点一个输入法即可切换并锁定，右侧显示系统当前使用的输入法。', 'Select a source to switch to it and lock it. The value on the right shows the source in use.'],
       ['选「自动」，把首选输入法拖到第一行，松手保存。拖出列表或按 Esc 可取消排序。', 'Choose Automatic (自动), drag your preferred source to the top, and release to save. Drop outside the list or press Esc to cancel the move.']
     ],
@@ -760,7 +788,7 @@ export default [
     id: 'audioInput', title: ['麦克风', 'Microphone'],
     summary: ['把常用麦克风排在前面，按顺序自动切换，也可以锁定一支麦克风。', 'Rank your microphones for automatic switching, or lock the input to a single mic.'],
     guide: [
-      ['在菜单栏打开 Vorsmate，点「系统」里的「麦克风」。', 'Open Vorsmate in the menu bar. Under System (系统), expand Microphone (麦克风).'],
+      ['在菜单栏打开 Volair，点「系统」里的「麦克风」。', 'Open Volair in the menu bar. Under System (系统), expand Microphone (麦克风).'],
       ['选「自动」，将常用麦克风拖到首位并松手。Mac 使用排在最前的可用输入。', 'Choose Automatic (自动), then drag your preferred mic to the top and release. Your Mac uses the first available input.'],
       ['点 USB 麦克风锁定，核对右侧的当前设备。', 'Select the USB mic to lock it. Check the current device on the right.'],
       ['拔出麦克风，查看备用输入和「等待接入」。接回后，当前设备会回到 USB 麦克风。', 'Unplug the mic. Check the fallback input and the waiting status (等待接入). Reconnect the mic to return to it.']
@@ -772,7 +800,7 @@ export default [
     id: 'audioOutput', title: ['播放设备', 'Playback Devices'],
     summary: ['在耳机和扬声器之间切换，按优先级把系统音频送到可用输出。', 'Switch between headphones and speakers, or route system audio to the first available output.'],
     guide: [
-      ['在菜单栏打开 Vorsmate，展开「系统」里的「播放设备」。', 'Open Vorsmate in the menu bar. Under System (系统), expand Playback Devices (播放设备).'],
+      ['在菜单栏打开 Volair，展开「系统」里的「播放设备」。', 'Open Volair in the menu bar. Under System (系统), expand Playback Devices (播放设备).'],
       ['点一个设备即可锁定。要按顺序切换，选「自动」并把耳机拖到最上面。', 'Select a device to lock it. For automatic switching, choose Automatic (自动) and drag your headphones to the top.'],
       ['断开耳机，查看当前输出移到下一台可用设备。接回后观察输出恢复。', 'Disconnect the headphones and check which output takes over. Reconnect them to return to your first choice.']
     ],
@@ -783,7 +811,7 @@ export default [
     id: 'fan', title: ['风扇', 'Fan Control'],
     summary: ['比较不同负载下的档位和实测转速，也可以设置固定转速。', 'Compare measured speeds under different loads or set a fixed fan speed.'],
     guide: [
-      ['在菜单栏打开 Vorsmate，展开「系统」里的「风扇」，查看实测转速和核心热点温度。', 'Open Vorsmate in the menu bar. Under System (系统), expand Fan (风扇) to see the measured speed and core hotspot temperature.'],
+      ['在菜单栏打开 Volair，展开「系统」里的「风扇」，查看实测转速和核心热点温度。', 'Open Volair in the menu bar. Under System (系统), expand Fan (风扇) to see the measured speed and core hotspot temperature.'],
       ['点「启用调速」授权助手后，选「均衡」或「增强」。持续负载下核对转速，冷却后由系统接手。', 'Authorize the helper with Enable Fan Control (启用调速). Try Balanced (均衡) or Enhanced (增强) under sustained load. After cooling, macOS takes over.'],
       ['选「自定义」，拖动转速滑杆并松手，对照目标与实测。选「自动」交还系统。', 'Choose Custom (自定义), drag the slider, and release to compare the target with the measured speed. Choose Automatic (自动) to return control to macOS.']
     ],
@@ -792,22 +820,22 @@ export default [
   },
   {
     id: 'quickShutdown', title: ['一键关机', 'Quick Shutdown'],
-    summary: ['选择要提前退出的应用，试走五秒关机或重启倒计时，取消后保留设置。', 'Choose which apps quit first and try a five-second shutdown or restart countdown. Cancelling keeps your settings.'],
+    summary: ['选择要提前退出的应用，试走十秒关机或重启倒计时，取消后保留设置。', 'Choose which apps quit first and try a 10-second shutdown or restart countdown. Cancelling keeps your settings.'],
     guide: [
-      ['打开菜单栏的 Vorsmate，在「系统」点「一键关机」进入详情。', 'Open Vorsmate in the menu bar. Under System (系统), open Quick Shutdown (一键关机).'],
+      ['打开菜单栏里的 Volair，在「系统」点「一键关机」标题展开设置。', 'Open Volair in the menu bar. Under System (系统), click the Quick Shutdown (一键关机) heading for its settings.'],
       ['在「提前退出」勾选应用。点「选项」设置强制退出和下次开机的窗口恢复。', 'Select apps under Quit Before Shutdown (提前退出). Open Options (选项) to set force quitting and window reopening.'],
-      ['点「关机」或「重启」，在菜单栏看五秒倒计时。点「取消」或按 Esc 即可撤销，勾选和选项会保留。', 'Choose Shut Down (关机) or Restart (重启). Watch the five-second timer in the menu bar. Click Cancel or press Esc to stop it and keep your choices.']
+      ['从「电源」菜单选「关机」或「重启」，菜单栏会出现十秒倒计时。点「取消」或按 Esc 即可撤销，勾选和选项会保留。', 'Choose Shut Down (关机) or Restart (重启) from the Power (电源) menu. Click Cancel or press Esc during the 10-second countdown to keep your choices.']
     ],
     requirement: ['默认开启「强制退出应用」和「下次开机不恢复窗口」。网页使用虚构应用。', 'Force quitting and keeping windows closed at next login are on by default. The demo uses fictional apps.'],
     render: shutdownDemo
   },
   {
     id: 'unattendedAuth', title: ['无人值守授权', 'Unattended Authorization'],
-    summary: ['设置会话截止时间，练习本人确认，再用记住的选择恢复会话。', 'Set a session deadline, try a manual confirmation, and restore a session with your saved choice.'],
+    summary: ['设置截止时间，试试重开应用或锁屏后，会话如何沿用上次的选择。', 'Set a deadline and see what happens when you reopen the app on an unlocked or locked Mac.'],
     guide: [
-      ['在菜单栏打开 Vorsmate，进入「系统」里的「无人值守授权」。', 'Open Vorsmate in the menu bar. Under System (系统), open Unattended Authorization (无人值守授权).'],
+      ['在菜单栏打开 Volair，进入「系统」里的「无人值守授权」。', 'Open Volair in the menu bar. Under System (系统), open Unattended Authorization (无人值守授权).'],
       ['选「不设截止」「按时长」或「指定时刻」。开启时可在本机验证期间点「取消开启」。', 'Choose No Deadline (不设截止), Duration (按时长), or Date and Time (指定时刻). You can cancel startup during local verification (取消开启).'],
-      ['上次开启时退出，重开后点「恢复」开始新会话，或点「保持关闭」。已过的指定时刻需重选。', 'If you quit while a session is on, reopen Vorsmate and choose Restore (恢复) or Keep Off (保持关闭). Choose a new time if the saved deadline has passed.']
+      ['重开后，上次开启的有效会话通过本机检查便自动续用，保留原截止时刻或「不设截止」。锁屏时会等到解锁。手动关闭或到期后保持关闭。', 'When you reopen Volair, an active session resumes after local checks with its original deadline or no deadline. A locked Mac waits for unlock. Ended and expired sessions stay off.']
     ],
     requirement: ['默认关闭，首次按时长 30 分钟。正式版需辅助功能权限及本机钥匙串中已验证的管理员凭据。演示使用虚构请求。', 'Sessions start off. The initial duration is 30 minutes. The Mac app requires Accessibility permission and verified local admin credentials in Keychain. The demo uses fictional requests.'],
     render: authDemo
@@ -816,9 +844,9 @@ export default [
     id: 'keepAwake', title: ['防锁屏', 'Keep Awake'],
     summary: ['让空闲屏幕在本次运行期间保持唤醒，随时切回系统休眠设置。', 'Keep an idle display awake for this session and return to the system sleep timer at any time.'],
     guide: [
-      ['打开菜单栏的 Vorsmate，切到「系统」，打开「防锁屏」一行的开关。', 'Open Vorsmate in the menu bar. Under System (系统), turn on the Keep Awake switch (防锁屏).'],
+      ['打开菜单栏的 Volair，切到「系统」，打开「防锁屏」一行的开关。', 'Open Volair in the menu bar. Under System (系统), turn on the Keep Awake switch (防锁屏).'],
       ['屏幕空闲时仍亮着，需要时仍可手动锁屏。关掉同一开关即可恢复系统空闲设置。', 'The idle display stays awake. You can still lock it manually. Turn the switch off to restore the system idle timer.'],
-      ['退出再打开 Vorsmate，回到「系统」可看到开关已关闭。', 'Quit and reopen Vorsmate. Return to System to see the switch off again.']
+      ['退出再打开 Volair，回到「系统」可看到开关已关闭。', 'Quit and reopen Volair. Return to System to see the switch off again.']
     ],
     requirement: ['默认关闭，仅对本次运行有效。停用模块或退出应用会释放保持唤醒的请求。', 'Off by default and limited to the current app session. Disabling the module or quitting releases the wake request.'],
     render: awakeDemo

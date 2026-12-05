@@ -6,7 +6,8 @@ import system from './scenes/system.js';
 import essentials from './scenes/essentials.js';
 
 const groups = [
-  { scope: 'guide', name: ['信息', 'Information'], items: information },
+  { scope: 'guide', name: ['信息', 'Information'], items: information.filter(item => item.id !== 'tasks') },
+  { scope: 'guide', name: ['待办', 'Tasks'], items: information.filter(item => item.id === 'tasks') },
   { scope: 'guide', name: ['工具', 'Tools'], items: tools },
   { scope: 'guide', name: ['系统', 'System'], items: system },
   { scope: 'start', name: ['使用入门', 'Getting started'], items: essentials }
@@ -18,7 +19,8 @@ const terms = {
   translate:'OCR screenshot markup pin translation 识别 标注 贴图 翻译 截屏',unattendedAuth:'deadline restore 截止 恢复',
   openList:'OpenList rclone mount 挂载',time:'timezone daylight saving Los Angeles 美西 洛杉矶 时区',
   weather:'forecast city Open-Meteo 城市 天气',markets:'NASDAQ SOL USD CNY 汇率 美元 纳斯达克 报价',
-  remote:'Xiaomi RC003 小米 遥控器',coverArchive:'Eagle Apple Music artwork 封面',tasks:'Reminders Todo 提醒事项',
+  githubContributions:'GitHub contributions heatmap calendar 热力图 贡献 日历',
+  remote:'Xiaomi RC003 小米 遥控器 Volair VOS Typeless F13 F14 F15 按键 键位 预设 绑定 手势 遥控器收音',coverArchive:'Eagle Apple Music artwork 封面',tasks:'Reminders Todo 提醒事项',
   moleCleanup:'Mole cleanup 垃圾 清理', audioInput:'mic microphone USB priority order ranking 排序 优先级 无线麦 输入设备',audioOutput:'speaker headphones 耳机 扬声器',
   missionControlClose:'Mission Control 调度中心 窗口',windowDrag:'Option 辅助功能 拖动',keepAwake:'caffeinate 锁屏 唤醒',
   fan:'rpm temperature cooling 散热 温度 均衡 增强',panel:'menu bar 菜单栏 总览 导航',modules:'plugin reorder 插件 排序',

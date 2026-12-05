@@ -1,5 +1,6 @@
 import { lang, t } from './locale.js';
 import { micDemo } from './scenes/system.js';
+import tools from './scenes/tools.js';
 
 const get = id => document.getElementById(id);
 const length = get('session-length');
@@ -78,3 +79,17 @@ function renderMic() {
 }
 renderMic();
 window.addEventListener('vorsmate-language', () => { renderSession(); renderMic(); });
+
+const remoteSample = { key: 'ok', gesture: 'double' };
+let remoteCleanups = [];
+function renderRemoteSample() {
+  remoteCleanups.splice(0).forEach(fn => fn());
+  const mount = get('remote-demo');
+  mount.replaceChildren();
+  tools.find(item => item.id === 'remote').render({
+    mount, state: remoteSample, compact: true, lang, t,
+    onCleanup: fn => remoteCleanups.push(fn),
+  });
+}
+renderRemoteSample();
+window.addEventListener('vorsmate-language', renderRemoteSample);
