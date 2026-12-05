@@ -40,7 +40,7 @@ enum ActionOutput {
         case .vorsmate:
             guard !shouldAbort() else { throw CancellationError() }
             guard let target = action.hostAction, let performHostAction else {
-                throw RemoteError.message("请在 Vorsmate 中使用此动作。")
+                throw RemoteError.message("请在 Volair 中使用此动作。")
             }
             try performHostAction(target)
         }

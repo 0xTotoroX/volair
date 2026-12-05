@@ -104,6 +104,28 @@ func physicalFunctionKey() {
     #expect(profile.deviceMap[source] == 0)
 }
 
+@Test("Typeless 三个命名动作保存为既有的单键快捷键，其他手势沿用原配置")
+func typelessPresetShortcuts() throws {
+    let profile = configured()
+    let cases: [(RemoteAction.TypelessMode, UInt16, String)] = [
+        (.dictate, 105, "F13"), (.translate, 107, "F14"), (.askAnything, 113, "F15"),
+    ]
+    for (mode, keyCode, label) in cases {
+        let action = RemoteAction(typelessMode: mode)
+        let updated = try profile.applying(.action(app: nil, button: .ok, gesture: .single, value: action))
+        let serialized = try JSONEncoder().encode(updated)
+        let restored = try JSONDecoder().decode(RemoteProfile.self, from: serialized)
+        #expect(restored == updated)
+        #expect(restored.version == profile.version)
+        #expect(restored.action(for: .ok, gesture: .double) == profile.action(for: .ok, gesture: .double))
+        #expect(action.kind == .shortcut)
+        #expect(action.keyCode == keyCode)
+        #expect(action.flags == 0)
+        #expect(action.label == label)
+        #expect(action.typelessMode == mode)
+    }
+}
+
 @Test("初始松开不触发；旧版独立确定键连续短按仍可立即切换；取消会丢弃等待中的动作")
 func defaultAndCancellation() {
     var p = RemoteProfile()

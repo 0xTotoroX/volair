@@ -143,7 +143,7 @@
 .sys-date { width: 100%; }
 .sys-issue { margin: 0; color: var(--error); font-weight: 600; line-height: 1.5; }
 .sys-editor [aria-invalid="true"] { border: 1px dashed var(--error); }
-.sys-ticks { display: grid; gap: 4px; grid-template-columns: repeat(5, 1fr); }
+.sys-ticks { display: grid; gap: 4px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .sys-ticks i { height: 4px; border-radius: 2px; background: var(--rule); }
 .sys-ticks i.sys-lit { background: var(--accent); }
 .sys-countdown .sys-reading .icon { width: 42px; height: 23px; color: var(--muted); }

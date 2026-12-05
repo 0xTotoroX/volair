@@ -1,5 +1,5 @@
 // [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件的发现、面板编辑管道与工具页的统一预设菜单。
+// [OUTPUT]: 可选插件的发现、编辑与保存回执管道、统一预设菜单及行内编辑期间的面板保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -130,7 +130,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         observing = true
         editorError = nil
         guard available && wanted && supportsEditor else {
-            editorError = "请使用与 Vorsmate 配套的遥控器插件。"
+            editorError = "请使用与 Volair 配套的遥控器插件。"
             return
         }
         if child == nil {
@@ -146,12 +146,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         editor = nil
     }
 
-    func configure(_ edit: RemoteMappingEdit, revision: UUID?) {
-        guard observing, pending == nil, let revision else { return }
+    @discardableResult
+    func configure(_ edit: RemoteMappingEdit, revision: UUID?) -> UUID? {
+        guard observing, pending == nil, let revision else { return nil }
         let id = UUID()
         pending = id
         editorError = nil
         send(.configure(id: id, revision: revision, edit: edit))
+        return pending
     }
 
     func requestPermission(input: Bool) { send(input ? .inputPermission : .postPermission) }
@@ -282,6 +284,7 @@ struct RemoteRow: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     @State private var appID: String?
     @State private var recording: UUID?
+    @State private var choosingAction = false
     @State private var addingID: String?
     @State private var deleting: (id: String, revision: UUID)?
 
@@ -325,8 +328,8 @@ struct RemoteRow: View {
                         if let appID, applications[appID] != nil {
                             Button("移除当前应用方案…", role: .destructive) {
                                 setRecording(nil)
-                                protectInteraction(true)
                                 deleting = (appID, revision)
+                                updateInteractionProtection()
                             }
                             .accessibilityIdentifier("remote.presets.remove")
                         }
@@ -348,9 +351,16 @@ struct RemoteRow: View {
                                 .panelDisclosureFirstRow(.remote, when: actionError == nil)
                         }
                         RemotePanel(
-                            plugin: plugin, appID: appID, model: model, protectInteraction: protectInteraction,
+                            plugin: plugin, appID: appID, model: model,
+                            protectInteraction: { updateInteractionProtection(forDialog: $0) },
                             revealsFirstRow: actionError == nil && !showsEditingPreset,
-                            recording: Binding(get: { recording }, set: { setRecording($0) }))
+                            recording: Binding(get: { recording }, set: { setRecording($0) }),
+                            choosingAction: Binding(
+                                get: { choosingAction },
+                                set: {
+                                    choosingAction = $0
+                                    updateInteractionProtection()
+                                }))
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -387,6 +397,10 @@ struct RemoteRow: View {
         .onDisappear {
             setRecording(nil)
             dismissRemoval()
+            if choosingAction {
+                choosingAction = false
+                updateInteractionProtection()
+            }
         }
     }
 
@@ -398,7 +412,8 @@ struct RemoteRow: View {
 
     private func addPreset(revision: UUID) {
         setRecording(nil)
-        guard let app = pickRemoteApplication(protectInteraction: protectInteraction) else { return }
+        guard let app = pickRemoteApplication(protectInteraction: { updateInteractionProtection(forDialog: $0) })
+        else { return }
         if plugin.editor?.profile.applications?[app.id] != nil {
             open(app.id)
             return
@@ -412,13 +427,17 @@ struct RemoteRow: View {
     private func setRecording(_ revision: UUID?) {
         let changed = (recording != nil) != (revision != nil)
         recording = revision
-        if changed { protectInteraction(revision != nil) }
+        if changed { updateInteractionProtection() }
     }
 
     private func dismissRemoval() {
         guard deleting != nil else { return }
         deleting = nil
-        protectInteraction(false)
+        updateInteractionProtection()
+    }
+
+    private func updateInteractionProtection(forDialog: Bool = false) {
+        protectInteraction(forDialog || choosingAction || recording != nil || deleting != nil)
     }
 
     @ViewBuilder

@@ -135,6 +135,43 @@ struct TranslationModelTests {
         #expect(model.sceneSession == nil)
     }
 
+    @Test("截图翻译只在确认选区后开始，取消后下一次普通截图仍手动翻译")
+    func directSelectionTranslation() async {
+        let capture = MockCaptureDriver()
+        let snapshot = makeSnapshot()
+        capture.snapshots = [snapshot]
+        capture.recognizedRegions = [
+            RecognizedTextRegion(
+                text: "New Conversation", normalizedBox: CGRect(x: 0.1, y: 0.68, width: 0.5, height: 0.1))
+        ]
+        let model = TranslationModel(
+            preview: true,
+            captureDriver: capture,
+            localTranslator: PreviewSystemTranslator(),
+            overlayPresenter: MockOverlayPresenter())
+        let selection = CGRect(x: 40, y: 40, width: 420, height: 280)
+        model.activate()
+
+        model.triggerScreenshotTranslate()
+        await waitUntil { model.overlayActive }
+        #expect(capture.recognizeCount == 0)
+        model.beginSelectionInteraction()
+        model.completeScreenSelection(snapshot: snapshot, selectionScreenRect: selection)
+        await waitUntil { model.sceneSession?.translatedImage != nil }
+        #expect(model.sceneSession?.translationActive == true)
+        #expect(capture.recognizeCount == 1)
+        model.cancelCaptureOverlay()
+
+        model.triggerScreenshotTranslate()
+        await waitUntil { model.overlayActive }
+        model.cancelCaptureOverlay()
+        model.triggerScreenshot()
+        await waitUntil { model.overlayActive }
+        model.completeScreenSelection(snapshot: snapshot, selectionScreenRect: selection)
+        #expect(model.sceneSession?.translationActive == false)
+        #expect(capture.recognizeCount == 1)
+    }
+
     @Test("纯 OCR 复制文本并关闭叠层；失败时清空工具并保留叠层展示错误")
     func pureOCROverlayAndFailureFlow() async throws {
         let capture = MockCaptureDriver()

@@ -419,6 +419,8 @@ function fanDemo(ctx) {
 const shutdownApps = [
   ['notes', ['松纸笔记', 'Pine Notes']], ['player', ['潮汐播放器', 'Tide Player']], ['canvas', ['墨线画板', 'Inkpad Studio']]
 ];
+const shutdownCountdownSeconds = 10;
+
 function shutdownDemo(ctx) {
   const { t, state: s } = ctx;
   const title = id => id === 'restart' ? t('重启', 'Restart') : t('关机', 'Shut down');
@@ -443,7 +445,7 @@ function shutdownDemo(ctx) {
     visual.append(clock);
     const ticks = el('div', 'sys-ticks');
     ticks.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 5; i++) ticks.append(el('i'));
+    for (let i = 0; i < shutdownCountdownSeconds; i++) ticks.append(el('i'));
     visual.append(ticks);
     body.append(visual);
     function cancel() {
@@ -460,7 +462,7 @@ function shutdownDemo(ctx) {
         }
       }
       // Keep a pressed Cancel button in the DOM as the clock ticks. Reconcile the
-      // absolute deadline on remount, even if this scene was closed for all five seconds.
+      // absolute deadline on remount, even if this scene was closed for the full countdown.
       let timer;
       function tick(stamp) {
         const ms = s.until - stamp;
@@ -486,7 +488,7 @@ function shutdownDemo(ctx) {
 
     const start = id => {
       s.operation = id;
-      s.until = Date.now() + 5000;
+      s.until = Date.now() + shutdownCountdownSeconds * 1000;
       s.options = false;
       s.result = null;
       paint('cancel');
@@ -522,7 +524,7 @@ function shutdownDemo(ctx) {
     }
     return selected < shutdownApps.length
       ? t('未勾选的应用留到系统关机或重启时退出。', 'Unchecked apps quit with macOS at shutdown or restart.')
-      : t('勾选要提前退出的应用，再试一次五秒倒计时。', 'Choose which apps quit first, then try the five-second countdown.');
+      : t('勾选要提前退出的应用，再试一次十秒倒计时。', 'Choose which apps quit first, then try the 10-second countdown.');
   });
 }
 
@@ -792,11 +794,11 @@ export default [
   },
   {
     id: 'quickShutdown', title: ['一键关机', 'Quick Shutdown'],
-    summary: ['选择要提前退出的应用，试走五秒关机或重启倒计时，取消后保留设置。', 'Choose which apps quit first and try a five-second shutdown or restart countdown. Cancelling keeps your settings.'],
+    summary: ['选择要提前退出的应用，试走十秒关机或重启倒计时，取消后保留设置。', 'Choose which apps quit first and try a 10-second shutdown or restart countdown. Cancelling keeps your settings.'],
     guide: [
       ['打开菜单栏的 Vorsmate，在「系统」点「一键关机」进入详情。', 'Open Vorsmate in the menu bar. Under System (系统), open Quick Shutdown (一键关机).'],
       ['在「提前退出」勾选应用。点「选项」设置强制退出和下次开机的窗口恢复。', 'Select apps under Quit Before Shutdown (提前退出). Open Options (选项) to set force quitting and window reopening.'],
-      ['点「关机」或「重启」，在菜单栏看五秒倒计时。点「取消」或按 Esc 即可撤销，勾选和选项会保留。', 'Choose Shut Down (关机) or Restart (重启). Watch the five-second timer in the menu bar. Click Cancel or press Esc to stop it and keep your choices.']
+      ['点「关机」或「重启」，在菜单栏看十秒倒计时。点「取消」或按 Esc 即可撤销，勾选和选项会保留。', 'Choose Shut Down (关机) or Restart (重启). Watch the 10-second timer in the menu bar. Click Cancel or press Esc to stop it and keep your choices.']
     ],
     requirement: ['默认开启「强制退出应用」和「下次开机不恢复窗口」。网页使用虚构应用。', 'Force quitting and keeping windows closed at next login are on by default. The demo uses fictional apps.'],
     render: shutdownDemo

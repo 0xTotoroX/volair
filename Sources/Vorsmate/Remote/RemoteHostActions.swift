@@ -17,10 +17,14 @@ extension AppModel {
             guard enabledPlugins.contains(plugin) else { throw HostActionError(message: "请先启用「\(plugin.title)」") }
         }
         switch action {
-        case .screenshot:
+        case .screenshot(let translatesSelection):
             try require(.translate)
             guard !translation.busy else { throw HostActionError(message: "截图正在处理") }
-            translation.triggerScreenshot()
+            if translatesSelection == true {
+                translation.triggerScreenshotTranslate()
+            } else {
+                translation.triggerScreenshot()
+            }
         case .cleanup:
             try require(.moleCleanup)
             guard !moleCleanup.busy else { throw HostActionError(message: "正在清理") }
