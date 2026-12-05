@@ -1,5 +1,5 @@
 // [INPUT]: 系统驱动、PreferencesStore、SMAppService 与更新模型。
-// [OUTPUT]: 插件装配、配置与开关、可见性分发、开发版与隔离预览和维护入口。
+// [OUTPUT]: 插件装配、配置与开关、iCloud 偏好回读、可见性分发、开发版与隔离预览和维护入口。
 // [POS]: 应用组合入口；通过 PluginHost 控制各模块资源；关机先释放已授权助手再走系统事件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -119,6 +119,21 @@ final class AppModel: ObservableObject {
         try self?.save { $0.disabledAtRuntime = disabled }
     }
     let updates: UpdateModel
+    lazy var cloudSync = CloudSyncModel(
+        preview: preview,
+        readPreferences: { [weak self] in
+            guard let self, self.canSave else { throw CocoaError(.fileReadCorruptFile) }
+            return PortablePreferences(self.preferences)
+        },
+        applyPreferences: { [weak self] value, expected in
+            guard let self, PortablePreferences(self.preferences) == expected else {
+                throw PreferenceError.changedOnDisk
+            }
+            try self.applyCloudPreferences(value)
+        },
+        canApplyRemote: { [weak self] in self?.remote.pending == nil },
+        remoteDidChange: { [weak self] in self?.remote.reloadSavedMapping() }
+    )
     @Published var configurationError: String?
     @Published var loginEnabled = false
     @Published var loginMessage: String?
@@ -187,6 +202,7 @@ final class AppModel: ObservableObject {
             unattendedAuth.loadPreviewSampleHistory(now: unattendedAuth.now)
             _ = unattendedAuth.enable(deadlineChoice: previewOptions.unattendedDeadline ? .durationMinutes(25) : .none)
         }
+        if !preview { cloudSync.start() }
     }
 
     private func observeChildModels() {
@@ -214,6 +230,15 @@ final class AppModel: ObservableObject {
         change(&next)
         if !preview { try store.save(next, replacing: preferences) }
         preferences = next
+    }
+
+    private func applyCloudPreferences(_ value: PortablePreferences) throws {
+        let previousCity = preferences.weatherCity
+        try save { value.apply(to: &$0) }
+        if preferences.weatherCity != previousCity { weather.clear() }
+        windowDrag.setModifier(preferences.windowDragModifier)
+        translation.reloadPreferences(preferences.translation)
+        plugins.applyDisabled(preferences.disabledAtRuntime)
     }
     func panelPlugin(_ id: PluginID) -> PanelPluginRegistration? { panelPlugins[id] }
 
@@ -301,6 +326,7 @@ final class AppModel: ObservableObject {
         plugins.panelDidChangeVisibility(true)
     }
     func stop() {
+        cloudSync.stop()
         remote.stopDiscovery()
         updates.stop()
         unattendedAuth.terminate()

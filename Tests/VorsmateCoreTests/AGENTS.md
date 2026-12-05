@@ -30,6 +30,8 @@
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
 - `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
 
+- CloudConfigurationTests.swift：模拟两台 Mac 校验并发冲突、恢复旧快照及本机数据保留。
+
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 
 - Remote/RemoteVoiceTests.swift：协议、解码、语音首包及断流、原输入优先级以及左右修饰键的回归。

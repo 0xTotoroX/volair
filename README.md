@@ -49,6 +49,10 @@
 | 收藏封面 | 把 Apple Music 正在播放或选中歌曲的原始封面收藏到 Eagle 的「音乐封面」，自动补充歌曲信息并去重。需要打开 Eagle，并允许 Volair 访问「音乐」。 |
 | 网盘 | 从工具页挂载或关闭网盘，也可直接打开 OpenList 首页和 rclone 管理页。需要先配置[本机连接器](docs/tool-integrations.md)。 |
 
+## iCloud 备份与同步
+
+在「更多 → iCloud 备份与同步…」启用后，可通过 iCloud Drive 同步应用偏好、遥控器键位和使用文档，并恢复历史版本。详见 [iCloud 备份与同步](docs/icloud.md)。
+
 ## 安装
 
 ### 系统要求
