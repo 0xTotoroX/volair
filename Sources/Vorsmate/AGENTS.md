@@ -3,7 +3,7 @@
 > L2 | 父级: ../../AGENTS.md
 
 - Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、一键关机与无人值守授权菜单栏常显及右键快速操作、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
-- Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制。
+- Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制；遥控器 CLI 写入后让配套插件重新读盘。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
 - Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单跟踪和受保护的编辑期间暂停自动收起；编辑结束后从指针实际移动开始重新判定，键盘与自动化有独立保护。仅面板可见时观察。
@@ -26,6 +26,7 @@
 - Remote/RemotePanel.swift：在工具页向下展开遥控器键位矩阵，按格编辑单击、双击和长按，动作选择区在当前行下固定高度，按用途分组单列展示并原位切换，可按名称选择 Typeless 快捷键预设。保存成功后收起，连发归入长按格，机身图片连续放大并移到中央后可按热区选键。
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和动作选择、录键及对话框的交互保护。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
+- Remote/RemoteCLI.swift：列出预设、回读生效键位与应用覆盖，解析并一次应用单预设或全预设的手势和连发修改。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/ScreenshotOverlayWindow.swift：协调全屏截图窗口、工具条与桌面贴图，直接复制模式结束后将焦点还给原前台应用。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。

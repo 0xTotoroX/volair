@@ -1,12 +1,12 @@
 // [INPUT]: 命令行参数、运行中的同路径 App 和本机控制器。
-// [OUTPUT]: 模块、快捷键和常用动作的 JSON 回执。
+// [OUTPUT]: 模块、快捷键、遥控器预设和常用动作的 JSON 回执。
 // [POS]: 通知仅唤醒同一用户临时目录中的请求。业务由运行实例执行，不直接写配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import VorsmateCore
 import VorsmateSystem
 
-private struct CLIReply: Codable {
+struct CLIReply: Codable {
     struct Module: Codable {
         let id: String
         let title: String
@@ -25,10 +25,11 @@ private struct CLIReply: Codable {
     var values: [String: String] = [:]
     var modules: [Module]? = nil
     var devices: [Device]? = nil
+    var remotePresets: [RemoteCLI.Preset]? = nil
     var error: String? = nil
 }
 
-private struct CLIError: LocalizedError {
+struct CLIError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
 }
@@ -38,10 +39,11 @@ final class AppCLI {
     private static let signal = Notification.Name("app.vorsmate.mac.cli")
     private static let maximumRequestBytes = 4096
     private var observer: NSObjectProtocol?
+    private lazy var previewRemoteProfile = RemoteProfile.editorPreview
     private let folder = AppCLI.folder(for: ProcessInfo.processInfo.processIdentifier)
 
     private enum Command: String {
-        case actions, status, modules, devices, module, shortcut, action
+        case actions, status, modules, devices, module, shortcut, action, remote
     }
 
     private static let usage = """
@@ -55,6 +57,7 @@ final class AppCLI {
         volair shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
         volair shortcut window-drag <get|set MODIFIER>
         volair action <NAME> [ARGUMENTS]
+        volair remote --help
 
         --inspect 直接读取设备与风扇。其他查询和动作使用运行中的同路径 Volair。
         截图组合键修饰位用 command、option、shift、control，以 + 连接。
@@ -90,6 +93,13 @@ final class AppCLI {
         }
         if command == .actions && arguments.count == 1 {
             print(actions)
+            return 0
+        }
+        if command == .remote,
+            arguments.count == 1
+                || (arguments.count == 2 && ["help", "--help", "-h"].contains(arguments.last ?? ""))
+        {
+            print(RemoteCLI.usage)
             return 0
         }
         do {
@@ -263,6 +273,21 @@ final class AppCLI {
             return try shortcut(Array(words.dropFirst()), model: model)
         case .action:
             return try action(Array(words.dropFirst()), model: model)
+        case .remote:
+            return try RemoteCLI.execute(
+                Array(words.dropFirst()),
+                read: { model.preview ? self.previewRemoteProfile : try RemoteProfile.read() },
+                save: { next, previous in
+                    if model.preview {
+                        self.previewRemoteProfile = next
+                    } else {
+                        guard model.remote.pending == nil else {
+                            throw CLIError(message: "遥控器面板正在保存键位，请稍后重试。")
+                        }
+                        try next.save(replacing: previous)
+                        model.remote.reloadSavedMapping()
+                    }
+                })
         default:
             throw CLIError(message: "命令或参数错误，请查看 volair --help。")
         }
