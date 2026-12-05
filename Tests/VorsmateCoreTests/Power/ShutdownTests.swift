@@ -59,7 +59,8 @@ struct ShutdownTests {
         await settle()
         #expect(driver.events.isEmpty)
         #expect(controller.countdown == nil)
-        #expect(controller.message == "已取消关机")
+        #expect(controller.message == nil)
+        #expect(controller.menuBarTitle == nil)
         controller.deactivate()
     }
     @Test("倒计时或退出应用期间收起面板仍继续完成动作", arguments: [false, true])
@@ -288,7 +289,7 @@ struct ShutdownTests {
         await settle()
         #expect(recoverCount == 1)
         #expect(!driver.events.contains("shutdown"))
-        #expect(controller.message == "已取消关机")
+        #expect(controller.message == nil)
 
         // 2. prepareSystemAction 抛错时触发恢复并暴露错误
         let failPrepareDriver = ShutdownMock()
