@@ -1,4 +1,4 @@
-// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸与动画选择、AppModel、BrandIcon、PanelAutomation。
+// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
 // [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -143,8 +143,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let view = PanelView(
             model: model, maximumHeight: maximumHeight,
             protectInteraction: { [weak self] active in
-                self?.panelEditing = active
-                self?.updateDismissalBehavior()
+                guard let self else { return }
+                if self.panelEditing && !active && !self.panelAutomation.isActive {
+                    self.dismissal.waitForPointerAfterEditing()
+                }
+                self.panelEditing = active
+                self.updateDismissalBehavior()
             },
             onHeightChange: { [weak self] height, animate in self?.resizePanel(to: height, animate: animate) })
         let host = NSHostingController(rootView: view)
@@ -234,9 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.mainMenu = mainMenu
     }
     private func updateDismissalBehavior() {
-        let protected = panelEditing || panelAutomation.isActive
-        popover.behavior = protected ? .applicationDefined : .transient
-        dismissal.suspended = protected
+        dismissal.suspended = panelEditing || panelAutomation.isActive
     }
     private func automationDidChange() {
         updateDismissalBehavior()
@@ -394,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard let button = item?.button else { return }
         model?.panelVisible = true
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.behavior = dismissal.behavior
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         if makeKey { popover.contentViewController?.view.window?.makeKey() }
         popover.contentViewController?.view.window?.makeFirstResponder(nil)

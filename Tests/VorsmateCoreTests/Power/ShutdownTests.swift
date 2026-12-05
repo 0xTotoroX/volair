@@ -1,5 +1,5 @@
 // [INPUT]: 可手动推进的时钟与记录动作的 ShutdownDriver 替身。
-// [OUTPUT]: 菜单栏五秒倒计时、收起继续执行、应用退出回读、取消、提交阶段、防重、排除与错误流程测试。
+// [OUTPUT]: 菜单栏十秒倒计时、收起继续执行、应用退出回读、取消、提交阶段、防重、排除与错误流程测试。
 // [POS]: 关机安全回归，绝不创建真实驱动或调用系统动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -21,10 +21,10 @@ struct ShutdownTests {
         controller.panelDidChangeVisibility(true)
         controller.start(action)
         controller.start(action)
-        #expect(controller.countdown == 5)
+        #expect(controller.countdown == 10)
         #expect(controller.status == "准备\(action.title)")
-        #expect(controller.menuBarTitle == "5 秒后\(action.title)")
-        for remaining in stride(from: 4, through: 1, by: -1) {
+        #expect(controller.menuBarTitle == "10 秒后\(action.title)")
+        for remaining in stride(from: 9, through: 1, by: -1) {
             await clock.advance()
             #expect(controller.countdown == remaining)
             #expect(controller.status == "准备\(action.title)")
@@ -44,7 +44,7 @@ struct ShutdownTests {
         #expect(controller.menuBarTitle == nil)
         controller.deactivate()
     }
-    @Test("取消和停用在任意秒均不执行动作", arguments: ["cancel", "stop"], Array(0..<5))
+    @Test("取消和停用在任意秒均不执行动作", arguments: ["cancel", "stop"], Array(0..<ShutdownController.countdownSeconds))
     func cancellation(mode: String, seconds: Int) async {
         let clock = ShutdownClock()
         let driver = ShutdownMock()
@@ -71,16 +71,16 @@ struct ShutdownTests {
         controller.panelDidChangeVisibility(true)
         controller.start(.shutdown)
         if duringExecuting {
-            for _ in 0..<5 { await clock.advance() }
+            for _ in 0..<ShutdownController.countdownSeconds { await clock.advance() }
             #expect(controller.executing && !controller.submitting)
         } else {
             await clock.advance()
-            #expect(controller.countdown == 4)
+            #expect(controller.countdown == ShutdownController.countdownSeconds - 1)
         }
         controller.panelDidChangeVisibility(false)
         #expect(controller.pendingAction == .shutdown)
         #expect(controller.canCancel)
-        for _ in 0..<(duringExecuting ? 1 : 5) { await clock.advance() }
+        for _ in 0..<(duringExecuting ? 1 : ShutdownController.countdownSeconds) { await clock.advance() }
         await settle()
         #expect(driver.events.last == "shutdown")
         #expect(controller.message == "已完成模拟关机")
@@ -99,7 +99,7 @@ struct ShutdownTests {
         controller.activate()
         controller.panelDidChangeVisibility(true)
         controller.start(.shutdown)
-        for _ in 0..<6 { await clock.advance() }
+        for _ in 0..<(ShutdownController.countdownSeconds + 1) { await clock.advance() }
         #expect(driver.events == ["quit:com.apple.Terminal", "preference", "force:com.apple.Terminal"])
         #expect(controller.executing && !controller.submitting)
         let reopenedTerminal = RunningAppItem(bundleID: terminal.id, name: terminal.name, pids: [9])
@@ -123,7 +123,7 @@ struct ShutdownTests {
         #expect(
             ShutdownStatusFormatter.menuBarTooltip(countdown: nil, action: nil, executing: false, submitting: false)
                 == nil)
-        for seconds in 1...5 {
+        for seconds in 1...ShutdownController.countdownSeconds {
             #expect(
                 ShutdownStatusFormatter.menuBarTitle(
                     countdown: seconds, action: .shutdown, executing: false, submitting: false)
@@ -215,7 +215,7 @@ struct ShutdownTests {
         driver.apps.append(RunningAppItem(bundleID: "late", name: "新启动", pids: [4]))
         controller.refresh()
         #expect(!controller.apps.contains { $0.id == "late" })
-        for _ in 0..<6 { await clock.advance() }
+        for _ in 0..<(ShutdownController.countdownSeconds + 1) { await clock.advance() }
         await settle()
         #expect(!driver.events.contains("quit:late"))
         #expect(driver.events.last == "restart")

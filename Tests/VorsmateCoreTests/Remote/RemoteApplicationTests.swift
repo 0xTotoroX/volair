@@ -6,6 +6,20 @@ import Foundation
 import Testing
 import VorsmateCore
 
+@Test("截图翻译参数保留旧截图动作的配置编码")
+func screenshotActionCompatibility() throws {
+    enum LegacyAction: Codable, Equatable { case screenshot }
+    let decoder = JSONDecoder()
+    let encoder = JSONEncoder()
+    let legacy = try encoder.encode(LegacyAction.screenshot)
+    #expect(try decoder.decode(RemoteHostAction.self, from: legacy) == .screenshot())
+
+    let translate = RemoteHostAction.screenshot(translatesSelection: true)
+    let current = try encoder.encode(translate)
+    #expect(try decoder.decode(RemoteHostAction.self, from: current) == translate)
+    #expect(try decoder.decode(LegacyAction.self, from: current) == .screenshot)
+}
+
 @Test("Vorsmate 键位保存到独立档案，保留旧配置和无发送按键权限时的动作")
 func hostActionProfile() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
