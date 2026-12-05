@@ -110,7 +110,7 @@ struct UnattendedAuthTests {
         #expect(!controller.enable(deadlineChoice: .none))
         #expect(!controller.isEnabled)
         #expect(!driver.isMonitoring)
-        #expect(controller.errorMessage == "开启前需授予 Vorsmate 辅助功能权限。")
+        #expect(controller.errorMessage == "开启前需授予 Volair 辅助功能权限。")
     }
 
     @Test("密码录入校验拒绝空密码、错密码与核验不可用，接受正确密码")
