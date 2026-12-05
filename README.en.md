@@ -1,23 +1,23 @@
 <div align="center">
-  <img src="Resources/AppIcon.png" alt="Vorsmate" width="96" />
-  <h1>Vorsmate</h1>
+  <img src="Resources/AppIcon.png" alt="Volair" width="96" />
+  <h1>Volair</h1>
   <p>A native Mac menu bar panel for input sources, audio devices, fan control, time comparison, and system utilities.</p>
   <p>
     <a href="README.md">简体中文</a> ·
     <strong>English</strong> ·
     <a href="website/README.md">Preview the interactive product page</a> ·
-    <a href="https://github.com/0xTotoroX/vorsmate/releases/latest">Download</a> ·
-    <a href="https://github.com/0xTotoroX/vorsmate/issues">Issues</a>
+    <a href="https://github.com/0xTotoroX/volair/releases/latest">Download</a> ·
+    <a href="https://github.com/0xTotoroX/volair/issues">Issues</a>
   </p>
   <p>
-    <a href="https://github.com/0xTotoroX/vorsmate/actions/workflows/ci.yml"><img src="https://github.com/0xTotoroX/vorsmate/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/0xTotoroX/volair/actions/workflows/ci.yml"><img src="https://github.com/0xTotoroX/volair/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   </p>
 </div>
 
 ## Features
 
-Switch between Information, Tasks, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Enable Tasks to open your lists directly from its tab. Built with SwiftUI and AppKit, Vorsmate supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
+Switch between Information, Tasks, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Enable Tasks to open your lists directly from its tab. Built with SwiftUI and AppKit, Volair supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
 
 ### Built-in modules
 
@@ -27,9 +27,9 @@ Switch between Information, Tasks, Tools, and System by clicking a tab, scrollin
 | System | Audio devices | Manage microphone and playback device priorities and locks independently, with automatic fallback on disconnect and restore on reconnect; supported wireless receivers qualify only when a transmitter connects. |
 | System | Fan control | Switch across Automatic, Balanced, Enhanced, and Custom profiles with smoothed temperature curves, fixed speeds, and automatic restore on startup and wake. |
 | Information | Time comparison | See both time zones in one row. Expand to edit dates or compare times with a slider that accounts for daylight saving. |
-| System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable five-second countdown, search, exclusion list, and force quit toggle. |
-| System | Unattended Authorization | Choose how to handle each supported request type. Vorsmate remembers your deadline choice. If you quit with a session active, click Restore to start it again. You can cancel during verification. |
-| System | Keep Awake | Keep the idle display awake for this session. You can still lock your Mac manually. The switch resets when Vorsmate quits. |
+| System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable 10-second countdown, search, exclusion list, and force quit toggle. |
+| System | Unattended Authorization | Choose which requests to handle. After a restart, an active session resumes with its original deadline once existing permissions and local credentials are verified. |
+| System | Keep Awake | Keep the idle display awake for this session. You can still lock your Mac manually. The switch resets when Volair quits. |
 
 ### Optional modules
 
@@ -42,11 +42,11 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | GitHub Contributions | See the past year's contribution count and calendar in Information. Uses the account already signed in to your local GitHub CLI. Enable it under `功能模块…`. |
 | Tasks | View Apple Reminders in the Project group. Use the plus beside a list to add a task, click its title to edit, or click its circle to complete it. Requires the separately installed Reminders Connector, which you can open from Tasks. Obsidian and the browser can use the same connection. The connector currently requires Apple Silicon and macOS 27.2 or later. |
 | Screenshot & Translation | Trigger window-snapping screen capture by hotkey, annotate with rectangles, arrows, or freehand ink, copy offline OCR text, translate in place via macOS Translation or a custom OpenAI-compatible endpoint, and pin scalable translucent stickers. |
-| Window Drag | Grant Vorsmate Accessibility access, then hold Option and drag inside a movable window with the left mouse button. Choose a different modifier under More → Shortcuts. |
+| Window Drag | Grant Volair Accessibility access, then hold Option and drag inside a movable window with the left mouse button. Choose a different modifier under More → Shortcuts. |
 | Close windows in Mission Control | Hover over a window thumbnail and click × to close it. Requires Accessibility permission. The app handles its own unsaved documents. |
 | System cleanup | Run the default cleanup from an installed Mole CLI. The job continues with the panel closed and reports the space reclaimed. |
 | Xiaomi Remote | Place the built `VorsmateRemote.app` beside `Vorsmate.app` to map RC003 buttons to per-app shortcuts, gestures, and hold-to-repeat, with voice input via MiRemoteV 2ch. |
-| Save Cover | Save the original artwork of the playing or selected Apple Music track to Eagle with metadata and duplicate detection. Open Eagle and allow Vorsmate to access Music. |
+| Save Cover | Save the original artwork of the playing or selected Apple Music track to Eagle with metadata and duplicate detection. Open Eagle and allow Volair to access Music. |
 | OpenList | Mount or stop drives, open your OpenList site, or manage rclone from Tools. Requires a [local connector](docs/tool-integrations.md). |
 
 ## Installation
@@ -57,13 +57,15 @@ macOS 14 or later on Apple Silicon or Intel (Universal binary). The app interfac
 
 ### Download installer
 
-1. Download `Vorsmate-0.7.0.dmg` from [GitHub Releases](https://github.com/0xTotoroX/vorsmate/releases/tag/v0.7.0).
-2. Open the disk image and drag `Vorsmate.app` into `Applications`.
-3. Launch Vorsmate from Applications and click the gull icon in the menu bar.
+1. Download `Volair-1.0.0.dmg` from [GitHub Releases](https://github.com/0xTotoroX/volair/releases/tag/v1.0.0).
+2. Open the disk image and drag `Volair.app` into `Applications`.
+3. Launch Volair from Applications and click the gull icon in the menu bar.
 
 ### Updates and upgrades
 
-Vorsmate checks a fixed signed update feed one minute after startup and every 12 hours, or manually from the top-right menu. Both the feed and disk image require valid signatures, and in-app updates preserve your settings and fan helper authorization.
+Volair checks a fixed signed update feed one minute after startup and every 12 hours, or manually from the top-right menu. Both the feed and disk image require valid signatures, and in-app updates preserve your settings and fan helper authorization.
+
+Volair is the new name for Vorsmate. To upgrade from Vorsmate v0.8.0, check for updates in the existing app. The first upgrade preserves the installed app location and existing settings.
 
 If upgrading from `v0.3.2` or earlier, install `v0.4.0` or later manually once from GitHub Releases due to the installer filename change. In-app updates work normally after that.
 
@@ -72,8 +74,8 @@ If upgrading from `v0.3.2` or earlier, install `v0.4.0` or later manually once f
 Requires Xcode 26+ and the Swift 6 / macOS SDK.
 
 ```sh
-git clone https://github.com/0xTotoroX/vorsmate.git
-cd vorsmate
+git clone https://github.com/0xTotoroX/volair.git
+cd volair
 swift test
 bash scripts/dev.sh
 ```
@@ -91,7 +93,7 @@ Release outputs go to `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md#本地开�
 
 - Switching and reordering: Input sources and audio devices support Off, Automatic, and Locked modes. Expand a row to lock an item with a click or drag a row directly to reorder priorities; drop outside or press `Esc` to cancel. Audio apps with their own output or input picker should be set to the system default.
 - Panel lifecycle and menu: Moving the pointer away closes the panel while background rules stay active. Launch at Login, `功能模块…`, Check for Updates, About, and Quit live in the top-right menu.
-- Permissions and privacy: Fan speed control requires authorizing the bundled helper from the panel. Unattended Authorization requires Accessibility permission, and the admin password stays in the non-syncing local Keychain; Vorsmate never records audio or keystrokes.
+- Permissions and privacy: Fan speed control requires authorizing the bundled helper from the panel. Unattended Authorization requires Accessibility permission, and the admin password stays in the non-syncing local Keychain; Volair never records audio or keystrokes.
 
 ## Documentation
 
@@ -102,6 +104,8 @@ Release outputs go to `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md#本地开�
 - [Local command-line interface (Chinese)](docs/cli.md)
 - [Update mechanism and publishing](docs/updates.md)
 - [Menu bar design notes (Chinese)](DESIGN.md)
+- [Air browser extension and Obsidian plugin (Chinese)](air/README.md)
+- [Shared Reminders connector and `rem` command (Chinese)](connector/README.md)
 
 ## Contributing and license
 

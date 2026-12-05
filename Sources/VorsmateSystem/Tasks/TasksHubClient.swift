@@ -73,7 +73,7 @@ public protocol TasksHubClientProtocol: Sendable {
     func fetchTree(includeCompleted: Bool) async throws -> ReminderTree
     func setCompleted(itemID: String, completed: Bool) async throws
     func renameItem(itemID: String, title: String, expectedTitle: String) async throws
-    func createItem(title: String, listID: String) async throws
+    func createItem(title: String, listID: String, requestID: UUID) async throws
 }
 
 public struct TasksHubClient: TasksHubClientProtocol {
@@ -127,14 +127,15 @@ public struct TasksHubClient: TasksHubClientProtocol {
         _ = try await perform(request)
     }
 
-    public func createItem(title: String, listID: String) async throws {
+    public func createItem(title: String, listID: String, requestID: UUID = UUID()) async throws {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty, !listID.isEmpty else { return }
         let (baseURL, token) = try loadRuntime()
         let url = baseURL.appending(path: "api/reminders/items")
         var request = authorizedRequest(url: url, method: "POST", token: token)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(CreateItemPayload(title: trimmedTitle, listID: listID))
+        request.httpBody = try JSONEncoder().encode(
+            CreateItemPayload(title: trimmedTitle, listID: listID, requestID: requestID.uuidString.lowercased()))
         _ = try await perform(request)
     }
 
@@ -179,10 +180,12 @@ public struct TasksHubClient: TasksHubClientProtocol {
     private struct CreateItemPayload: Encodable {
         let title: String
         let listID: String
+        let requestID: String
 
         enum CodingKeys: String, CodingKey {
             case title
             case listID = "list_id"
+            case requestID = "request_id"
         }
     }
 }

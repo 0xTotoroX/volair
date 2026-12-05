@@ -15,6 +15,7 @@ private struct UnattendedAuthSummary: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     private var statusText: String {
+        if controller.isResuming { return "正在恢复" }
         if controller.isStarting { return "正在验证" }
         if controller.isEnabled {
             if let deadline = controller.deadline {
@@ -22,14 +23,18 @@ private struct UnattendedAuthSummary: View {
             }
             return controller.isScreenLocked ? "屏幕已锁定" : ""
         }
-        if controller.offersSessionRestore { return "待恢复" }
+        if controller.hasPendingAutoResume { return "等待恢复" }
         if controller.passwordInvalidated { return "密码已失效" }
         if !controller.hasSavedPassword { return "未设密码" }
         return ""
     }
 
     private var statusSymbol: String? {
-        if controller.passwordInvalidated || (controller.isEnabled && !controller.accessibilityTrusted) {
+        if controller.passwordInvalidated
+            || (controller.isEnabled && !controller.accessibilityTrusted)
+            || (controller.hasPendingAutoResume && !controller.isResuming
+                && (!controller.accessibilityTrusted || controller.errorMessage != nil))
+        {
             return "exclamationmark.triangle.fill"
         }
         if controller.isEnabled && controller.isScreenLocked {
@@ -39,7 +44,11 @@ private struct UnattendedAuthSummary: View {
     }
 
     private var statusColor: Color {
-        if controller.passwordInvalidated || (controller.isEnabled && !controller.accessibilityTrusted) {
+        if controller.passwordInvalidated
+            || (controller.isEnabled && !controller.accessibilityTrusted)
+            || (controller.hasPendingAutoResume && !controller.isResuming
+                && (!controller.accessibilityTrusted || controller.errorMessage != nil))
+        {
             return .red
         }
         return .secondary
@@ -71,8 +80,9 @@ private struct UnattendedAuthSummary: View {
                     }
                     .accessibilityLabel("关闭无人值守授权")
                     .accessibilityIdentifier("unattendedAuth.summary.disable")
-                } else if controller.preferences.offerRestoreOnLaunch == true {
+                } else if controller.isResuming || controller.hasPendingAutoResume {
                     Button("保持关闭") { controller.keepSessionClosed() }
+                        .accessibilityIdentifier("unattendedAuth.summary.keepClosed")
                 } else if controller.isStarting {
                     Button("取消开启") { controller.cancelStart() }
                 } else {
@@ -207,26 +217,25 @@ struct UnattendedAuthView: View {
                 controller: controller, expanded: expanded, open: { expanded.toggle() }, enable: enable,
                 invalidDeadline: expanded && invalidDeadline)
             if expanded {
+                let activeDeadline = controller.isEnabled ? controller.deadline : nil
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 14) {
-                        if controller.isEnabled, let deadline = controller.deadline {
+                        if let deadline = activeDeadline {
                             LabeledContent(
                                 "剩余时间",
                                 value: UnattendedAuthStatusFormatter.remainingText(until: deadline, now: controller.now)
-                            ).monospacedDigit()
+                            ).monospacedDigit().panelDisclosureFirstRow(.unattendedAuth)
                         }
-                        if controller.hasSavedPassword { passwordMenu }
-                        if showsPasswordEditor { passwordBar }
+                        if controller.hasSavedPassword {
+                            passwordMenu.panelDisclosureFirstRow(.unattendedAuth, when: activeDeadline == nil)
+                        }
+                        if showsPasswordEditor {
+                            passwordBar.panelDisclosureFirstRow(
+                                .unattendedAuth, when: activeDeadline == nil && !controller.hasSavedPassword)
+                        }
                         if !controller.accessibilityTrusted { accessibilityBar }
-                        if !controller.isEnabled && !controller.offersSessionRestore {
+                        if !controller.isEnabled && !controller.isResuming && !controller.hasPendingAutoResume {
                             deadlineBar.disabled(controller.isStarting)
-                        }
-                        if controller.offersSessionRestore, !controller.isStarting {
-                            Button("恢复无人值守授权") { controller.requestRestore() }
-                                .buttonStyle(PanelCommandButtonStyle())
-                                .disabled(
-                                    !controller.hasSavedPassword || controller.passwordInvalidated
-                                        || !controller.accessibilityTrusted)
                         }
                         approvalOptionsSection
                         if controller.currentSession?.events.isEmpty == false || !controller.history.isEmpty {
@@ -249,7 +258,9 @@ struct UnattendedAuthView: View {
             protectInteraction(active)
         }
         .onChange(of: selectedDeadlineChoice) { _, choice in
-            guard expanded, !controller.isEnabled, !controller.isStarting, !invalidDeadline else { return }
+            guard expanded, !controller.isEnabled, !controller.isStarting, !controller.hasPendingAutoResume,
+                !invalidDeadline
+            else { return }
             controller.updatePreferences { $0.deadlineChoice = choice }
         }
         .onChange(of: controller.hasSavedPassword) { _, hasSaved in

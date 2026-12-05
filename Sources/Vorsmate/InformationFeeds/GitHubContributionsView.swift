@@ -43,8 +43,12 @@ struct GitHubContributionsView: View {
             if expanded, let calendar = feed.value {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 6) {
-                        if stale { Text("上次数据").font(.callout).foregroundStyle(.secondary) }
+                        if stale {
+                            Text("上次数据").font(.callout).foregroundStyle(.secondary)
+                                .panelDisclosureFirstRow(.githubContributions)
+                        }
                         ContributionGrid(calendar: calendar)
+                            .panelDisclosureFirstRow(.githubContributions, when: !stale)
                     }
                 }
                 .padding(.horizontal, horizontalPadding)

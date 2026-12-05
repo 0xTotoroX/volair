@@ -12,25 +12,39 @@ import VorsmateSystem
 struct UnattendedAuthTests {
     private static let baseDate = Date(timeIntervalSince1970: 1_760_000_400)  // 整秒，便于 ISO8601 精确往返
 
-    @Test("激活与模拟应用重启后始终默认关闭")
-    func defaultOffOnActivateAndSimulatedRestart() {
+    @Test("首次激活默认关闭；上次开启未到期时正常退出和异常退出后重开均自动续用")
+    func defaultOffOnActivateAndAutoResumeAfterRestart() async throws {
         let clock = MutableTestClock(Self.baseDate)
         let passwordStore = InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026")
         let verifier = MutablePasswordVerifier(expected: "Admin#2026")
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = PreferencesStore(url: dir.appending(path: "settings.json"))
         let historyStore = UnattendedAuthHistoryStore(url: dir.appending(path: "history.json"))
 
+        func launch(driver: FakeUnattendedAuthDriver) throws -> UnattendedAuthController {
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: passwordStore,
+                passwordVerifier: verifier,
+                historyStore: historyStore,
+                preferences: try settings.load().unattendedAuth,
+                persist: { prefs in
+                    var next = try settings.load()
+                    next.unattendedAuth = prefs
+                    try settings.save(next)
+                },
+                clock: { clock.now() }
+            )
+            controller.activate()
+            return controller
+        }
+
         let firstDriver = FakeUnattendedAuthDriver()
-        let first = UnattendedAuthController(
-            driver: firstDriver,
-            passwordStore: passwordStore,
-            passwordVerifier: verifier,
-            historyStore: historyStore,
-            clock: { clock.now() }
-        )
-        first.activate()
+        let first = try launch(driver: firstDriver)
         #expect(!first.isEnabled)
+        #expect(!first.isStarting)
+        #expect(!first.isResuming)
         #expect(first.deadline == nil)
         #expect(first.currentSession == nil)
         #expect(first.menuBarTitle == nil)
@@ -38,46 +52,37 @@ struct UnattendedAuthTests {
         #expect(first.hasSavedPassword)
 
         #expect(first.enable(deadlineChoice: .durationMinutes(30)))
+        let originalDeadline = try #require(first.deadline)
         #expect(first.isEnabled)
         first.terminate()
         #expect(!first.isEnabled)
         #expect(!firstDriver.isMonitoring)
         #expect(first.history.first?.stopReason == .appTerminated)
 
-        // 模拟正常退出后重新启动
+        // 模拟正常退出后在截止时间内重新启动：自动续用并保留原截止时刻
+        clock.advance(by: 5 * 60)
         let secondDriver = FakeUnattendedAuthDriver()
-        let second = UnattendedAuthController(
-            driver: secondDriver,
-            passwordStore: passwordStore,
-            passwordVerifier: verifier,
-            historyStore: historyStore,
-            clock: { clock.now() }
-        )
-        second.activate()
-        #expect(!second.isEnabled)
-        #expect(second.deadline == nil)
-        #expect(second.currentSession == nil)
+        let second = try launch(driver: secondDriver)
+        await waitForStart(second)
+        #expect(second.isEnabled)
+        #expect(!second.isResuming)
+        #expect(second.deadline == originalDeadline)
         #expect(second.hasSavedPassword)
-        #expect(!secondDriver.isMonitoring)
+        #expect(secondDriver.isMonitoring)
+        #expect(secondDriver.startMonitoringCount == 1)
         #expect(second.history.first?.stopReason == .appTerminated)
 
-        // 模拟未调用 terminate 直接重建控制器的异常重启
-        #expect(second.enable(deadlineChoice: .none))
-        #expect(second.isEnabled)
+        // 模拟未调用 terminate 直接重建控制器的异常重启：保留原截止时刻并自动续用
         let thirdDriver = FakeUnattendedAuthDriver()
-        let third = UnattendedAuthController(
-            driver: thirdDriver,
-            passwordStore: passwordStore,
-            passwordVerifier: verifier,
-            historyStore: historyStore,
-            clock: { clock.now() }
-        )
-        third.activate()
-        #expect(!third.isEnabled)
-        #expect(third.deadline == nil)
-        #expect(third.currentSession == nil)
-        #expect(!thirdDriver.isMonitoring)
-        second.deactivate()
+        let third = try launch(driver: thirdDriver)
+        await waitForStart(third)
+        #expect(third.isEnabled)
+        #expect(third.deadline == originalDeadline)
+        #expect(thirdDriver.isMonitoring)
+        #expect(thirdDriver.startMonitoringCount == 1)
+
+        second.terminate()
+        third.terminate()
     }
 
     @Test("未录入密码或缺少辅助功能权限时禁止开启")
@@ -105,7 +110,7 @@ struct UnattendedAuthTests {
         #expect(!controller.enable(deadlineChoice: .none))
         #expect(!controller.isEnabled)
         #expect(!driver.isMonitoring)
-        #expect(controller.errorMessage == "开启前需授予 Vorsmate 辅助功能权限。")
+        #expect(controller.errorMessage == "开启前需授予 Volair 辅助功能权限。")
     }
 
     @Test("密码录入校验拒绝空密码、错密码与核验不可用，接受正确密码")
@@ -390,17 +395,20 @@ struct UnattendedAuthTests {
         #expect(controller.statusBannerMessage?.contains("更新密码") == true)
     }
 
-    @Test("锁屏保持开启不影响应用重启后恢复默认关闭")
-    func lockScreenActiveDoesNotPreventRestartDefaultOff() {
+    @Test("锁屏期间保持开启，重开后凭持久化设置自动续用")
+    func lockScreenActiveAutoResumesAcrossRestart() async {
         let clock = MutableTestClock(Self.baseDate)
         let passwordStore = InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026")
         let verifier = MutablePasswordVerifier(expected: "Admin#2026")
+        var persisted = UnattendedAuthPreferences()
         let driver1 = FakeUnattendedAuthDriver()
         let controller1 = UnattendedAuthController(
             driver: driver1,
             passwordStore: passwordStore,
             passwordVerifier: verifier,
             historyStore: .inMemory,
+            preferences: persisted,
+            persist: { persisted = $0 },
             clock: { clock.now() }
         )
         controller1.activate()
@@ -409,21 +417,25 @@ struct UnattendedAuthTests {
         #expect(controller1.isEnabled)
         #expect(controller1.isScreenLocked)
 
-        // 模拟重启重建控制器
+        // 模拟锁屏后重启重建控制器：沿用无期限设置自动续用
         let driver2 = FakeUnattendedAuthDriver()
         let controller2 = UnattendedAuthController(
             driver: driver2,
             passwordStore: passwordStore,
             passwordVerifier: verifier,
             historyStore: .inMemory,
+            preferences: persisted,
+            persist: { persisted = $0 },
             clock: { clock.now() }
         )
         controller2.activate()
-        #expect(!controller2.isEnabled)
+        await waitForStart(controller2)
+        #expect(controller2.isEnabled)
         #expect(controller2.deadline == nil)
-        #expect(controller2.currentSession == nil)
-        #expect(!driver2.isMonitoring)
-        controller1.deactivate()
+        #expect(controller2.currentSession != nil)
+        #expect(driver2.isMonitoring)
+        controller1.terminate()
+        controller2.terminate()
     }
 
     @Test("关闭状态下收到弹窗回调完全不介入且不写事件")
@@ -1065,16 +1077,17 @@ struct UnattendedAuthTests {
         #expect(!SystemUnattendedAuthDriver.isPasswordRejectedText("请输入密码以允许此操作。"))
     }
 
-    @Test("重启、关机或异常退出后保留原到期时间，离线到期不能恢复", arguments: [true, false])
+    @Test("重启、关机或异常退出后自动续用原到期时间，离线到期自动关闭", arguments: [true, false])
     func restartKeepsAbsoluteDeadline(cleanExit: Bool) async throws {
         let clock = MutableTestClock(Self.baseDate)
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
         let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
-        func launch() throws -> UnattendedAuthController {
+        func launch() throws -> (UnattendedAuthController, FakeUnattendedAuthDriver) {
+            let driver = FakeUnattendedAuthDriver()
             let controller = UnattendedAuthController(
-                driver: FakeUnattendedAuthDriver(),
+                driver: driver,
                 passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "preview"),
                 passwordVerifier: FixedPasswordVerifier(), historyStore: history,
                 preferences: try settings.load().unattendedAuth,
@@ -1084,26 +1097,26 @@ struct UnattendedAuthTests {
                     try settings.save(next)
                 }, clock: { clock.now() })
             controller.activate()
-            return controller
+            return (controller, driver)
         }
-        let first = try launch()
+        let (first, _) = try launch()
         #expect(first.enable(deadlineChoice: .durationMinutes(30)))
         let original = try #require(first.deadline)
         if cleanExit { first.terminate() }
         clock.advance(by: 12 * 60)
-        let second = try launch()
-        #expect(!second.isEnabled && second.offersSessionRestore)
-        #expect(second.pendingRestoreDeadline == original)
-        second.requestRestore()
-        while second.isStarting { await Task.yield() }
-        #expect(second.isEnabled && second.deadline == original)
+        let (second, secondDriver) = try launch()
+        await waitForStart(second)
+        #expect(second.isEnabled && secondDriver.isMonitoring)
+        #expect(secondDriver.startMonitoringCount == 1)
+        #expect(second.deadline == original)
         #expect(second.preferredDeadlineChoice == .durationMinutes(30))
         second.terminate()
         clock.advance(by: 18 * 60)
-        let expired = try launch()
-        #expect(!expired.offersSessionRestore)
-        expired.requestRestore()
-        #expect(!expired.isEnabled && !expired.isStarting)
+        let (expired, expiredDriver) = try launch()
+        await waitForStart(expired)
+        #expect(!expired.isEnabled && !expired.isStarting && !expired.hasPendingAutoResume)
+        #expect(!expiredDriver.isMonitoring && expiredDriver.startMonitoringCount == 0)
+        #expect(expired.statusBannerMessage == "上次授权已到达截止时间。")
         #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == false)
         first.terminate()
         expired.terminate()
@@ -1139,16 +1152,17 @@ struct UnattendedAuthTests {
         controller.terminate()
     }
 
-    @Test("重开后恢复已选的截止条件；旧配置的无期限会话也能找回选项")
-    func deadlineChoiceSurvivesRelaunch() throws {
+    @Test("重开后恢复已选的截止条件；兼容旧设置并按边界决定是否自动续用")
+    func deadlineChoiceSurvivesRelaunch() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
         let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
         let store = InMemoryUnattendedPasswordStore(initialPassword: "preview")
-        func launch() throws -> UnattendedAuthController {
+        func launch() throws -> (UnattendedAuthController, FakeUnattendedAuthDriver) {
+            let driver = FakeUnattendedAuthDriver()
             let controller = UnattendedAuthController(
-                driver: FakeUnattendedAuthDriver(), passwordStore: store, passwordVerifier: FixedPasswordVerifier(),
+                driver: driver, passwordStore: store, passwordVerifier: FixedPasswordVerifier(),
                 historyStore: history, preferences: try settings.load().unattendedAuth,
                 persist: { choice in
                     var next = try settings.load()
@@ -1156,41 +1170,641 @@ struct UnattendedAuthTests {
                     try settings.save(next)
                 })
             controller.activate()
-            return controller
+            return (controller, driver)
         }
-        let initial = try launch()
+        let (initial, _) = try launch()
         #expect(initial.preferredDeadlineChoice == .durationMinutes(30))
         for choice: UnattendedAuthDeadlineChoice in [.none, .durationMinutes(47), .specificDate(Self.baseDate)] {
             initial.updatePreferences { $0.deadlineChoice = choice }
-            let next = try launch()
+            let (next, nextDriver) = try launch()
+            await waitForStart(next)
             #expect(next.preferredDeadlineChoice == choice)
-            #expect(!next.isEnabled && !next.isStarting)
+            #expect(!next.isEnabled && !next.isStarting && !next.hasPendingAutoResume)
+            #expect(!nextDriver.isMonitoring)
+            next.terminate()
         }
+        // 旧设置（仅有时长、无 lastSessionLimit）无法确认原截止时间，保持关闭不自动恢复。
+        var legacyDurationOnly = Preferences()
+        legacyDurationOnly.unattendedAuth.offerRestoreOnLaunch = true
+        legacyDurationOnly.unattendedAuth.deadlineChoice = .durationMinutes(30)
+        try settings.save(legacyDurationOnly)
+        let (legacySkipped, legacySkippedDriver) = try launch()
+        await waitForStart(legacySkipped)
+        #expect(!legacySkipped.isEnabled && !legacySkipped.hasPendingAutoResume && !legacySkippedDriver.isMonitoring)
+        legacySkipped.terminate()
+
+        // 升级前旧记录明确显示无期限且因应用退出结束：自动续用无期限会话。
         try settings.save(Preferences())
         try history.save([
             UnattendedAuthSessionRecord(
                 startedAt: Self.baseDate, endedAt: Self.baseDate.addingTimeInterval(60),
                 deadline: nil, stopReason: .appTerminated)
         ])
-        let migrated = try launch()
-        #expect(migrated.preferredDeadlineChoice == .none && !migrated.isEnabled)
-        #expect(migrated.offersSessionRestore)
-        migrated.keepSessionClosed()
-        #expect(!(try launch()).offersSessionRestore)
+        let (migrated, migratedDriver) = try launch()
+        await waitForStart(migrated)
+        #expect(migrated.preferredDeadlineChoice == .none && migrated.isEnabled && migrated.deadline == nil)
+        #expect(migratedDriver.isMonitoring && migratedDriver.startMonitoringCount == 1)
 
-        #expect(migrated.enable(deadlineChoice: .none))
-        // 新进程可从设置找回用户的意愿，即使上个进程没有来得及写活动记录。
-        let interrupted = try launch()
-        #expect(interrupted.offersSessionRestore && !interrupted.isEnabled)
+        // 模拟异常退出后重开：不设截止也自动续用。
+        let (interrupted, interruptedDriver) = try launch()
+        await waitForStart(interrupted)
+        #expect(interrupted.isEnabled && interrupted.deadline == nil && interruptedDriver.isMonitoring)
+
+        // 正常退出后重开：自动续用且保留无期限与菜单栏标题。
         migrated.terminate()
-        let afterQuit = try launch()
-        #expect(afterQuit.offersSessionRestore && afterQuit.preferredDeadlineChoice == .none)
-        #expect(!afterQuit.isEnabled && afterQuit.menuBarTitle == nil)
+        interrupted.terminate()
+        let (afterQuit, afterQuitDriver) = try launch()
+        await waitForStart(afterQuit)
+        #expect(afterQuit.isEnabled && afterQuit.deadline == nil && afterQuit.preferredDeadlineChoice == .none)
+        #expect(afterQuit.menuBarTitle == "无人值守" && afterQuitDriver.isMonitoring)
 
-        #expect(afterQuit.enable(deadlineChoice: .none))
+        // 手动关闭后重开：不得自动续用。
         afterQuit.disable()
-        let afterManualOff = try launch()
-        #expect(!afterManualOff.offersSessionRestore && afterManualOff.preferredDeadlineChoice == .none)
+        let (afterManualOff, afterManualOffDriver) = try launch()
+        await waitForStart(afterManualOff)
+        #expect(!afterManualOff.isEnabled && !afterManualOff.hasPendingAutoResume)
+        #expect(afterManualOff.preferredDeadlineChoice == .none && !afterManualOffDriver.isMonitoring)
+        afterManualOff.terminate()
+        initial.terminate()
+    }
+
+    @Test("主动关闭、保持关闭、到期、密码失效或删除、模块停用后下次启动不得自动恢复")
+    func explicitStopOrCredentialLossPreventsAutoResume() async throws {
+        enum StopCase: CaseIterable {
+            case manual, keepClosed, pluginDisabled, passwordDeleted, passwordInvalid, missingOnLaunch
+        }
+        for stopCase in StopCase.allCases {
+            let clock = MutableTestClock(Self.baseDate)
+            let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+            let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
+            let store = InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026")
+            let verifier = MutablePasswordVerifier(expected: "Admin#2026")
+            func launch(driver: FakeUnattendedAuthDriver = FakeUnattendedAuthDriver()) throws
+                -> (UnattendedAuthController, FakeUnattendedAuthDriver)
+            {
+                let controller = UnattendedAuthController(
+                    driver: driver, passwordStore: store, passwordVerifier: verifier, historyStore: history,
+                    preferences: try settings.load().unattendedAuth,
+                    persist: { prefs in
+                        var next = try settings.load()
+                        next.unattendedAuth = prefs
+                        try settings.save(next)
+                    },
+                    clock: { clock.now() })
+                controller.activate()
+                return (controller, driver)
+            }
+
+            let (first, _) = try launch()
+            #expect(first.enable(deadlineChoice: .none))
+            switch stopCase {
+            case .manual:
+                first.disable(reason: .manual)
+            case .keepClosed:
+                first.terminate()
+                let blockedDriver = FakeUnattendedAuthDriver()
+                blockedDriver.trusted = false
+                let (waiting, _) = try launch(driver: blockedDriver)
+                #expect(waiting.hasPendingAutoResume)
+                waiting.keepSessionClosed()
+                #expect(!waiting.hasPendingAutoResume)
+                waiting.terminate()
+            case .pluginDisabled:
+                first.deactivate()
+            case .passwordDeleted:
+                first.deletePassword()
+            case .passwordInvalid:
+                first.terminate()
+                verifier.setExpected("Changed#2026")
+                let (invalidLaunch, invalidDriver) = try launch()
+                await waitForStart(invalidLaunch)
+                #expect(!invalidLaunch.isEnabled && invalidLaunch.passwordInvalidated)
+                #expect(!invalidLaunch.hasPendingAutoResume && !invalidDriver.isMonitoring)
+                invalidLaunch.terminate()
+                // 即使之后密码恢复一致，之前失效已清掉续用意图，下次启动仍不得自动恢复。
+                verifier.setExpected("Admin#2026")
+            case .missingOnLaunch:
+                first.terminate()
+                try store.deletePassword()
+                let (missingLaunch, missingDriver) = try launch()
+                await waitForStart(missingLaunch)
+                #expect(!missingLaunch.isEnabled && !missingLaunch.hasSavedPassword)
+                #expect(!missingLaunch.hasPendingAutoResume && !missingDriver.isMonitoring)
+                missingLaunch.terminate()
+                try store.savePassword("Admin#2026")
+            }
+
+            let (next, nextDriver) = try launch()
+            await waitForStart(next)
+            #expect(!next.isEnabled && !next.isStarting && !next.hasPendingAutoResume)
+            #expect(!nextDriver.isMonitoring && nextDriver.startMonitoringCount == 0)
+            first.terminate()
+            next.terminate()
+        }
+    }
+
+    @Test("辅助功能、钥匙串、密码核验或监听暂不可用时保留意愿且不自动弹窗授权，就绪后自动续用")
+    func transientUnavailabilityPreservesIntentAndRetriesOnNextCheck() async throws {
+        let clock = MutableTestClock(Self.baseDate)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+        let history = UnattendedAuthHistoryStore(url: directory.appending(path: "history.json"))
+        let store = FlakyPasswordStore(password: "Admin#2026")
+        let verifier = MutablePasswordVerifier(expected: "Admin#2026")
+
+        func makeController(driver: FakeUnattendedAuthDriver) throws -> UnattendedAuthController {
+            UnattendedAuthController(
+                driver: driver, passwordStore: store, passwordVerifier: verifier, historyStore: history,
+                preferences: try settings.load().unattendedAuth,
+                persist: { prefs in
+                    var next = try settings.load()
+                    next.unattendedAuth = prefs
+                    try settings.save(next)
+                },
+                clock: { clock.now() })
+        }
+
+        let first = try makeController(driver: FakeUnattendedAuthDriver())
+        first.activate()
+        #expect(first.enable(deadlineChoice: .durationMinutes(30)))
+        let original = try #require(first.deadline)
+        first.terminate()
+
+        clock.advance(by: 5 * 60)
+        let driver = FakeUnattendedAuthDriver()
+        driver.trusted = false
+        let resumed = try makeController(driver: driver)
+        resumed.activate()
+        await waitForStart(resumed)
+        // 1. 辅助功能暂未授权：不自动打开系统授权，保留待恢复意图与状态。
+        #expect(!resumed.isEnabled && resumed.hasPendingAutoResume)
+        #expect(resumed.summaryStatusText == "等待恢复")
+        #expect(driver.requestAccessibilityTrustCount == 0 && driver.openAccessibilitySettingsCount == 0)
+        #expect(!driver.isMonitoring)
+
+        // 2. 辅助功能就绪，但钥匙串暂不可读：不清除续用意图。
+        driver.trusted = true
+        store.setTransientError("钥匙串暂时不可访问")
+        resumed.refresh()
+        await waitForStart(resumed)
+        #expect(!resumed.isEnabled && resumed.hasPendingAutoResume)
+        #expect(resumed.errorMessage == "钥匙串暂时不可访问")
+        #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == true)
+
+        // 3. 钥匙串恢复，但 OpenDirectory 核验暂不可用：不清除续用意图。
+        store.setTransientError(nil)
+        verifier.setUnavailable("目录服务暂不可用")
+        resumed.refresh()
+        await waitForStart(resumed)
+        #expect(!resumed.isEnabled && resumed.hasPendingAutoResume)
+        #expect(resumed.errorMessage == "目录服务暂不可用")
+
+        // 4. 核验恢复，但监听启动瞬时失败：不清除续用意图。
+        verifier.setExpected("Admin#2026")
+        driver.startMonitoringError = CocoaError(.fileReadUnknown)
+        resumed.refresh()
+        await waitForStart(resumed)
+        #expect(!resumed.isEnabled && resumed.hasPendingAutoResume)
+        #expect(resumed.errorMessage?.hasPrefix("无法启动授权监听") == true)
+
+        // 5. 条件全部恢复，再次刷新自动续用并保持原绝对截止时刻。
+        driver.startMonitoringError = nil
+        resumed.refresh()
+        await waitForStart(resumed)
+        #expect(resumed.isEnabled && !resumed.hasPendingAutoResume && !resumed.isResuming)
+        #expect(resumed.deadline == original && resumed.errorMessage == nil)
+        #expect(driver.isMonitoring && driver.startMonitoringCount == 1)
+        #expect(driver.requestAccessibilityTrustCount == 0 && driver.openAccessibilitySettingsCount == 0)
+        resumed.terminate()
+    }
+
+    @Test("自动续用并发刷新只启动一次；验证期间可保持关闭、退出保意图或到期自动放弃")
+    func autoResumeDeduplicatesAndHandlesInFlightTransitions() async throws {
+        final class CountingSlowVerifier: UnattendedAuthPasswordVerifier, @unchecked Sendable {
+            private let lock = NSLock()
+            private var _calls = 0
+            var calls: Int { lock.withLock { _calls } }
+            let entered = AsyncStream<Void>.makeStream()
+            let finished = AsyncStream<Void>.makeStream()
+            let release = DispatchSemaphore(value: 0)
+            func verifyPassword(_ password: String) -> UnattendedAuthPasswordVerification {
+                lock.withLock { _calls += 1 }
+                entered.continuation.yield(())
+                defer { finished.continuation.yield(()) }
+                guard release.wait(timeout: .now() + 5) == .success else { return .unavailable("等待超时") }
+                return .valid
+            }
+        }
+
+        enum InFlightMode: CaseIterable { case completeWithDuplicateRefreshes, keepClosed, terminate, expireInFlight }
+        for mode in InFlightMode.allCases {
+            let clock = MutableTestClock(Self.baseDate)
+            let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+            let store = InMemoryUnattendedPasswordStore(initialPassword: "preview")
+            let original = Self.baseDate.addingTimeInterval(15 * 60)
+            var initialPrefs = Preferences()
+            initialPrefs.unattendedAuth.offerRestoreOnLaunch = true
+            initialPrefs.unattendedAuth.lastSessionLimit = .init(deadline: original)
+            initialPrefs.unattendedAuth.deadlineChoice = .durationMinutes(15)
+            try settings.save(initialPrefs)
+
+            let verifier = CountingSlowVerifier()
+            let driver = FakeUnattendedAuthDriver()
+            let controller = UnattendedAuthController(
+                driver: driver, passwordStore: store, passwordVerifier: verifier, historyStore: .inMemory,
+                preferences: try settings.load().unattendedAuth,
+                persist: { prefs in
+                    var next = try settings.load()
+                    next.unattendedAuth = prefs
+                    try settings.save(next)
+                },
+                clock: { clock.now() })
+            controller.activate()
+            #expect(controller.isStarting && controller.isResuming && !controller.isEnabled)
+            #expect(controller.summaryStatusText == "正在恢复")
+            #expect(controller.summaryValueText == "恢复中")
+
+            var entered = verifier.entered.stream.makeAsyncIterator()
+            _ = await entered.next()
+
+            // 验证在途时重复刷新和面板显现不得发起第二次验证或重复监听。
+            controller.refresh()
+            controller.panelDidChangeVisibility(true)
+            controller.activate()
+
+            switch mode {
+            case .completeWithDuplicateRefreshes:
+                verifier.release.signal()
+                var finished = verifier.finished.stream.makeAsyncIterator()
+                _ = await finished.next()
+                await waitForStart(controller)
+                controller.refresh()
+                #expect(controller.isEnabled && !controller.isResuming && controller.deadline == original)
+                #expect(verifier.calls == 1 && driver.startMonitoringCount == 1)
+                controller.terminate()
+            case .keepClosed:
+                controller.keepSessionClosed()
+                #expect(!controller.isStarting && !controller.isResuming && !controller.hasPendingAutoResume)
+                verifier.release.signal()
+                var finished = verifier.finished.stream.makeAsyncIterator()
+                _ = await finished.next()
+                try await Task.sleep(for: .milliseconds(20))
+                #expect(!controller.isEnabled && !driver.isMonitoring && driver.startMonitoringCount == 0)
+                #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == false)
+                controller.terminate()
+            case .terminate:
+                controller.terminate()
+                verifier.release.signal()
+                var finished = verifier.finished.stream.makeAsyncIterator()
+                _ = await finished.next()
+                try await Task.sleep(for: .milliseconds(20))
+                #expect(!controller.isEnabled && !driver.isMonitoring && driver.startMonitoringCount == 0)
+                #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == true)
+                #expect(try settings.load().unattendedAuth.lastSessionLimit?.deadline == original)
+            case .expireInFlight:
+                clock.advance(by: 16 * 60)
+                verifier.release.signal()
+                var finished = verifier.finished.stream.makeAsyncIterator()
+                _ = await finished.next()
+                await waitForStart(controller)
+                #expect(!controller.isEnabled && !controller.hasPendingAutoResume)
+                #expect(!driver.isMonitoring && driver.startMonitoringCount == 0)
+                #expect(controller.statusBannerMessage == "上次授权已到达截止时间。")
+                #expect(try settings.load().unattendedAuth.offerRestoreOnLaunch == false)
+                controller.terminate()
+            }
+        }
+    }
+
+    @Test("辅助功能暂缺恢复后无需手动 refresh 自动续用，且不触发系统授权弹窗、仅监听一次")
+    func autoResumeRecoversFromMissingAccessibilityWithoutRefresh() async throws {
+        let clock = MutableTestClock(Self.baseDate)
+        let sleeper = VirtualClockSleeper(clock: clock)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+        let original = Self.baseDate.addingTimeInterval(30 * 60)
+        var initialPrefs = Preferences()
+        initialPrefs.unattendedAuth.offerRestoreOnLaunch = true
+        initialPrefs.unattendedAuth.lastSessionLimit = .init(deadline: original)
+        initialPrefs.unattendedAuth.deadlineChoice = .durationMinutes(30)
+        try settings.save(initialPrefs)
+
+        let driver = FakeUnattendedAuthDriver()
+        driver.trusted = false
+        let controller = UnattendedAuthController(
+            driver: driver,
+            passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026"),
+            passwordVerifier: FixedPasswordVerifier(expected: "Admin#2026"),
+            historyStore: .inMemory,
+            preferences: try settings.load().unattendedAuth,
+            persist: { prefs in
+                var next = try settings.load()
+                next.unattendedAuth = prefs
+                try settings.save(next)
+            },
+            clock: { clock.now() },
+            sleep: { try await sleeper.sleep($0) }
+        )
+
+        controller.activate()
+        await sleeper.waitUntilScheduled(seconds: 2)
+        #expect(!controller.isEnabled && controller.hasPendingAutoResume)
+        #expect(driver.requestAccessibilityTrustCount == 0 && driver.openAccessibilitySettingsCount == 0)
+        #expect(sleeper.pendingDurationsSeconds.contains(2))
+        #expect(sleeper.pendingDurationsSeconds.contains(1800))
+
+        // 授予权限后不调用 refresh，仅推进 2 秒退避窗口即自动续用。
+        driver.trusted = true
+        await sleeper.advance(bySeconds: 2)
+        await waitForStart(controller)
+
+        #expect(controller.isEnabled && !controller.hasPendingAutoResume && !controller.isResuming)
+        #expect(controller.deadline == original && controller.errorMessage == nil)
+        #expect(driver.isMonitoring && driver.startMonitoringCount == 1)
+        #expect(driver.requestAccessibilityTrustCount == 0 && driver.openAccessibilitySettingsCount == 0)
+
+        // 开启后继续推进时间，不得重复启动监听或残留退避重试。
+        await sleeper.advance(bySeconds: 30)
+        #expect(driver.startMonitoringCount == 1)
+        controller.terminate()
+    }
+
+    @Test("钥匙串与凭据核验暂缺按 2/5/10/30 秒退避并封顶 30 秒，恢复后自动续用且只监听一次")
+    func autoResumeBackoffScheduleAndCapWithoutRefresh() async throws {
+        let clock = MutableTestClock(Self.baseDate)
+        let sleeper = VirtualClockSleeper(clock: clock)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = PreferencesStore(url: directory.appending(path: "settings.json"))
+        let original = Self.baseDate.addingTimeInterval(60 * 60)
+        var initialPrefs = Preferences()
+        initialPrefs.unattendedAuth.offerRestoreOnLaunch = true
+        initialPrefs.unattendedAuth.lastSessionLimit = .init(deadline: original)
+        initialPrefs.unattendedAuth.deadlineChoice = .durationMinutes(60)
+        try settings.save(initialPrefs)
+
+        let store = FlakyPasswordStore(password: "Admin#2026")
+        store.setTransientError("钥匙串暂时锁定")
+        let verifier = MutablePasswordVerifier(expected: "Admin#2026")
+        let driver = FakeUnattendedAuthDriver()
+        let controller = UnattendedAuthController(
+            driver: driver,
+            passwordStore: store,
+            passwordVerifier: verifier,
+            historyStore: .inMemory,
+            preferences: try settings.load().unattendedAuth,
+            persist: { prefs in
+                var next = try settings.load()
+                next.unattendedAuth = prefs
+                try settings.save(next)
+            },
+            clock: { clock.now() },
+            sleep: { try await sleeper.sleep($0) }
+        )
+
+        controller.activate()
+        await waitForStart(controller)
+        await sleeper.waitUntilScheduled(seconds: 2)
+        // 第 1 次暂缺（钥匙串）-> 2 秒
+        #expect(sleeper.recordedDurationsSeconds.filter { $0 < 3600 } == [2])
+
+        // 第 2 次暂缺（切换为核验暂不可用）-> 5 秒
+        store.setTransientError(nil)
+        verifier.setUnavailable("目录服务暂不可用")
+        await sleeper.advance(bySeconds: 2)
+        await waitForStart(controller)
+        await sleeper.waitUntilScheduled(seconds: 5)
+        #expect(sleeper.recordedDurationsSeconds.filter { $0 < 3600 } == [2, 5])
+
+        // 第 3 次暂缺 -> 10 秒
+        await sleeper.advance(bySeconds: 5)
+        await waitForStart(controller)
+        await sleeper.waitUntilScheduled(seconds: 10)
+        #expect(sleeper.recordedDurationsSeconds.filter { $0 < 3600 } == [2, 5, 10])
+
+        // 第 4 次暂缺 -> 30 秒
+        await sleeper.advance(bySeconds: 10)
+        await waitForStart(controller)
+        await sleeper.waitUntilScheduled(seconds: 30)
+        #expect(sleeper.recordedDurationsSeconds.filter { $0 < 3600 } == [2, 5, 10, 30])
+
+        // 第 5 次暂缺 -> 封顶 30 秒（不退避成高频）
+        await sleeper.advance(bySeconds: 30)
+        await waitForStart(controller)
+        await sleeper.waitUntilScheduled(seconds: 30)
+        #expect(sleeper.recordedDurationsSeconds.filter { $0 < 3600 } == [2, 5, 10, 30, 30])
+        #expect(!controller.isEnabled && controller.hasPendingAutoResume && driver.startMonitoringCount == 0)
+
+        // 条件恢复后无需 refresh，下一次 30 秒退避自动开启并只监听一次。
+        verifier.setExpected("Admin#2026")
+        await sleeper.advance(bySeconds: 30)
+        await waitForStart(controller)
+        #expect(controller.isEnabled && !controller.hasPendingAutoResume)
+        #expect(controller.deadline == original && driver.startMonitoringCount == 1)
+        controller.terminate()
+    }
+
+    @Test("到期、退出、保持关闭、停用、凭据确认失效与锁屏均取消或停止自动续用重试")
+    func autoResumeRetryCancelledOnExpiryExitStopInvalidOrLock() async throws {
+        // 1. 到期前停止重试，并在原截止时刻结案
+        do {
+            let clock = MutableTestClock(Self.baseDate)
+            let sleeper = VirtualClockSleeper(clock: clock)
+            let original = Self.baseDate.addingTimeInterval(12)
+            var prefs = UnattendedAuthPreferences()
+            prefs.offerRestoreOnLaunch = true
+            prefs.lastSessionLimit = .init(deadline: original)
+            let driver = FakeUnattendedAuthDriver()
+            driver.trusted = false
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026"),
+                passwordVerifier: FixedPasswordVerifier(expected: "Admin#2026"),
+                historyStore: .inMemory,
+                preferences: prefs,
+                persist: { prefs = $0 },
+                clock: { clock.now() },
+                sleep: { try await sleeper.sleep($0) }
+            )
+            controller.activate()
+            await sleeper.waitUntilScheduled(seconds: 2)
+            // t=2 失败后计划 5 秒（t=7）；t=7 失败后下次 10 秒越过 t=12，不再发起重试。
+            await sleeper.advance(bySeconds: 2)
+            await sleeper.waitUntilScheduled(seconds: 5)
+            await sleeper.advance(bySeconds: 5)
+            await settle()
+            #expect(sleeper.pendingDurationsSeconds == [12])
+
+            await sleeper.advance(bySeconds: 5)
+            await settle()
+            #expect(!controller.isEnabled && !controller.hasPendingAutoResume)
+            #expect(prefs.offerRestoreOnLaunch == false && sleeper.pendingCount == 0)
+            #expect(controller.statusBannerMessage == "上次授权已到达截止时间。")
+            controller.terminate()
+        }
+
+        // 2. 退出、保持关闭、停用、凭据确认失效均立即取消在途退避任务
+        enum CancelTrigger: CaseIterable { case terminate, keepClosed, deactivate, passwordInvalid }
+        for trigger in CancelTrigger.allCases {
+            let clock = MutableTestClock(Self.baseDate)
+            let sleeper = VirtualClockSleeper(clock: clock)
+            var prefs = UnattendedAuthPreferences()
+            prefs.offerRestoreOnLaunch = true
+            prefs.lastSessionLimit = .init(deadline: nil)
+            let driver = FakeUnattendedAuthDriver()
+            let verifier = MutablePasswordVerifier(unavailableReason: "目录服务暂不可用")
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026"),
+                passwordVerifier: verifier,
+                historyStore: .inMemory,
+                preferences: prefs,
+                persist: { prefs = $0 },
+                clock: { clock.now() },
+                sleep: { try await sleeper.sleep($0) }
+            )
+            controller.activate()
+            await waitForStart(controller)
+            await sleeper.waitUntilScheduled(seconds: 2)
+            #expect(sleeper.pendingCount == 1)
+
+            switch trigger {
+            case .terminate:
+                controller.terminate()
+                await settle()
+                #expect(sleeper.pendingCount == 0 && prefs.offerRestoreOnLaunch == true)
+            case .keepClosed:
+                controller.keepSessionClosed()
+                await settle()
+                #expect(sleeper.pendingCount == 0 && prefs.offerRestoreOnLaunch == false)
+                controller.terminate()
+            case .deactivate:
+                controller.deactivate()
+                await settle()
+                #expect(sleeper.pendingCount == 0 && prefs.offerRestoreOnLaunch == false)
+            case .passwordInvalid:
+                verifier.setExpected("Changed#2026")
+                await sleeper.advance(bySeconds: 2)
+                await waitForStart(controller)
+                await settle()
+                #expect(controller.passwordInvalidated && !controller.hasPendingAutoResume)
+                #expect(prefs.offerRestoreOnLaunch == false && sleeper.pendingCount == 0)
+                controller.terminate()
+            }
+            #expect(!driver.isMonitoring && driver.startMonitoringCount == 0)
+        }
+
+        // 3. 锁屏启动后保留低频锁屏检查（期间不读钥匙串/不核验/不监听），解锁后无需通知或 refresh 最迟 30 秒内自动开启
+        do {
+            let clock = MutableTestClock(Self.baseDate)
+            let sleeper = VirtualClockSleeper(clock: clock)
+            let original = Self.baseDate.addingTimeInterval(600)
+            var prefs = UnattendedAuthPreferences()
+            prefs.offerRestoreOnLaunch = true
+            prefs.lastSessionLimit = .init(deadline: original)
+            let store = FlakyPasswordStore(password: "Admin#2026")
+            let verifier = MutablePasswordVerifier(expected: "Admin#2026")
+            let driver = FakeUnattendedAuthDriver()
+            driver.locked = true
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: store,
+                passwordVerifier: verifier,
+                historyStore: .inMemory,
+                preferences: prefs,
+                persist: { prefs = $0 },
+                clock: { clock.now() },
+                sleep: { try await sleeper.sleep($0) }
+            )
+            controller.activate()
+            await sleeper.waitUntilScheduled(seconds: 2)
+            for delay in [2, 5, 10, 30] {
+                await sleeper.advance(bySeconds: TimeInterval(delay))
+            }
+            await sleeper.waitUntilScheduled(seconds: 30)
+            #expect(sleeper.recordedDurationsSeconds.filter { $0 < 600 } == [2, 5, 10, 30, 30])
+            #expect(!controller.isEnabled && controller.hasPendingAutoResume)
+            #expect(store.loadPasswordCount == 0 && verifier.verifyCount == 0 && driver.startMonitoringCount == 0)
+
+            // 解锁但不发送通知、也不调用 refresh：下一次 30 秒检查内自动续用且只监听一次。
+            driver.locked = false
+            await sleeper.advance(bySeconds: 30)
+            await waitForStart(controller)
+            #expect(controller.isEnabled && !controller.hasPendingAutoResume)
+            #expect(controller.deadline == original)
+            #expect(store.loadPasswordCount == 1 && verifier.verifyCount == 1 && driver.startMonitoringCount == 1)
+            controller.terminate()
+        }
+
+        // 4. 锁屏等待期间若收到解锁通知则立即恢复；若一直锁屏至原截止时刻则取消重试并清理意图
+        do {
+            let clock = MutableTestClock(Self.baseDate)
+            let sleeper = VirtualClockSleeper(clock: clock)
+            var prefs = UnattendedAuthPreferences()
+            prefs.offerRestoreOnLaunch = true
+            prefs.lastSessionLimit = .init(deadline: nil)
+            let driver = FakeUnattendedAuthDriver()
+            driver.locked = true
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "Admin#2026"),
+                passwordVerifier: FixedPasswordVerifier(expected: "Admin#2026"),
+                historyStore: .inMemory,
+                preferences: prefs,
+                persist: { prefs = $0 },
+                clock: { clock.now() },
+                sleep: { try await sleeper.sleep($0) }
+            )
+            controller.activate()
+            await sleeper.waitUntilScheduled(seconds: 2)
+            driver.locked = false
+            controller.handleScreenLockChanged(false)
+            await waitForStart(controller)
+            #expect(controller.isEnabled && driver.isMonitoring && driver.startMonitoringCount == 1)
+            controller.terminate()
+        }
+        do {
+            let clock = MutableTestClock(Self.baseDate)
+            let sleeper = VirtualClockSleeper(clock: clock)
+            let original = Self.baseDate.addingTimeInterval(12)
+            var prefs = UnattendedAuthPreferences()
+            prefs.offerRestoreOnLaunch = true
+            prefs.lastSessionLimit = .init(deadline: original)
+            let store = FlakyPasswordStore(password: "Admin#2026")
+            let driver = FakeUnattendedAuthDriver()
+            driver.locked = true
+            let controller = UnattendedAuthController(
+                driver: driver,
+                passwordStore: store,
+                passwordVerifier: FixedPasswordVerifier(expected: "Admin#2026"),
+                historyStore: .inMemory,
+                preferences: prefs,
+                persist: { prefs = $0 },
+                clock: { clock.now() },
+                sleep: { try await sleeper.sleep($0) }
+            )
+            controller.activate()
+            await sleeper.waitUntilScheduled(seconds: 2)
+            await sleeper.waitUntilScheduled(seconds: 12)
+            await sleeper.advance(bySeconds: 2)
+            await sleeper.waitUntilScheduled(seconds: 5)
+            await sleeper.advance(bySeconds: 5)
+            await settle()
+            #expect(sleeper.pendingDurationsSeconds == [12])
+            await sleeper.advance(bySeconds: 5)
+            await settle()
+            #expect(!controller.isEnabled && !controller.hasPendingAutoResume)
+            #expect(prefs.offerRestoreOnLaunch == false && sleeper.pendingCount == 0)
+            #expect(store.loadPasswordCount == 0 && driver.startMonitoringCount == 0)
+            #expect(controller.statusBannerMessage == "上次授权已到达截止时间。")
+            controller.terminate()
+        }
     }
 
     @Test("本机凭据慢读期间可取消或退出；迟到结果不能开启会话")
@@ -1257,6 +1871,54 @@ struct UnattendedAuthTests {
     private func settle() async {
         for _ in 0..<30 { await Task.yield() }
     }
+
+    private func waitForStart(_ controller: UnattendedAuthController) async {
+        for _ in 0..<500 where controller.isStarting {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+}
+
+private final class FlakyPasswordStore: UnattendedAuthPasswordStore, @unchecked Sendable {
+    private struct Failure: LocalizedError {
+        let errorDescription: String?
+    }
+    private let lock = NSLock()
+    private var stored: String?
+    private var transientError: String?
+    private var _loadPasswordCount = 0
+
+    init(password: String?) {
+        stored = password
+    }
+
+    var loadPasswordCount: Int {
+        lock.withLock { _loadPasswordCount }
+    }
+
+    func setTransientError(_ message: String?) {
+        lock.withLock { transientError = message }
+    }
+
+    func hasPassword() -> Bool {
+        lock.withLock { transientError == nil && stored != nil }
+    }
+
+    func loadPassword() throws -> String? {
+        try lock.withLock {
+            _loadPasswordCount += 1
+            if let transientError { throw Failure(errorDescription: transientError) }
+            return stored
+        }
+    }
+
+    func savePassword(_ password: String) throws {
+        lock.withLock { stored = password }
+    }
+
+    func deletePassword() throws {
+        lock.withLock { stored = nil }
+    }
 }
 
 private final class MutableTestClock: @unchecked Sendable {
@@ -1273,6 +1935,86 @@ private final class MutableTestClock: @unchecked Sendable {
 
     func advance(by interval: TimeInterval) {
         lock.withLock { current = current.addingTimeInterval(interval) }
+    }
+}
+
+private final class VirtualClockSleeper: @unchecked Sendable {
+    private struct Waiter {
+        let wakeAt: Date
+        let durationSeconds: Int
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private let lock = NSLock()
+    private let clock: MutableTestClock
+    private var waiters: [UUID: Waiter] = [:]
+    private var recorded: [Int] = []
+
+    init(clock: MutableTestClock) {
+        self.clock = clock
+    }
+
+    var pendingCount: Int {
+        lock.withLock { waiters.count }
+    }
+
+    var pendingDurationsSeconds: [Int] {
+        lock.withLock { waiters.values.map(\.durationSeconds).sorted() }
+    }
+
+    var recordedDurationsSeconds: [Int] {
+        lock.withLock { recorded }
+    }
+
+    func sleep(_ duration: Duration) async throws {
+        let components = duration.components
+        let secondsDouble = Double(components.seconds) + Double(components.attoseconds) / 1e18
+        let secondsInt = Int(secondsDouble.rounded())
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let shouldCancel = lock.withLock { () -> Bool in
+                    if Task.isCancelled { return true }
+                    recorded.append(secondsInt)
+                    waiters[id] = Waiter(
+                        wakeAt: clock.now().addingTimeInterval(secondsDouble),
+                        durationSeconds: secondsInt,
+                        continuation: continuation
+                    )
+                    return false
+                }
+                if shouldCancel {
+                    continuation.resume(throwing: CancellationError())
+                }
+            }
+        } onCancel: {
+            let waiter = lock.withLock { waiters.removeValue(forKey: id) }
+            waiter?.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    @MainActor
+    func waitUntilScheduled(seconds: Int) async {
+        for _ in 0..<400 {
+            if lock.withLock({ waiters.values.contains(where: { $0.durationSeconds == seconds }) }) {
+                return
+            }
+            await Task.yield()
+        }
+    }
+
+    @MainActor
+    func advance(bySeconds seconds: TimeInterval) async {
+        clock.advance(by: seconds)
+        let now = clock.now()
+        let due = lock.withLock { () -> [CheckedContinuation<Void, any Error>] in
+            let expiredIDs = waiters.compactMap { $0.value.wakeAt <= now ? $0.key : nil }
+            return expiredIDs.compactMap { waiters.removeValue(forKey: $0)?.continuation }
+        }
+        for continuation in due {
+            continuation.resume()
+        }
+        for _ in 0..<60 { await Task.yield() }
     }
 }
 
@@ -1321,10 +2063,15 @@ private final class MutablePasswordVerifier: UnattendedAuthPasswordVerifier, @un
     private let lock = NSLock()
     private var expected: String?
     private var unavailableReason: String?
+    private var _verifyCount = 0
 
     init(expected: String? = nil, unavailableReason: String? = nil) {
         self.expected = expected
         self.unavailableReason = unavailableReason
+    }
+
+    var verifyCount: Int {
+        lock.withLock { _verifyCount }
     }
 
     func setExpected(_ value: String?) {
@@ -1340,6 +2087,7 @@ private final class MutablePasswordVerifier: UnattendedAuthPasswordVerifier, @un
 
     func verifyPassword(_ password: String) -> UnattendedAuthPasswordVerification {
         lock.withLock {
+            _verifyCount += 1
             if let unavailableReason { return .unavailable(unavailableReason) }
             guard !password.isEmpty else { return .invalid }
             guard let expected else { return .valid }
@@ -1361,6 +2109,9 @@ private final class FakeUnattendedAuthDriver: UnattendedAuthSystemDriver {
     var isMonitoring = false
     var startMonitoringCount = 0
     var stopMonitoringCount = 0
+    var requestAccessibilityTrustCount = 0
+    var openAccessibilitySettingsCount = 0
+    var startMonitoringError: (any Error)?
     var existingDialogChecks = 0
     var existingDialogs: [DetectedAuthDialog] = []
     var approvalCalls: [ApprovalCall] = []
@@ -1374,8 +2125,13 @@ private final class FakeUnattendedAuthDriver: UnattendedAuthSystemDriver {
     var defaultApprovalResult: AuthDialogApprovalResult = .approved(detail: "已提交授权且弹窗已关闭")
 
     func isAccessibilityTrusted() -> Bool { trusted }
-    func requestAccessibilityTrust() { trusted = true }
-    func openAccessibilitySettings() {}
+    func requestAccessibilityTrust() {
+        requestAccessibilityTrustCount += 1
+        trusted = true
+    }
+    func openAccessibilitySettings() {
+        openAccessibilitySettingsCount += 1
+    }
     func isScreenCurrentlyLocked() -> Bool { locked }
 
     func startMonitoring(
@@ -1383,6 +2139,7 @@ private final class FakeUnattendedAuthDriver: UnattendedAuthSystemDriver {
         onScreenLockChanged: @escaping @MainActor (Bool) -> Void,
         onWake: @escaping @MainActor () -> Void
     ) throws {
+        if let startMonitoringError { throw startMonitoringError }
         isMonitoring = true
         startMonitoringCount += 1
         self.onDialog = onDialog

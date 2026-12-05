@@ -1,6 +1,6 @@
 #!/bin/bash
-# [INPUT]: Swift Package Manager、Sparkle、Resources、开发或 Universal 构建选项与签名身份。
-# [OUTPUT]: 带源码修订、完整许可与签名的主应用和独立遥控器插件；不安装、不注册登录项。
+# [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及可选连接器包。
+# [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
 # [POS]: 先在临时目录装配并验证，再替换构建产物，不保留旧包残留。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
@@ -33,6 +33,7 @@ trap 'rm -rf "$STAGING_ROOT"' EXIT
 STAGED_APP="$STAGING_ROOT/Vorsmate.app"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources/License/LICENSES" "$STAGED_APP/Contents/Library/LaunchDaemons" "$STAGED_APP/Contents/Frameworks"
 cp "$BIN_PATH/Vorsmate" "$STAGED_APP/Contents/MacOS/Vorsmate"
+ln -s Vorsmate "$STAGED_APP/Contents/MacOS/volair"
 cp "$BIN_PATH/VorsmateFanHelper" "$STAGED_APP/Contents/MacOS/VorsmateFanHelper"
 cp "$PROJECT_ROOT/Resources/Info.plist" "$STAGED_APP/Contents/Info.plist"
 if "$DEVELOPMENT"; then
@@ -45,7 +46,7 @@ fi
 cp "$PROJECT_ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/StatusIcon.pdf" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/mark-github.svg" "$STAGED_APP/Contents/Resources/"
-# Optional standalone connector supplied with the local distribution.
+# 内置安装界面，用户授权后将同一签名服务安装到应用包之外。
 connector_archive="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$PROJECT_ROOT/artifacts/optional/RemindersConnector.zip}"
 if [[ -f "$connector_archive" ]]; then
     mkdir -p "$STAGED_APP/Contents/Helpers"

@@ -12,3 +12,6 @@ Resources/AppIcon.iconset/
 *.p8
 *.mobileprovision
 *.provisionprofile
+
+/air/build/
+__pycache__/

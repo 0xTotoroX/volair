@@ -1,5 +1,5 @@
 // [INPUT]: Reminders tree 新旧 JSON 结构。
-// [OUTPUT]: 保留原字段的待办、列表、分组与分区模型。
+// [OUTPUT]: 保留原字段及清单写入权限的待办、列表、分组与分区模型。
 // [POS]: 连接器载荷的稳定编解码边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -39,16 +39,18 @@ public struct ReminderList: Codable, Equatable, Sendable, Identifiable {
     public var title: String
     public var groupID: String?
     public var color: String?
+    public var writable: Bool
 
-    public init(id: String, title: String, groupID: String? = nil, color: String? = nil) {
+    public init(id: String, title: String, groupID: String? = nil, color: String? = nil, writable: Bool = true) {
         self.id = id
         self.title = title
         self.groupID = groupID
         self.color = color
+        self.writable = writable
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, name, color
+        case id, title, name, color, writable
         case parentGroupID = "parent_group_id"
         case groupID = "group_id"
         case groupIDCamel = "groupId"
@@ -67,6 +69,7 @@ public struct ReminderList: Codable, Equatable, Sendable, Identifiable {
             ?? container.decodeIfPresent(String.self, forKey: .groupID)
             ?? container.decodeIfPresent(String.self, forKey: .groupIDCamel)
         color = try container.decodeIfPresent(String.self, forKey: .color)
+        writable = try container.decodeIfPresent(Bool.self, forKey: .writable) ?? true
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -75,6 +78,7 @@ public struct ReminderList: Codable, Equatable, Sendable, Identifiable {
         try container.encode(title, forKey: .title)
         try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encodeIfPresent(color, forKey: .color)
+        try container.encode(writable, forKey: .writable)
     }
 }
 
@@ -283,11 +287,12 @@ public struct ReminderTree: Codable, Equatable, Sendable {
         let title: String
         let parentGroupID: String?
         let color: String?
+        let writable: Bool
         let sections: [ReminderSection]?
         let items: [ReminderItem]?
 
         private enum CodingKeys: String, CodingKey {
-            case id, title, name, color, sections, items
+            case id, title, name, color, writable, sections, items
             case parentGroupID = "parent_group_id"
             case groupID = "group_id"
             case groupIDCamel = "groupId"
@@ -306,6 +311,7 @@ public struct ReminderTree: Codable, Equatable, Sendable {
                 ?? container.decodeIfPresent(String.self, forKey: .groupID)
                 ?? container.decodeIfPresent(String.self, forKey: .groupIDCamel)
             color = try container.decodeIfPresent(String.self, forKey: .color)
+            writable = try container.decodeIfPresent(Bool.self, forKey: .writable) ?? true
             sections = try container.decodeIfPresent([ReminderSection].self, forKey: .sections)
             items = try container.decodeIfPresent([ReminderItem].self, forKey: .items)
         }
@@ -330,7 +336,9 @@ public struct ReminderTree: Codable, Equatable, Sendable {
                 }
                 for list in account.lists ?? [] {
                     decodedLists.append(
-                        ReminderList(id: list.id, title: list.title, groupID: list.parentGroupID, color: list.color)
+                        ReminderList(
+                            id: list.id, title: list.title, groupID: list.parentGroupID, color: list.color,
+                            writable: list.writable)
                     )
                     for var section in list.sections ?? [] {
                         if section.listID == nil { section.listID = list.id }
