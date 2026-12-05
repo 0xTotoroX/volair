@@ -51,7 +51,7 @@
 
 ## iCloud 备份与同步
 
-在「更多 → iCloud 备份与同步…」启用后，可通过 iCloud Drive 同步应用偏好、遥控器键位和使用文档，并恢复历史版本。详见 [iCloud 备份与同步](docs/icloud.md)。
+在「更多 → iCloud 备份与同步…」启用后，可通过 iCloud Drive 同步应用偏好和遥控器键位，并恢复历史版本。详见 [iCloud 备份与同步](docs/icloud.md)。
 
 ## 安装
 

@@ -33,19 +33,6 @@ struct CloudSyncSettings: View {
                         CloudSyncVersions(title: "遥控器", lane: model.remote, busy: model.busy) { choice in
                             Task { await model.synchronize(remoteChoice: choice) }
                         }
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("文档").font(.callout.weight(.semibold))
-                                if let upload = model.documentsUpload {
-                                    Text(upload.message ?? "已上传")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            Button("打开目录") { model.showFolder() }
-                                .buttonStyle(PanelCommandButtonStyle())
-                                .disabled(model.documentsUpload == nil)
-                        }
                     }
                     .padding(14)
                 }
@@ -57,6 +44,10 @@ struct CloudSyncSettings: View {
                         Button("选择 iCloud 目录") { choosingFolder = true }
                             .buttonStyle(PanelCommandButtonStyle())
                             .disabled(model.busy)
+                    } else {
+                        Button("打开目录") { model.showFolder() }
+                            .buttonStyle(PanelCommandButtonStyle())
+                            .disabled(!model.folderReady)
                     }
                     Spacer()
                     Button(model.busy ? "同步中…" : "立即同步") { Task { await model.synchronize() } }
@@ -65,7 +56,7 @@ struct CloudSyncSettings: View {
                         .accessibilityIdentifier("icloud.sync")
                 }
             } else {
-                Text("在 iCloud Drive 保存应用偏好、遥控器键位和使用文档。")
+                Text("在 iCloud Drive 保存应用偏好和遥控器键位。")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

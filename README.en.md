@@ -51,7 +51,7 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 
 ## iCloud backup and sync
 
-Turn on `iCloud 备份与同步…` in the More menu to sync supported preferences, remote key mappings, and documentation through iCloud Drive. The settings page also lets you restore earlier versions. See [iCloud backup and sync](docs/icloud.md).
+Turn on `iCloud 备份与同步…` in the More menu to sync supported preferences and remote key mappings through iCloud Drive. The settings page also lets you restore earlier versions. See [iCloud backup and sync](docs/icloud.md).
 
 ## Installation
 
