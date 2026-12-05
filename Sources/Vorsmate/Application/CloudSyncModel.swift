@@ -1,10 +1,9 @@
-// [INPUT]: 本机配置读写、软件随包文档与 iCloud Drive 目录。
+// [INPUT]: 本机配置读写与 iCloud Drive 目录。
 // [OUTPUT]: 定时同步、独立配置历史、冲突处理状态与 Finder 入口。
 // [POS]: 主进程管理 iCloud 同步，不要求登录项、密钥或额外助手。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Combine
-import CryptoKit
 import VorsmateCore
 
 enum CloudUploadStatus {
@@ -107,7 +106,7 @@ final class CloudSyncModel: ObservableObject {
     @Published private(set) var enabled: Bool
     @Published private(set) var busy = false
     @Published private(set) var error: String?
-    @Published private(set) var documentsUpload: CloudUploadStatus?
+    @Published private(set) var folderReady = false
     let preview: Bool
     private var loop: Task<Void, Never>?
 
@@ -213,15 +212,12 @@ final class CloudSyncModel: ObservableObject {
                 try CloudConfigurationFiles.ensureDirectory(folder)
             }.value
 
+            folderReady = true
             if remoteChoice == nil { await preferences.synchronize(in: folder, choice: preferencesChoice) }
             if preferencesChoice == nil { await remote.synchronize(in: folder, choice: remoteChoice) }
-            if preferencesChoice == nil, remoteChoice == nil {
-                documentsUpload = try await Task.detached(priority: .utility) {
-                    try Self.backUpDocuments(to: folder)
-                }.value
-            }
             error = nil
         } catch {
+            folderReady = false
             self.error = error.localizedDescription
         }
     }
@@ -236,44 +232,4 @@ final class CloudSyncModel: ObservableObject {
         }
     }
 
-    nonisolated private static func backUpDocuments(to root: URL) throws -> CloudUploadStatus {
-        guard let base = Bundle.main.resourceURL?.appending(path: "Help", directoryHint: .isDirectory) else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        guard let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey])
-        else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        let paths = try files.compactMap { item -> String? in
-            guard let url = item as? URL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-            else { return nil }
-            return String(url.path.dropFirst(base.path.count + 1))
-        }.sorted()
-        let documents = try paths.map { ($0, try Data(contentsOf: base.appending(path: $0))) }
-        guard !documents.isEmpty else { throw CocoaError(.fileNoSuchFile) }
-        var hash = SHA256()
-        for (name, data) in documents {
-            hash.update(data: Data("\(name):\(data.count)\n".utf8))
-            hash.update(data: data)
-        }
-        let digest = hash.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Volair"
-        let docs = root.appending(path: "文档", directoryHint: .isDirectory)
-        try CloudConfigurationFiles.ensureDirectory(docs)
-        let edition = docs.appending(path: version + "-" + digest, directoryHint: .isDirectory)
-        try CloudConfigurationFiles.ensureDirectory(edition)
-        var destinations: [URL] = []
-        for (name, data) in documents {
-            let destination = edition.appending(path: name)
-            let parent = destination.deletingLastPathComponent()
-            try CloudConfigurationFiles.ensureDirectory(parent)
-            let placeholder = parent.appending(path: "." + destination.lastPathComponent + ".icloud")
-            let fm = FileManager.default
-            if !fm.fileExists(atPath: destination.path), !fm.fileExists(atPath: placeholder.path) {
-                try CloudConfigurationFiles.writeNew(data, to: destination)
-            }
-            destinations.append(destination)
-        }
-        return CloudUploadStatus.check(destinations)
-    }
 }

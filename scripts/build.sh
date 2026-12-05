@@ -1,6 +1,6 @@
 #!/bin/bash
 # [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及可选连接器包。
-# [OUTPUT]: 带源码修订、随包帮助文档、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
+# [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
 # [POS]: 先在临时目录装配并验证，再替换构建产物，不保留旧包残留。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
@@ -46,12 +46,6 @@ fi
 cp "$PROJECT_ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/StatusIcon.pdf" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/mark-github.svg" "$STAGED_APP/Contents/Resources/"
-HELP="$STAGED_APP/Contents/Resources/Help"
-mkdir -p "$HELP/docs" "$HELP/Resources"
-cp README.md README.en.md DESIGN.md LICENSE "$HELP/"
-cp Resources/AppIcon.png "$HELP/Resources/"
-cp docs/icloud.md docs/cli.md docs/fan-control.md docs/remote.md docs/tool-integrations.md \
-    docs/unattended-auth.md docs/updates.md docs/wireless-microphones.md "$HELP/docs/"
 # 内置安装界面，用户授权后将同一签名服务安装到应用包之外。
 connector_archive="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$PROJECT_ROOT/artifacts/optional/RemindersConnector.zip}"
 if [[ -f "$connector_archive" ]]; then
