@@ -56,4 +56,6 @@ python3 scripts/import-remote.py
 
 `bash scripts/build.sh` 生成两个独立应用。临时签名构建核对配套代码签名哈希，正式签名构建校验同一 Apple 团队。主程序安装包可以独立分发。需要和正在使用的构建共存时，可设置 VORSMATE_DIST_DIR 指定独立产物目录。开发预览使用 --preview --preview-popover --show，打开带虚构遥控器配置的原生菜单栏面板。
 
+使用截图翻译等新版动作时，主程序和遥控器配套应用使用同一发布版本。Volair 1.0.0 能读原有截图键位，0.8.0 的配套应用会忽略新动作中的翻译参数。自行构建时使用同次构建生成的 `Vorsmate.app` 与 `VorsmateRemote.app`，键位仍从原用户配置目录读取。
+
 直接打开插件显示隔离预览。运行 `dist/VorsmateRemote.app/Contents/MacOS/VorsmateRemote --verify` 进入单独的真机验收。用空白输入框检查确定键单击开始 / 结束、双击及长按；验收输出记录按键次数、换行计数以及语音段的采样数和峰值，不保存音频或输入内容。退出后回读设备级 UserKeyMapping 确认恢复。
