@@ -1,5 +1,5 @@
 // [INPUT]: 默认键位、前台应用标识和用户对单项手势的覆盖。
-// [OUTPUT]: 只覆盖已编辑项目的应用方案；按住模式与触点去抖分别保存。
+// [OUTPUT]: 只覆盖已编辑项目的应用方案；支持一次校验一组配置修改。
 // [POS]: 与 RemoteProfile 共用的前台应用方案覆盖与编辑规则。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -50,38 +50,46 @@ extension RemoteProfile {
     }
 
     package func applying(_ edit: RemoteMappingEdit) throws -> Self {
+        try applying([edit])
+    }
+
+    package func applying(_ edits: [RemoteMappingEdit]) throws -> Self {
         var next = self
-        switch edit {
-        case .addApp(let id, let name):
-            guard !id.isEmpty, !name.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-            var maps = applications ?? [:]
-            if maps[id] == nil { maps[id] = RemoteApplicationMap(name: name) }
-            next.applications = maps
-        case .removeApp(let id):
-            next.applications?.removeValue(forKey: id)
-        case .action(let app, let button, let gesture, let value):
-            guard button != .voice else { throw PreferenceError.changedOnDisk }
-            if value?.kind == .vorsmate { next.version = 3 }
-            if let app {
-                try next.changeOverride(app, button) { $0.actions[gesture.rawValue] = value }
-            } else {
-                guard let value else { throw PreferenceError.changedOnDisk }
-                next.buttons[button.rawValue, default: RemoteBinding()][gesture] = value
-            }
-        case .hold(let app, let button, let mode):
-            guard button != .voice else { throw PreferenceError.changedOnDisk }
-            if let app {
-                try next.changeOverride(app, button) { $0.hold = mode }
-            } else if next.buttons[button.rawValue] != nil {
-                next.buttons[button.rawValue]?.hold = mode == .once ? nil : mode
-            }
-        }
+        for edit in edits { try next.apply(edit) }
         if next.applications?.isEmpty == true { next.applications = nil }
         if next.applications != nil || next.buttons.values.contains(where: { $0.hold != nil }) {
             next.version = max(next.version, 2)
         }
         try next.validate()
         return next
+    }
+
+    private mutating func apply(_ edit: RemoteMappingEdit) throws {
+        switch edit {
+        case .addApp(let id, let name):
+            guard !id.isEmpty, !name.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+            var maps = applications ?? [:]
+            if maps[id] == nil { maps[id] = RemoteApplicationMap(name: name) }
+            applications = maps
+        case .removeApp(let id):
+            applications?.removeValue(forKey: id)
+        case .action(let app, let button, let gesture, let value):
+            guard button != .voice else { throw PreferenceError.changedOnDisk }
+            if value?.kind == .vorsmate { version = 3 }
+            if let app {
+                try changeOverride(app, button) { $0.actions[gesture.rawValue] = value }
+            } else {
+                guard let value else { throw PreferenceError.changedOnDisk }
+                buttons[button.rawValue, default: RemoteBinding()][gesture] = value
+            }
+        case .hold(let app, let button, let mode):
+            guard button != .voice else { throw PreferenceError.changedOnDisk }
+            if let app {
+                try changeOverride(app, button) { $0.hold = mode }
+            } else if buttons[button.rawValue] != nil {
+                buttons[button.rawValue]?.hold = mode == .once ? nil : mode
+            }
+        }
     }
 
     private mutating func changeOverride(

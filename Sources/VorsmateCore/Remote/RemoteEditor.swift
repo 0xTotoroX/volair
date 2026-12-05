@@ -1,5 +1,5 @@
 // [INPUT]: 受信任宿主与配套插件之间的继承管道。
-// [OUTPUT]: 面板订阅、配置回读与带原值校验的单键修改。每个 JSON 消息占一行。
+// [OUTPUT]: 面板订阅、配置回读、单键修改和共用预览档案。每个 JSON 消息占一行。
 // [POS]: 宿主与配套应用共用的消息契约，包含配置回执与宿主动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -54,5 +54,45 @@ extension RemoteProfile {
             throw PreferenceError.changedOnDisk
         }
         return try applying(.action(app: nil, button: button, gesture: gesture, value: action))
+    }
+}
+
+extension RemoteProfile {
+    package static var editorPreview: Self {
+        var profile = Self()
+        func shortcut(_ code: UInt16, _ label: String) -> RemoteAction {
+            var value = RemoteAction(.shortcut)
+            value.keyCode = code
+            value.flags = 0
+            value.label = label
+            return value
+        }
+        for (button, action) in [
+            (RemoteButton.power, shortcut(53, "Esc")), (.left, shortcut(123, "←")), (.right, shortcut(124, "→")),
+            (.up, shortcut(126, "↑")), (.down, shortcut(125, "↓")), (.back, shortcut(51, "退格")),
+            (.volumeUp, RemoteAction(.volumeUp)), (.volumeDown, RemoteAction(.volumeDown)),
+        ] {
+            var binding = RemoteBinding()
+            binding.single = action
+            profile.buttons[button.rawValue] = binding
+        }
+        var ok = RemoteBinding()
+        ok.single = .dictationShortcut
+        ok.double = shortcut(87, "Numpad5")
+        ok.long = shortcut(36, "回车")
+        profile.buttons[RemoteButton.ok.rawValue] = ok
+        // Representative per-app overrides are confined to the in-memory previews.
+        let chrome = "com.google.Chrome"
+        do {
+            profile = try profile.applying(.addApp(id: chrome, name: "Google Chrome"))
+            var previous = shortcut(33, "[")
+            previous.flags = RemoteModifier.flags(RemoteModifier.all.filter { $0.code == 55 })
+            var next = previous
+            next.keyCode = 30
+            next.label = "]"
+            profile = try profile.applying(.action(app: chrome, button: .left, gesture: .single, value: previous))
+            profile = try profile.applying(.action(app: chrome, button: .right, gesture: .single, value: next))
+        } catch { assertionFailure("无效的遥控器预览配置") }
+        return profile
     }
 }
