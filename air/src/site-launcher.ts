@@ -60,8 +60,8 @@ export function mountLauncher(root: HTMLElement) {
     refreshField();
   });
   const header = el("header", {}, [el("h1", {}, [
-    el("img", { attrs: { src: "./icons/48.png", width: "26", height: "26", alt: "" } }),
     el("span", { className: "air-wordmark", text: "Air" }),
+    el("img", { attrs: { src: "./icons/48.png", width: "26", height: "26", alt: "" } }),
   ]), search.toggle]);
   const page = el("main", { className: "launcher" }, [header, search.panel, directory, status]);
   root.replaceChildren(page);
