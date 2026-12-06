@@ -1,10 +1,9 @@
-// [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与 NSWorkspace 打开回调。
+// [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与独立连接器启动入口。
 // [OUTPUT]: 面板可见时轮询、Project 待办投影、按清单写入权限更新事项，以及速记保存回执。
 // [POS]: AppModel 装配的可选工具模块；默认关闭，停用时立即取消全部轮询与在途请求。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Foundation
-import UniformTypeIdentifiers
 import VorsmateCore
 import VorsmateSystem
 
@@ -18,6 +17,8 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     @Published private(set) var loading = false
     @Published private(set) var mutating = false
     @Published private(set) var actionError: String?
+    @Published private(set) var openingConnector = false
+    @Published private(set) var connectorNeedsUpgrade = false
 
     var summaryStatus: String {
         TasksSummaryFormatter.statusText(state: connectionState)
@@ -30,7 +31,8 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     var isPollingActive: Bool { pollTask != nil }
 
     private let client: any TasksHubClientProtocol
-    private let openURL: @MainActor (URL) -> Bool
+    private let connectorSetup: TasksConnectorSetup?
+    private var serviceBuild: Int?
     private let pollInterval: Duration
     private var panelVisible = false
     private var lifecycleGeneration: UInt64 = 0
@@ -49,8 +51,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         preview: Bool = false,
         offlinePreview: Bool = false,
         client: (any TasksHubClientProtocol)? = nil,
-        pollInterval: Duration = .seconds(15),
-        openURL: (@MainActor (URL) -> Bool)? = nil
+        pollInterval: Duration = .seconds(15)
     ) {
         if let client {
             self.client = client
@@ -60,7 +61,13 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
             self.client = TasksHubClient()
         }
         self.pollInterval = pollInterval
-        self.openURL = openURL ?? { NSWorkspace.shared.open($0) }
+        self.connectorSetup =
+            preview || client != nil
+            ? nil
+            : TasksConnectorSetup(
+                hostBundleURL: Bundle.main.bundleURL,
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            )
     }
 
     func activate() {
@@ -69,6 +76,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         lifecycleGeneration &+= 1
         actionError = nil
         connectionState = .connecting
+        updateConnectorStatus()
         startFetch(showLoading: true)
         syncPolling()
     }
@@ -90,6 +98,9 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         actionError = nil
         projection = ProjectTasksProjection()
         connectionState = .disabled
+        serviceBuild = nil
+        connectorNeedsUpgrade = false
+        openingConnector = false
     }
 
     func refresh() {
@@ -98,31 +109,30 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         startFetch(showLoading: connectionState != .connected)
     }
 
-    func openConnector() {
-        let id = "local.reminders-connector.app"
-        let filename = "Reminders Connector.app"
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            Bundle.main.bundleURL.appending(path: "Contents/Helpers").appending(path: filename),
-            home.appending(path: "Applications").appending(path: filename),
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
-        ]
-        if let app = candidates.compactMap({ $0 }).first(where: { Bundle(url: $0)?.bundleIdentifier == id }),
-            openURL(app)
-        {
-            return
+    func openConnector() async {
+        guard active, !openingConnector, let connectorSetup else { return }
+        openingConnector = true
+        actionError = nil
+        let generation = lifecycleGeneration
+        let currentBuild = serviceBuild
+        defer {
+            if lifecycleGeneration == generation { openingConnector = false }
         }
-        let panel = NSOpenPanel()
-        panel.title = "选择提醒事项连接器"
-        panel.message = "请选择从提醒事项连接器安装包解压的应用。"
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.allowsMultipleSelection = false
-        panel.begin { [weak self] result in
-            guard result == .OK, let url = panel.url else { return }
-            guard Bundle(url: url)?.bundleIdentifier == id, self?.openURL(url) == true else {
-                self?.actionError = "请选择可在这台 Mac 上运行的提醒事项连接器。"
+        let app = await Task.detached { connectorSetup.applicationURL(serviceBuild: currentBuild) }.value
+        guard active, lifecycleGeneration == generation, !Task.isCancelled else { return }
+        guard connectionState != .connected || connectorNeedsUpgrade else { return }
+        if let app {
+            do {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.createsNewApplicationInstance = true
+                _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
                 return
+            } catch {
+                guard active, lifecycleGeneration == generation else { return }
+                actionError = "无法打开提醒事项连接器。"
             }
+        } else {
+            actionError = "找不到可用的提醒事项连接器。请使用内置连接器的 Volair 安装包。"
         }
     }
 
@@ -253,28 +263,35 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         fetchTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let tree = try await client.fetchTree(includeCompleted: false)
+                let snapshot = try await client.fetchSnapshot(includeCompleted: false)
                 guard !Task.isCancelled,
                     self.active,
                     self.lifecycleGeneration == generation,
                     self.fetchGeneration == requestID
                 else { return }
-                self.apply(tree: tree)
+                if let build = snapshot.connectorBuild { self.serviceBuild = build }
+                self.updateConnectorStatus()
+                self.apply(tree: snapshot.tree)
                 if self.loading { self.loading = false }
                 self.fetchTask = nil
-            } catch is CancellationError {
-                return
             } catch {
-                guard !Task.isCancelled,
-                    self.active,
+                guard self.active,
                     self.lifecycleGeneration == generation,
                     self.fetchGeneration == requestID
                 else { return }
                 self.loading = false
                 self.fetchTask = nil
-                self.handleFailure(error)
+                if !Task.isCancelled, !(error is CancellationError) {
+                    self.handleFailure(error)
+                }
             }
         }
+    }
+
+    private func updateConnectorStatus() {
+        let build = serviceBuild ?? connectorSetup?.installedBuild
+        let needsUpgrade = build.map { $0 < RemindersConnectorContract.minimumSetupBuild } ?? false
+        if connectorNeedsUpgrade != needsUpgrade { connectorNeedsUpgrade = needsUpgrade }
     }
 
     private func syncPolling() {
@@ -293,7 +310,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
                 guard !Task.isCancelled, let self, self.active, self.panelVisible,
                     self.lifecycleGeneration == generation
                 else { return }
-                if !self.loading && !self.mutating {
+                if self.fetchTask == nil && !self.mutating {
                     self.startFetch(showLoading: false)
                 }
             }

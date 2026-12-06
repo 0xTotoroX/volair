@@ -1,5 +1,5 @@
 // [INPUT]: HubRuntimeInfo、ReminderTree JSON、ProjectTasksProjection 与 Mock TasksHubTransport。
-// [OUTPUT]: runtime.json 解析/离线回退、Reminders tree 投影、codex:// 校验与 Hub HTTP 客户端回归测试。
+// [OUTPUT]: runtime.json 解析/离线回退、安装版本规则、服务健康与 Reminders tree 投影、codex:// 校验与 Hub HTTP 客户端回归测试。
 // [POS]: Core/System 待办逻辑测试，不访问真实本地文件或真实 Apple Reminders。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -36,6 +36,22 @@ struct TasksPolicyTests {
         try fm.createDirectory(at: shared.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.createSymbolicLink(at: shared, withDestinationURL: legacy)
         #expect(HubRuntimeInfo.defaultRuntimeURL(homeDirectory: home).path == shared.path)
+    }
+
+    @Test("首次使用内置包、复用新服务，并拒绝提供较旧的安装包")
+    func connectorSetupSource() {
+        typealias Contract = RemindersConnectorContract
+        let bundled = Contract.minimumSetupBuild
+        #expect(Contract.setupSource(installedBuild: nil, embeddedBuild: bundled, serviceBuild: nil) == .embedded)
+        #expect(
+            Contract.setupSource(installedBuild: bundled, embeddedBuild: bundled, serviceBuild: bundled) == .installed)
+        #expect(
+            Contract.setupSource(installedBuild: bundled - 1, embeddedBuild: bundled, serviceBuild: bundled - 1)
+                == .embedded)
+        #expect(
+            Contract.setupSource(installedBuild: bundled + 1, embeddedBuild: bundled, serviceBuild: nil) == .installed)
+        #expect(Contract.setupSource(installedBuild: nil, embeddedBuild: bundled, serviceBuild: bundled + 1) == nil)
+        #expect(Contract.setupSource(installedBuild: bundled - 1, embeddedBuild: nil, serviceBuild: nil) == nil)
     }
 
     @Test("runtime.json 缺失返回 nil，合法回环地址与端口回退正确解析并拒绝非回环域名")
@@ -265,6 +281,29 @@ struct TasksPolicyTests {
         #expect(bodyObj?["list_id"] == "list-palboo")
     }
 
+    @Test("健康报告只提供同一共享服务的构建号，缺少健康接口仍可读取待办")
+    func connectorHealthCompatibility() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let runtime = directory.appending(path: "runtime.json")
+        try Data(#"{"port":41937,"token":"fixture"}"#.utf8).write(to: runtime)
+
+        let health = #"{"ok":true,"service":"reminders-connector","protocolVersion":1,"connectorBuild":12}"#
+        let client = TasksHubClient(runtimeFileURL: runtime, transport: ConnectorHealthTransport(health: health))
+        let snapshot = try await client.fetchSnapshot(includeCompleted: false)
+        #expect(snapshot.connectorBuild == 12)
+        #expect(snapshot.tree.schemaVersion == 2)
+
+        let wrongService = health.replacingOccurrences(of: "reminders-connector", with: "another-service")
+        for response in [nil, wrongService] {
+            let legacy = TasksHubClient(runtimeFileURL: runtime, transport: ConnectorHealthTransport(health: response))
+            let snapshot = try await legacy.fetchSnapshot(includeCompleted: false)
+            #expect(snapshot.connectorBuild == nil)
+            #expect(snapshot.tree.schemaVersion == 2)
+        }
+    }
+
     @Test("总览摘要文案格式化")
     func summaryFormatter() {
         #expect(TasksSummaryFormatter.statusText(state: .disabled) == "未启用")
@@ -311,5 +350,27 @@ private actor MockTasksHubTransport: TasksHubTransport {
         case .failure(let error):
             throw error
         }
+    }
+}
+
+private struct ConnectorHealthTransport: TasksHubTransport {
+    let health: String?
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let body: String?
+        switch url.path {
+        case "/api/health":
+            #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+            body = health
+        case "/api/reminders/tree":
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+            body = #"{"schema_version":2,"groups":[],"lists":[],"sections":[],"items":[]}"#
+        default:
+            throw TasksHubError.invalidResponse
+        }
+        let response = try #require(
+            HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil))
+        return (Data((body ?? "").utf8), response)
     }
 }

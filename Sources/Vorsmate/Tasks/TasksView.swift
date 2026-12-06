@@ -1,5 +1,5 @@
 // [INPUT]: TasksModel、PanelSectionCard 与面板交互保护回调。
-// [OUTPUT]: 一级待办清单以及可写项目的原地新增、编辑、划线完成和失败回退。
+// [OUTPUT]: 一级待办清单、原地编辑、完成和失败回退，以及连接、显式升级和独立发布入口。
 // [POS]: 由 PanelView 提供分类导航和单层滚动，本页负责清单内容与编辑焦点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -11,6 +11,7 @@ struct TasksPageView: View {
     private let itemColumnSpacing: CGFloat = 8
     private static let strikeDuration = 0.26
     private static let fadeDuration = 0.16
+    private static let connectorReleasesURL = URL(string: "https://github.com/0xTotoroX/reminders-connector/releases")!
 
     @ObservedObject var model: TasksModel
     var protectInteraction: (Bool) -> Void = { _ in }
@@ -35,14 +36,23 @@ struct TasksPageView: View {
         PanelSectionCard {
             VStack(alignment: .leading, spacing: 12) {
                 if let count = model.summaryValue {
-                    Text(count)
-                        .font(.system(size: 14))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text(count)
+                            .font(.system(size: 14))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Link("连接器更新", destination: Self.connectorReleasesURL)
+                            .font(.callout)
+                            .accessibilityIdentifier("tasks.connectorReleases")
+                    }
                 }
                 if let error = model.actionError, model.connectionState == .connected {
                     PanelInlineNotice(text: error, symbol: "exclamationmark.triangle.fill", isError: true)
                         .accessibilityIdentifier("tasks.error")
+                }
+                if model.connectionState == .connected, model.connectorNeedsUpgrade {
+                    connectorButton.buttonStyle(PanelCommandButtonStyle())
                 }
                 taskLists
             }
@@ -68,7 +78,7 @@ struct TasksPageView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("打开连接器") { model.openConnector() }
+                    connectorButton
                     Button("重试") { model.refresh() }
                         .accessibilityIdentifier("tasks.reconnect")
                 }
@@ -126,6 +136,14 @@ struct TasksPageView: View {
                 }
             }
         }
+    }
+
+    private var connectorButton: some View {
+        Button(model.connectorNeedsUpgrade ? "升级连接器" : "打开连接器") {
+            Task { await model.openConnector() }
+        }
+        .disabled(model.openingConnector)
+        .accessibilityIdentifier("tasks.connector")
     }
 
     private func taskRow(_ item: ReminderItem) -> some View {

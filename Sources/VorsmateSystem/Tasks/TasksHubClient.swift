@@ -1,5 +1,5 @@
 // [INPUT]: Foundation URLSession、HubRuntimeInfo 与 ReminderTree 模型。
-// [OUTPUT]: 提醒事项连接器客户端，使用本机配对和带原状态的写入请求。
+// [OUTPUT]: 本机配对的待办读取、服务构建号和带原状态核对的写入请求。
 // [POS]: VorsmateSystem 待办连接层；仅访问本机回环 Hub，未启动或配置缺失时返回安全错误。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -12,7 +12,8 @@ public protocol TasksHubTransport: Sendable {
 public struct URLSessionTasksHubTransport: TasksHubTransport {
     private let session: URLSession
 
-    public init(timeoutInterval: TimeInterval = 5) {
+    // The connector can read EventKit and then fall back to two hierarchy readers.
+    public init(timeoutInterval: TimeInterval = 65) {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeoutInterval
         config.timeoutIntervalForResource = timeoutInterval
@@ -69,11 +70,28 @@ public enum TasksHubError: LocalizedError, Equatable, Sendable {
     }
 }
 
+public struct TasksHubSnapshot: Sendable {
+    public let tree: ReminderTree
+    public let connectorBuild: Int?
+
+    public init(tree: ReminderTree, connectorBuild: Int? = nil) {
+        self.tree = tree
+        self.connectorBuild = connectorBuild
+    }
+}
+
 public protocol TasksHubClientProtocol: Sendable {
+    func fetchSnapshot(includeCompleted: Bool) async throws -> TasksHubSnapshot
     func fetchTree(includeCompleted: Bool) async throws -> ReminderTree
     func setCompleted(itemID: String, completed: Bool) async throws
     func renameItem(itemID: String, title: String, expectedTitle: String) async throws
     func createItem(title: String, listID: String, requestID: UUID) async throws
+}
+
+extension TasksHubClientProtocol {
+    public func fetchSnapshot(includeCompleted: Bool) async throws -> TasksHubSnapshot {
+        try await TasksHubSnapshot(tree: fetchTree(includeCompleted: includeCompleted))
+    }
 }
 
 public struct TasksHubClient: TasksHubClientProtocol {
@@ -90,6 +108,27 @@ public struct TasksHubClient: TasksHubClientProtocol {
 
     public func fetchTree(includeCompleted: Bool = false) async throws -> ReminderTree {
         let (baseURL, token) = try loadRuntime()
+        return try await fetchTree(includeCompleted: includeCompleted, baseURL: baseURL, token: token)
+    }
+
+    public func fetchSnapshot(includeCompleted: Bool) async throws -> TasksHubSnapshot {
+        let (baseURL, token) = try loadRuntime()
+        async let build = connectorBuild(at: baseURL)
+        let tree = try await fetchTree(includeCompleted: includeCompleted, baseURL: baseURL, token: token)
+        return await TasksHubSnapshot(tree: tree, connectorBuild: build)
+    }
+
+    private func connectorBuild(at baseURL: URL) async -> Int? {
+        let url = baseURL.appending(path: "api/health")
+        guard let data = try? await perform(URLRequest(url: url, timeoutInterval: 8)),
+            let health = try? JSONDecoder().decode(ConnectorHealth.self, from: data),
+            health.ok, health.service == "reminders-connector", health.protocolVersion == 1,
+            let build = health.connectorBuild, build > 0
+        else { return nil }
+        return build
+    }
+
+    private func fetchTree(includeCompleted: Bool, baseURL: URL, token: String) async throws -> ReminderTree {
         guard
             var components = URLComponents(
                 url: baseURL.appending(path: "api/reminders/tree"),
@@ -165,6 +204,13 @@ public struct TasksHubClient: TasksHubClientProtocol {
             throw TasksHubError.httpError(http.statusCode)
         }
         return data
+    }
+
+    private struct ConnectorHealth: Decodable {
+        let ok: Bool
+        let service: String
+        let protocolVersion: Int
+        let connectorBuild: Int?
     }
 
     private struct CompleteItemPayload: Encodable {

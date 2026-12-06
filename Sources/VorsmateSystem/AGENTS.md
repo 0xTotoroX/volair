@@ -22,7 +22,7 @@
 - WindowDrag/WindowDragEventTap.swift / WindowDrag/WindowTitleDrag.swift：独立事件线程和标题栏坐标换算，每次手势配平标题栏按下与松手，连续移动直接传递。
 - WindowDrag/WindowDragGesture.swift：按下时预读目标，聚焦窗口在系统报告拖动时预按已复核的空白标题栏，并传递首个移动采样以固定抓取点。微动松手恢复原点击，确认拖动后按原偏移跟随；辅助功能回退合并移动、暂忙重试，松键或停用取消。
 - WindowDrag/WindowDragTarget.swift：WindowServer 窗口命中、核对同一窗口的空白标题栏落点与可移动性，兼容回退区分暂时通信失败和窗口不可移动。
-- Tasks/TasksHubClient.swift 每次访问时查找当前用户的共享提醒事项连接器，使用本机地址、原状态核对和可重试的创建标识。
+- Tasks/TasksHubClient.swift 每次访问时查找当前用户的共享提醒事项连接器，使用本机地址、原状态核对和可重试的创建标识。待办读取附带健康接口报告的可选构建号。
 - CoverArchive/MusicCoverReader.swift：读取 Apple Music 当前或选中曲目的元数据与原始封面。
 - CoverArchive/MusicCoverArchive.swift：Eagle 回环传输原图、分页去重与入库回读，支持预检及互斥写入。
 - OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。

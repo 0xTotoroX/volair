@@ -84,7 +84,7 @@ swift test
 bash scripts/dev.sh
 ```
 
-默认临时签名构建支持输入法、音频和风扇监控；启用风扇调速或打包通用 DMG 需指定本机 Apple 签名证书：
+默认临时签名构建支持输入法、音频和风扇监控。通用 DMG 须包含独立 **Reminders Connector** 提供的固定签名包。构建默认查找同级的 `../reminders-connector/dist/RemindersConnector.zip`，隔离 worktree 可通过 `REMINDERS_CONNECTOR_ARCHIVE` 指定。缺少默认归档时可继续构建开发版，Universal 构建会下载固定的 GitHub Release 附件。
 
 ```sh
 VORSMATE_SIGN_IDENTITY='证书名称或指纹' bash scripts/build.sh --universal
@@ -109,7 +109,7 @@ bash scripts/package.sh
 - [更新机制与发布](docs/updates.md)
 - [菜单栏设计说明](DESIGN.md)
 - [Air 浏览器扩展与 Obsidian 插件](air/README.md)
-- [共享提醒事项连接器与 `rem` 命令](connector/README.md)
+- [共享提醒事项连接器与 `rem` 命令](docs/updates.md#提醒事项连接器)
 
 ## 参与贡献与许可
 

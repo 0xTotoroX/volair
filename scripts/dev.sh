@@ -14,7 +14,6 @@ if [[ $# == 2 && "$1" == --reload-at ]]; then
         printf '请选择同一仓库中已有日常开发版的工作树根目录。\n' >&2
         exit 2
     fi
-    export VORSMATE_REMINDERS_CONNECTOR_ARCHIVE="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$RUN_PROJECT/artifacts/optional/RemindersConnector.zip}"
     shift 2
 fi
 DEV_ROOT="$RUN_PROJECT/artifacts/dev"

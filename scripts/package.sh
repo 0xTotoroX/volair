@@ -1,11 +1,13 @@
 #!/bin/bash
-# [INPUT]: 已构建且签名的 Universal 应用、安装说明与系统磁盘镜像工具。
+# [INPUT]: 已构建且签名的 Universal 应用、固定摘要的内置连接器、安装说明与系统磁盘镜像工具。
 # [OUTPUT]: dist/release/ 下内含 Volair.app 的拖放安装 DMG；不上传、不安装、不公证。
 # [POS]: 构建后的发行打包；检查两种架构、签名、版本和随包许可。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
-PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+source "$PROJECT_ROOT/scripts/reminders-connector.sh"
 APP_PATH="$PROJECT_ROOT/dist/Vorsmate.app"
+connector_verify_distribution "$APP_PATH"
 if [[ "$(/usr/libexec/PlistBuddy -c 'Print :VorsmateDevelopmentBuild' "$APP_PATH/Contents/Info.plist" 2>/dev/null)" == true ]]; then
     printf 'Build a release app before packaging.\n' >&2
     exit 1
@@ -20,7 +22,7 @@ for BINARY in Vorsmate VorsmateFanHelper; do
     fi
 done
 codesign --verify --strict "$APP_PATH/Contents/MacOS/VorsmateFanHelper"
-codesign --verify --strict "$APP_PATH"
+codesign --verify --deep --strict "$APP_PATH"
 cmp "$PROJECT_ROOT/LICENSE" "$APP_PATH/Contents/Resources/License/LICENSE"
 cmp "$PROJECT_ROOT/THIRD_PARTY_NOTICES.md" "$APP_PATH/Contents/Resources/License/THIRD_PARTY_NOTICES.md"
 cmp "$PROJECT_ROOT/LICENSES/macos-fan-control-MIT.txt" "$APP_PATH/Contents/Resources/License/LICENSES/macos-fan-control-MIT.txt"

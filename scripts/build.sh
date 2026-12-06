@@ -1,15 +1,18 @@
 #!/bin/bash
-# [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及可选连接器包。
+# [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及固定摘要的独立连接器包（纯源码构建时可缺省）。
 # [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
 # [POS]: 先在临时目录装配并验证，再替换构建产物，不保留旧包残留。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
-PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+source "$PROJECT_ROOT/scripts/reminders-connector.sh"
+connector_archive="$(connector_archive_path "$PROJECT_ROOT")"
 cd "$PROJECT_ROOT"
 BUILD_ARGS=(-c release)
 DEVELOPMENT=false
+UNIVERSAL=false
 case "$*" in
-    --universal) BUILD_ARGS+=(--arch arm64 --arch x86_64) ;;
+    --universal) BUILD_ARGS+=(--arch arm64 --arch x86_64); UNIVERSAL=true ;;
     --development) BUILD_ARGS=(-c debug); DEVELOPMENT=true ;;
     "") ;;
     *) printf 'Usage: bash scripts/build.sh [--universal | --development]\n' >&2; exit 2 ;;
@@ -17,9 +20,6 @@ esac
 if "$DEVELOPMENT" && [[ -z "${VORSMATE_DIST_DIR:-}" ]]; then
     VORSMATE_DIST_DIR="$PROJECT_ROOT/artifacts/dev/build"
 fi
-SDK_VERSION="$(xcrun --show-sdk-version 2>/dev/null || echo 14.0)"
-swift build "${BUILD_ARGS[@]}"
-BIN_PATH="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 DIST_DIR="${VORSMATE_DIST_DIR:-$PROJECT_ROOT/dist}"
 mkdir -p "$DIST_DIR"
 DIST_DIR="$(cd "$DIST_DIR" && pwd -P)"
@@ -31,6 +31,27 @@ APP_PATH="$DIST_DIR/Vorsmate.app"
 STAGING_ROOT="$(mktemp -d "$DIST_DIR/.vorsmate-build.XXXXXX")"
 trap 'rm -rf "$STAGING_ROOT"' EXIT
 STAGED_APP="$STAGING_ROOT/Vorsmate.app"
+connector_zip="$STAGING_ROOT/RemindersConnector.zip"
+if [[ -n "$connector_archive" ]]; then
+    cp "$connector_archive" "$connector_zip"
+elif "$UNIVERSAL"; then
+    connector_download_archive "$connector_zip"
+fi
+if [[ -f "$connector_zip" ]]; then
+    # 验证本次实际解压的副本，并保留独立连接器的签名。
+    connector_sha="$(connector_archive_sha "$connector_zip")"
+    mkdir "$STAGING_ROOT/connector"
+    /usr/bin/ditto -x -k "$connector_zip" "$STAGING_ROOT/connector"
+    connector_app="$STAGING_ROOT/connector/$connector_name"
+    connector_verify_app "$connector_app"
+    mkdir -p "$STAGED_APP/Contents/Helpers"
+    mv "$connector_app" "$STAGED_APP/Contents/Helpers/"
+else
+    printf 'Reminders Connector ZIP absent. Building Volair from source without the installer.\n' >&2
+fi
+SDK_VERSION="$(xcrun --show-sdk-version 2>/dev/null || echo 14.0)"
+swift build "${BUILD_ARGS[@]}"
+BIN_PATH="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources/License/LICENSES" "$STAGED_APP/Contents/Library/LaunchDaemons" "$STAGED_APP/Contents/Frameworks"
 cp "$BIN_PATH/Vorsmate" "$STAGED_APP/Contents/MacOS/Vorsmate"
 ln -s Vorsmate "$STAGED_APP/Contents/MacOS/volair"
@@ -46,14 +67,8 @@ fi
 cp "$PROJECT_ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/StatusIcon.pdf" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/mark-github.svg" "$STAGED_APP/Contents/Resources/"
-# 内置安装界面，用户授权后将同一签名服务安装到应用包之外。
-connector_archive="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$PROJECT_ROOT/artifacts/optional/RemindersConnector.zip}"
-if [[ -f "$connector_archive" ]]; then
-    mkdir -p "$STAGED_APP/Contents/Helpers"
-    /usr/bin/ditto -x -k "$connector_archive" "$STAGED_APP/Contents/Helpers"
-    connector_app="$STAGED_APP/Contents/Helpers/Reminders Connector.app"
-    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$connector_app/Contents/Info.plist")" == "local.reminders-connector.app" ]]
-    /usr/bin/codesign --verify --deep --strict "$connector_app"
+if [[ -n "${connector_sha:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :$connector_sha_key string $connector_sha" "$STAGED_APP/Contents/Info.plist"
 fi
 cp "$PROJECT_ROOT/Resources/LaunchDaemons/app.vorsmate.fan-helper.plist" "$STAGED_APP/Contents/Library/LaunchDaemons/"
 cp "$PROJECT_ROOT/LICENSE" "$PROJECT_ROOT/THIRD_PARTY_NOTICES.md" "$STAGED_APP/Contents/Resources/License/"
