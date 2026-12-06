@@ -8,6 +8,7 @@ connector_bundle_id='local.reminders-connector.app'
 connector_minimum_build=13
 connector_pin="$(dirname "${BASH_SOURCE[0]}")/reminders-connector.json"
 connector_sha_key=VorsmateRemindersConnectorArchiveSHA256
+connector_lock_path=Contents/Resources/reminders-connector.json
 
 connector_error() {
     printf 'Reminders Connector: %s\n' "$1" >&2
@@ -31,15 +32,6 @@ connector_expected_version() {
         return 1
     fi
     printf '%s\n' "$version"
-}
-
-connector_download_archive() {
-    local destination="$1" version url
-    version="$(connector_expected_version)" || return 1
-    url="https://github.com/0xTotoroX/reminders-connector/releases/download/v$version/RemindersConnector-$version-macos-universal.zip"
-    printf 'Downloading pinned Reminders Connector %s.\n' "$version" >&2
-    /usr/bin/curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 180 \
-        --proto '=https' --proto-redir '=https' --output "$destination" "$url"
 }
 
 connector_expected_sha() {
@@ -131,6 +123,11 @@ connector_verify_app() {
 
 connector_verify_distribution() {
     local app="$1" expected recorded
+    local connector_pin="$app/$connector_lock_path"
+    if [[ ! -f "$connector_pin" ]]; then
+        connector_error 'the Volair app has no connector release lock. Rebuild the Universal app.'
+        return 1
+    fi
     expected="$(connector_expected_sha)" || return 1
     recorded="$(connector_info "$app" "$connector_sha_key" 2>/dev/null)" || {
         connector_error 'the Volair app has no recorded connector ZIP. Rebuild it with the shared ZIP.'

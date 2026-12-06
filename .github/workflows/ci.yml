@@ -33,7 +33,7 @@ jobs:
         run: xcrun swift-format lint --strict --recursive --configuration .swift-format Package.swift Sources Tests scripts/make-icon.swift scripts/verify-update.swift
       - name: Tests
         run: swift test --explicit-target-dependency-import-check error
-      - name: Build universal app with pinned Reminders Connector
+      - name: Build universal app with the latest stable Reminders Connector
         run: bash scripts/build.sh --universal
       - name: Packaged licenses
         run: |

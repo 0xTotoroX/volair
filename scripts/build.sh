@@ -1,5 +1,5 @@
 #!/bin/bash
-# [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及固定摘要的独立连接器包（纯源码构建时可缺省）。
+# [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及固定摘要的独立连接器（Universal 构建核对最新稳定版，开发构建可缺省）。
 # [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
 # [POS]: 先在临时目录装配并验证，再替换构建产物，不保留旧包残留。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -32,10 +32,13 @@ STAGING_ROOT="$(mktemp -d "$DIST_DIR/.vorsmate-build.XXXXXX")"
 trap 'rm -rf "$STAGING_ROOT"' EXIT
 STAGED_APP="$STAGING_ROOT/Vorsmate.app"
 connector_zip="$STAGING_ROOT/RemindersConnector.zip"
-if [[ -n "$connector_archive" ]]; then
+if "$UNIVERSAL"; then
+    python3 -B scripts/reminders-connector-release.py "$connector_pin" \
+        --stage "$STAGING_ROOT/resolved" --archive "$connector_archive"
+    connector_pin="$STAGING_ROOT/resolved/reminders-connector.json"
+    connector_zip="$STAGING_ROOT/resolved/RemindersConnector.zip"
+elif [[ -n "$connector_archive" ]]; then
     cp "$connector_archive" "$connector_zip"
-elif "$UNIVERSAL"; then
-    connector_download_archive "$connector_zip"
 fi
 if [[ -f "$connector_zip" ]]; then
     # 验证本次实际解压的副本，并保留独立连接器的签名。
@@ -68,6 +71,7 @@ cp "$PROJECT_ROOT/Resources/AppIcon.icns" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/StatusIcon.pdf" "$STAGED_APP/Contents/Resources/"
 cp "$PROJECT_ROOT/Resources/mark-github.svg" "$STAGED_APP/Contents/Resources/"
 if [[ -n "${connector_sha:-}" ]]; then
+    cp "$connector_pin" "$STAGED_APP/$connector_lock_path"
     /usr/libexec/PlistBuddy -c "Add :$connector_sha_key string $connector_sha" "$STAGED_APP/Contents/Info.plist"
 fi
 cp "$PROJECT_ROOT/Resources/LaunchDaemons/app.vorsmate.fan-helper.plist" "$STAGED_APP/Contents/Library/LaunchDaemons/"

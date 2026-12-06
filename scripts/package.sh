@@ -8,6 +8,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$PROJECT_ROOT/scripts/reminders-connector.sh"
 APP_PATH="$PROJECT_ROOT/dist/Vorsmate.app"
 connector_verify_distribution "$APP_PATH"
+python3 -B "$PROJECT_ROOT/scripts/reminders-connector-release.py" "$APP_PATH/$connector_lock_path" --check
 if [[ "$(/usr/libexec/PlistBuddy -c 'Print :VorsmateDevelopmentBuild' "$APP_PATH/Contents/Info.plist" 2>/dev/null)" == true ]]; then
     printf 'Build a release app before packaging.\n' >&2
     exit 1
@@ -39,4 +40,5 @@ DMG_NAME="Volair-$VERSION.dmg"
 hdiutil create -volname "Volair $VERSION" -srcfolder "$STAGING_ROOT/image" -format UDZO "$STAGING_ROOT/$DMG_NAME"
 hdiutil verify "$STAGING_ROOT/$DMG_NAME"
 mv "$STAGING_ROOT/$DMG_NAME" "$OUTPUT/$DMG_NAME"
+cp "$APP_PATH/$connector_lock_path" "$OUTPUT/reminders-connector.json"
 printf '%s\n' "$OUTPUT/$DMG_NAME"
