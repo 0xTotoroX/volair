@@ -1,5 +1,5 @@
 #!/bin/bash
-# [INPUT]: 已有的 vX.Y.Z 标签、固定摘要的双架构提醒事项连接器、签名身份和本机 Sparkle 更新密钥。
+# [INPUT]: 已有的 vX.Y.Z 标签、独立提醒事项连接器的最新稳定版、签名身份和本机 Sparkle 更新密钥。
 # [OUTPUT]: artifacts/releases/<标签>/ 下核验过的主应用、DMG 和 appcast.xml。
 # [POS]: 在独立 Git 工作树内构建标签指向的源码，日常开发版可继续运行。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -67,7 +67,7 @@ git worktree add --detach "$checkout" "$revision"
     dmg="dist/release/Volair-$version.dmg"
     swift scripts/verify-update.swift dist/updates/volair.xml "$app" "$dmg"
     mkdir "$stage/verified"
-    mv "$app" "$dmg" dist/updates/volair.xml "$stage/verified/"
+    mv "$app" "$dmg" dist/updates/volair.xml dist/release/reminders-connector.json "$stage/verified/"
     if [[ "$version" == 1.0.0 ]]; then
         legacy="dist/release/Vorsmate-$version.dmg"
         cmp "$legacy" "$stage/verified/Volair-$version.dmg"

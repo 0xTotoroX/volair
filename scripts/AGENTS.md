@@ -4,11 +4,11 @@
 
 - import-remote.py：只读导入当前 RC003 的用户配置，已编辑的目标档案不会被覆盖。
 - build.sh 同时输出独立签名的 VorsmateRemote.app，主包记录临时签名时的配套插件哈希。
-- reminders-connector.json 固定 Volair 和 Palboo 使用的同一份独立连接器 ZIP。reminders-connector.sh 统一解析归档路径、下载固定 GitHub Release 附件并核对 SHA-256、版本、构建号、双架构与签名。缺少本地 ZIP 时，Universal 构建从 Release 取得，普通源码与开发构建可继续。
+- reminders-connector.json 是开发默认值和发行下限。Universal 构建由 reminders-connector-release.py 检查最新稳定版，使用校验值匹配的本地归档或下载官方资产。脚本与 Palboo 同步。reminders-connector.sh 核对双架构及 Apple 签名，版本锁随签名应用和发行产物保存。开发构建可缺省连接器归档。
 - build.sh：常规 release 构建，--universal 包含 arm64 / x86_64，--development 使用 debug 并标记开发包；逐层签署 Sparkle、主应用、助手及配套插件，核对签名后替换构建产物，不安装或发布。
 - dev.sh：先构建和验签，再重开同路径实例；本机选用助手跟随时，核对包内助手与实际应答进程、按需重新登记。打开失败恢复上一份包，--build-only 仅构建验收包，--reload-at 可从隔离工作树重载同一仓库已有的日常开发版。
 - package.sh：验证应用及助手的两种架构、签名和许可，将 Volair.app、Applications 链接及安装说明打包为 Volair-<版本>.dmg。
-- prepare-release.sh：从已验收的版本标签独立构建，签名并核验发行应用、DMG 与更新清单，保存到 artifacts/releases/<标签>/。
+- prepare-release.sh：从已验收的版本标签独立构建，签名并核验发行应用、DMG 与更新清单，连同本次连接器版本锁保存到 artifacts/releases/<标签>/。
 - make-icon.swift：从 Resources/AppIcon-Source.png 导出 AppIcon.png、iconset 与 AppIcon.icns，并生成同轮廓单色矢量 StatusIcon.pdf。
 
 - appcast.sh：给 DMG 和 volair.xml 分别签名。1.0.0 同时生成同字节旧命名 DMG 和兼容 appcast.xml。
