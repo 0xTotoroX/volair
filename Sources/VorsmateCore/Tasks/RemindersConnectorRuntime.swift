@@ -1,8 +1,29 @@
-// [INPUT]: 当前用户目录与本机连接器运行信息。
-// [OUTPUT]: 发现新旧配对文件并解析本机地址。
+// [INPUT]: 当前用户目录、本机连接器运行信息、服务与安装包构建号。
+// [OUTPUT]: 新旧配对发现、回环地址解析和选择连接器安装包的版本规则。
 // [POS]: 独立于待办内容的连接配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
+
+public enum RemindersConnectorContract {
+    public static let bundleIdentifier = "local.reminders-connector.app"
+    public static let appName = "Reminders Connector.app"
+    public static let supportPath = "Library/Application Support/RemindersConnector"
+    public static let minimumSetupBuild = 13
+
+    public enum SetupSource: Equatable, Sendable {
+        case installed
+        case embedded
+    }
+
+    public static func setupSource(
+        installedBuild: Int?, embeddedBuild: Int?, serviceBuild: Int?
+    ) -> SetupSource? {
+        let minimumBuild = max(minimumSetupBuild, serviceBuild ?? 0)
+        if let installedBuild, installedBuild >= minimumBuild { return .installed }
+        if let embeddedBuild, embeddedBuild >= minimumBuild { return .embedded }
+        return nil
+    }
+}
 
 public struct HubRuntimeInfo: Codable, Equatable, Sendable {
     public var url: String?
@@ -20,7 +41,8 @@ public struct HubRuntimeInfo: Codable, Equatable, Sendable {
     public static func defaultRuntimeURL(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> URL {
-        let shared = homeDirectory.appending(path: "Library/Application Support/RemindersConnector/runtime.json")
+        let shared = homeDirectory.appending(path: RemindersConnectorContract.supportPath).appending(
+            path: "runtime.json")
         let legacy = homeDirectory.appending(path: ".local/share/0xTotoro/runtime.json")
         if !FileManager.default.fileExists(atPath: shared.path), FileManager.default.fileExists(atPath: legacy.path) {
             return legacy

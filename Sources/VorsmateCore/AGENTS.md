@@ -12,7 +12,7 @@
 - Remote/RemoteModifiers.swift / Remote/RemoteVoice.swift：左右修饰键解析、16 kHz 能力识别、独立 IMA ADPCM 解码、语音包超时与既有音频 UID。
 - Configuration/PluginID.swift：模块标识、名称、图标、信息／待办／工具／系统归属和分类内排序规则。待办仅属一级待办分类，旧设备页选择映射到系统。
 - WindowDrag/WindowDragModifier.swift：窗口拖动的持久化修饰键、显示名和 Quartz 通用修饰位匹配。
-- Tasks/RemindersConnectorRuntime.swift：发现共享连接器、兼容旧配对位置并解析本机地址。
+- Tasks/RemindersConnectorRuntime.swift：发现共享连接器、兼容旧配对位置、解析本机地址并定义安装包选择的版本规则。
 - Tasks/ReminderTree.swift：兼容新旧 Reminders tree 数据，保留原标题、清单写入权限与原始字段。
 - Tasks/TasksPolicy.swift：Project 分组投影与待办面板摘要。
 - Power/ShutdownPolicy.swift：关机 / 重启动作、强制退出 / 窗口恢复偏好、按 Bundle ID 聚合的应用条目与菜单栏倒计时格式化。

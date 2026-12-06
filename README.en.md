@@ -84,7 +84,7 @@ swift test
 bash scripts/dev.sh
 ```
 
-The default ad-hoc build supports input sources, audio devices, and fan monitoring. To enable fan speed control or build a universal disk image, pass an Apple signing identity:
+The default ad-hoc build supports input sources, audio devices, and fan monitoring. A universal disk image requires the pinned signed ZIP from the independent **Reminders Connector** repository. Builds look in the sibling `../reminders-connector/dist/RemindersConnector.zip` by default. Set `REMINDERS_CONNECTOR_ARCHIVE` for an isolated worktree. Development builds can proceed when the default ZIP is absent. Universal builds download the pinned GitHub release asset in that case.
 
 ```sh
 VORSMATE_SIGN_IDENTITY='certificate name or fingerprint' bash scripts/build.sh --universal
@@ -109,7 +109,7 @@ Release outputs go to `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md#本地开�
 - [Update mechanism and publishing](docs/updates.md)
 - [Menu bar design notes (Chinese)](DESIGN.md)
 - [Air browser extension and Obsidian plugin (Chinese)](air/README.md)
-- [Shared Reminders connector and `rem` command (Chinese)](connector/README.md)
+- [Shared Reminders Connector and `rem` command (Chinese)](docs/updates.md#提醒事项连接器)
 
 ## Contributing and license
 

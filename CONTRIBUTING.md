@@ -16,7 +16,7 @@ bash scripts/dev.sh
 
 脚本增量编译，验证包成功后才退出并重开同一路径的开发实例。菜单栏标为「开发版」，应用沿用现有偏好、真实设备与固定路径的「登录时启动」开关。开发版不检查应用内更新，也不替换 `/Applications` 里的安装。构建失败时，正在运行的开发版继续工作。要回日常版，先退出开发版，再打开已安装的应用。
 
-日常工作树还有正在编辑的改动时，可以在同一仓库的已验收工作树运行 `bash scripts/dev.sh --reload-at "/日常工作树的绝对路径"`。构建使用当前工作树的源码，重开目标工作树原有的开发版，并沿用其可选连接器。
+日常工作树还有正在编辑的改动时，可以在同一仓库的已验收工作树运行 `bash scripts/dev.sh --reload-at "/日常工作树的绝对路径"`。构建使用当前工作树的源码，重开目标工作树原有的开发版，并从构建工作树解析连接器归档。隔离 worktree 可通过 `REMINDERS_CONNECTOR_ARCHIVE` 指定独立仓库导出的 ZIP。
 
 要让风扇助手随开发版更新，在仓库根目录运行以下两条命令。
 
@@ -44,7 +44,7 @@ xcrun swift-format format --in-place --recursive --configuration .swift-format P
 xcrun swift-format lint --strict --recursive --configuration .swift-format Package.swift Sources Tests scripts/make-icon.swift
 ```
 
-CI 执行格式检查、测试、Universal 临时签名打包及 DMG 检查。它不会安装应用或获取硬件控制权限。贡献者无需提供签名证书即可运行测试和预览；真实风扇调速需要自己的 Apple 签名与本机管理员授权。
+CI 执行格式检查、测试、Universal 构建、临时签名、DMG 与许可检查。Universal 构建找不到本地 ZIP 时，从独立连接器的 GitHub Release 下载[固定的连接器归档](docs/updates.md#提醒事项连接器)。贡献者无需提供签名证书即可运行测试和预览；真实风扇调速需要自己的 Apple 签名与本机管理员授权。
 
 ## 修改与验证
 

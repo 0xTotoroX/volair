@@ -1,5 +1,5 @@
 #!/bin/bash
-# [INPUT]: 已有的 vX.Y.Z 标签、双架构提醒事项连接器、签名身份和本机 Sparkle 更新密钥。
+# [INPUT]: 已有的 vX.Y.Z 标签、固定摘要的双架构提醒事项连接器、签名身份和本机 Sparkle 更新密钥。
 # [OUTPUT]: artifacts/releases/<标签>/ 下核验过的主应用、DMG 和 appcast.xml。
 # [POS]: 在独立 Git 工作树内构建标签指向的源码，日常开发版可继续运行。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -17,12 +17,8 @@ if [[ -z "$identity" || "$identity" == "-" ]]; then
     printf '请指定 VORSMATE_SIGN_IDENTITY 或配置本仓库的 vorsmate.signIdentity。\n' >&2
     exit 1
 fi
-connector_archive="${VORSMATE_REMINDERS_CONNECTOR_ARCHIVE:-$root/artifacts/optional/RemindersConnector.zip}"
-if [[ ! -f "$connector_archive" ]]; then
-    printf '正式包须内置双架构提醒事项连接器，请设置 VORSMATE_REMINDERS_CONNECTOR_ARCHIVE。\n' >&2
-    exit 1
-fi
-connector_archive="$(cd "$(dirname "$connector_archive")" && pwd -P)/$(basename "$connector_archive")"
+source "$root/scripts/reminders-connector.sh"
+connector_archive="$(connector_archive_path "$root")"
 output="$root/artifacts/releases"
 mkdir -p "$output"
 exec 9>"$output/prepare.lock"
@@ -54,20 +50,14 @@ git worktree add --detach "$checkout" "$revision"
         exit 1
     fi
     export VORSMATE_SIGN_IDENTITY="$identity" VORSMATE_DIST_DIR="$checkout/dist"
-    export VORSMATE_REMINDERS_CONNECTOR_ARCHIVE="$connector_archive"
+    source scripts/reminders-connector.sh
+    if [[ -n "$connector_archive" ]]; then
+        export REMINDERS_CONNECTOR_ARCHIVE="$connector_archive"
+    fi
     swift package resolve --only-use-versions-from-resolved-file
     bash scripts/build.sh --universal
     app=dist/Vorsmate.app
-    connector="$app/Contents/Helpers/Reminders Connector.app"
-    engine="$connector/Contents/Resources/engine"
-    /usr/bin/codesign --verify --deep --strict "$connector"
-    test -x "$engine/runtime/bin/python3"
-    for helper in "Reminders Editor" "Reminders Section Reader"; do
-        /usr/bin/codesign --verify --deep --strict "$engine/connector/hierarchy/$helper.app"
-    done
-    for architecture in arm64 x86_64; do
-        /usr/bin/lipo -verify_arch "$architecture" "$engine/runtime-$architecture/bin/python3"
-    done
+    connector_verify_distribution "$app"
     if [[ "$(/usr/libexec/PlistBuddy -c 'Print :VorsmateSourceRevision' "$app/Contents/Info.plist")" != "$revision" ]]; then
         printf '构建产物的源码修订与标签不符。\n' >&2
         exit 1

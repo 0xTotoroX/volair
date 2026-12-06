@@ -28,10 +28,10 @@ Sparkle 锁定于 `Package.resolved`。更新私钥保存在登录钥匙串，�
 ```sh
 # 将示例替换为已验收的版本标签
 tag=vX.Y.Z
-VORSMATE_REMINDERS_CONNECTOR_ARCHIVE="$connector_archive" bash scripts/prepare-release.sh "$tag"
+REMINDERS_CONNECTOR_ARCHIVE="$connector_archive" bash scripts/prepare-release.sh "$tag"
 ```
 
-脚本读取本机仓库设置 `vorsmate.signIdentity`，也接受 `VORSMATE_SIGN_IDENTITY`。连接器压缩包按[连接器构建说明](../connector/README.md)准备，须含两种运行时和签名的编辑及分区读取助手。日常使用的应用、当前分支及未提交的工作可继续使用。
+脚本读取本机仓库设置 `vorsmate.signIdentity`，也接受 `VORSMATE_SIGN_IDENTITY`。发行构建需要下文所述的[固定连接器归档](#提醒事项连接器)。日常使用的应用、当前分支及未提交的工作可继续使用。
 
 发布标题使用 `Volair v<版本>`，设为常规发布；最新版本标记为 Latest。发布说明先完整英文、再完整中文，两个语言区块不交叉；仅列功能变化。项目更名前已经发布的版本保留原记录。
 
@@ -53,3 +53,11 @@ bash scripts/publish-appcast.sh "$release_dir/volair.xml" "$release_dir/Vorsmate
 脚本先用公钥检查清单和载荷，再核对公开 Release 附件的摘要。1.0.0 的两份清单验证成功后，写进 updates 分支的同一次提交。发布后从新旧固定地址匿名下载清单及对应安装包，再从原版验证发现和下载。
 
 v0.3.0 / v0.3.1 使用匿名 API 发现更新。已发布的 v0.3.2 及更早版本限定旧安装包名，改名后它们的下一次升级需要手动安装包含命名兼容逻辑的新版本。当前源码接受对应官方版本的新文件名与旧 `-universal` 文件名，继续严格限制仓库、协议、路径与版本；不通过改名重新打包或覆盖旧版程序。应用标识和更新公钥继续保留。发布、完整升级与本机安装分别验收，见[验证范围](verification.md)。
+
+## 提醒事项连接器
+
+Reminders Connector 在同级独立仓库 `reminders-connector` 维护。连接器的构建、安装和 `rem` 命令以该仓库的说明为准。Volair 与 Palboo 使用同一份签名的 `RemindersConnector.zip`。
+
+指定 `REMINDERS_CONNECTOR_ARCHIVE` 可从任意工作树构建。旧变量 `VORSMATE_REMINDERS_CONNECTOR_ARCHIVE` 继续有效。两个变量都省略时，构建从 Volair 仓库旁读取 `../reminders-connector/dist/RemindersConnector.zip`。缺少默认 ZIP 时，普通源码及开发构建可以继续。Universal 构建（含 CI 和正式发行）会改从独立仓库的 GitHub Release 下载固定版本的 Universal ZIP。显式指定路径时，文件缺失或校验失败都会中止构建。正式打包要求包内连接器与 `scripts/reminders-connector.json` 中固定的版本、构建号和 SHA-256 一致。校验覆盖连接器身份、签名、最低 Build 13、Intel 与 Apple 芯片的应用、助手和 Python 运行时。
+
+首次使用时在 Volair 启用「待办」模块，点击「打开连接器」，再在连接器窗口点击「连接」并授权。Volair 直接复用已连接的共享服务。待办页摘要右侧的「连接器更新」可打开独立仓库的 Releases 页面，查看与 Volair 分开发布的版本。Build 13 以前的共享服务继续提供它支持的待办读写，用户可以在待办页点击「升级连接器」。实际安装与升级由同一签名的连接器负责，沿用原来的 macOS 授权身份、服务登记和配对记录。
