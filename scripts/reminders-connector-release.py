@@ -52,7 +52,8 @@ def sha256(path):
 def download(url, destination, size_limit):
     subprocess.run(
         ['/usr/bin/curl', '-q', '--fail', '--silent', '--show-error', '--location',
-         '--proto', '=https', '--proto-redir', '=https', '--retry', '2',
+         '--proto', '=https', '--proto-redir', '=https', '--http1.1',
+         '--retry', '2', '--retry-all-errors',
          '--connect-timeout', '15', '--max-time', '180', '--max-filesize', str(size_limit),
          '--header', 'Cache-Control: no-cache', '--user-agent', 'RemindersConnectorRelease/1',
          '--output', destination, url],
