@@ -1,8 +1,9 @@
-// [INPUT]: RC003 专用 HID 管理器、设备映射租约与蓝牙语音连接。
+// [INPUT]: RC003 专用 HID 管理器、系统安全输入状态、设备映射租约与蓝牙语音连接。
 // [OUTPUT]: 实际按键、蓝牙状态、电量与独立的单次动作派发。
 // [POS]: 主运行循环串行处理报告；断连、竞争、停用均清理按键状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
+import Carbon.HIToolbox
 import IOKit.hid
 import OSLog
 import VorsmateCore
@@ -410,10 +411,12 @@ final class RemoteMonitor: ObservableObject {
         }
         let unique = IOHIDDeviceGetProperty(only, "PhysicalDeviceUniqueID" as CFString) as? String
         voice.poll(identity: unique.flatMap(UUID.init(uuidString:)))
+        let keyboardStatus = IsSecureEventInputEnabled() ? "安全输入已开启，普通键受限" : "遥控器就绪"
         let desired = effective.deviceMap(canPost: CGPreflightPostEventAccess())
         if sourceID == current && lease.isSuppressed() {
             if activeMap == desired {
                 remapAfterRelease = false
+                update(keyboardStatus)
                 return
             }
             // Retain a held native modifier's existing mapping until its release.
@@ -429,7 +432,7 @@ final class RemoteMonitor: ObservableObject {
             remapAfterRelease = false
             activeMap = desired
             sourceID = current
-            update("遥控器就绪")
+            update(keyboardStatus)
         } catch { update(error.localizedDescription) }
     }
 
