@@ -41,16 +41,17 @@
 
 ## 弹窗处理边界与活动记录
 
-除常规系统管理员授权弹窗（`SecurityAgent`、`CoreServicesUIAgent`、`coreautha` 等）外，详情页内「自动批准选项」可按类别配置并持久化到 `Preferences`（version 1，默认全部开启）：
+除常规系统管理员授权弹窗（`SecurityAgent`、`CoreServicesUIAgent`、`coreautha` 等）外，详情页内「自动批准选项」可按类别配置并持久化到 `Preferences`（version 1，默认已选 4/5）：
 
-- **隐私与安全**：系统设置「隐私与安全」内嵌权限修改弹层（`com.apple.settings.PrivacySecurity.extension` / `com.apple.systempreferences`）。
+- **隐私与安全**：系统设置「隐私与安全」内嵌权限修改弹层（`com.apple.settings.PrivacySecurity.extension` / `com.apple.systempreferences`），包括完全磁盘访问权限移除和「文件与文件夹」设置解锁。
 - **软件权限许可**：应用申请访问提醒事项、日历、通讯录、照片、文件夹等隐私权限时弹出的无密码“不允许 / 允许”系统许可弹窗（仅处理经 `anchor apple` 验签的 `com.apple.UserNotificationCenter`、`com.apple.tcc.AuthorizationPromptService` 或系统代理窗口；必须同时具备显式允许按钮与拒绝/取消按钮且文本匹配权限请求句式，排除 Gatekeeper / 恶意软件拦截弹窗，绝不回退 `kAXDefaultButtonAttribute` 也绝不模拟移动或点击系统鼠标，仅通过 `AXPress` 触发并做关闭复核）。
 - **密码与通行密钥**：浏览器或应用内嵌的通行密钥、Apple 密码与账号授权弹层（仅在输入或切换控件经 `anchor apple` 验证属于 `AuthenticationServices.Helper`、`AuthenticationServicesAgent`、`LocalAuthenticationRemoteService` 或 `AKAuthorizationRemoteViewService` 等 Apple 授权服务时才提交，绝不向普通应用或浏览器自身输入框写入密码）。
+- **系统与应用保护覆盖**：默认关闭，升级旧配置时也须单独开启。仅尝试处理经 Apple 验签且具备已知系统入口或完整审阅结构的请求。依次通过原生按钮处理审阅，待 macOS 启用最终允许按钮后提交。系统在同一弹层内继续要求解锁时，仍验证密码框和按钮的系统进程身份。
 - **已弹出的请求**：开启无人值守授权前屏幕上已出现的授权弹窗。
 
 上述选项开启时进入自动处理与关闭复核流程；若对应选项被关闭，或遇到系统安全策略拦截导致弹窗未关闭、无密码输入框、无安全匹配的许可按钮、触控 ID 界面切换失败、钥匙串读取失败等情况，一律保留由本人确认并如实记录原因（如「隐私与安全请求由本人确认」「软件权限许可请求由本人确认」「密码与通行密钥请求由本人确认」「开启前已存在的请求由本人确认」或「自动批准受阻，保留本人确认」），且不对同一滞留窗口循环重试，**绝不伪装为已批准**。
 
-关闭状态下完全不介入系统弹窗。开启状态下仅在确认原弹窗确实关闭后，才记录为「已自动批准」。
+关闭状态下完全不介入系统弹窗。开启状态下仅在确认原请求的界面已关闭后，才记录为「已自动批准」。重复通知按同一弹窗或控件去重，连续出现的独立弹窗即使文案相同也会分别处理。活动记录直接显示受阻或交回本人确认的原因。
 
 相机扩展的「打开系统设置 / 好」提示会记录为本人确认，并提示在「登录项与扩展」中启用相机扩展。启用扩展后，系统单独发起的管理员密码请求按现有规则处理。要求绕过系统窗口选择器并直接访问屏幕与音频的请求会记录为本人确认，不会自动提交许可。
 

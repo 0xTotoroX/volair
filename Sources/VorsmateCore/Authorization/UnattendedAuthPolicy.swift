@@ -1,5 +1,5 @@
 // [INPUT]: Foundation 日期、Codable 与 Preferences 同目录文件锁。
-// [OUTPUT]: 无人值守授权的弹窗分类（含软件权限许可）、截止时间策略、状态文案格式化、脱敏活动记录与本地有界存储。
+// [OUTPUT]: 无人值守授权的弹窗分类、逐类开关、截止时间策略、状态文案格式化、脱敏活动记录与本地有界存储。
 // [POS]: VorsmateCore 纯数据与规则层；不持有密码、不访问辅助功能或系统通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -13,6 +13,7 @@ public enum UnattendedAuthDialogCategory: String, Codable, Equatable, Sendable {
     case privacySettings
     case appPermissions
     case credentialAndAppAuth
+    case systemProtectionOverride
 }
 
 /// 已开启会话的真实截止时间。旧设置缺少此记录，deadline 为空表示本人选了不设截止。
@@ -34,17 +35,20 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
     public var approveAppPermissions = true
     public var approveCredentialAndAppAuth = true
     public var approveExistingDialogs = true
+    public var approveSystemProtectionOverride = false
 
     public init(
         approvePrivacySettings: Bool = true,
         approveAppPermissions: Bool = true,
         approveCredentialAndAppAuth: Bool = true,
-        approveExistingDialogs: Bool = true
+        approveExistingDialogs: Bool = true,
+        approveSystemProtectionOverride: Bool = false
     ) {
         self.approvePrivacySettings = approvePrivacySettings
         self.approveAppPermissions = approveAppPermissions
         self.approveCredentialAndAppAuth = approveCredentialAndAppAuth
         self.approveExistingDialogs = approveExistingDialogs
+        self.approveSystemProtectionOverride = approveSystemProtectionOverride
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -55,6 +59,7 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
         case approveAppPermissions
         case approveCredentialAndAppAuth
         case approveExistingDialogs
+        case approveSystemProtectionOverride
     }
 
     public init(from decoder: Decoder) throws {
@@ -67,6 +72,8 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
         approveCredentialAndAppAuth =
             try values.decodeIfPresent(Bool.self, forKey: .approveCredentialAndAppAuth) ?? true
         approveExistingDialogs = try values.decodeIfPresent(Bool.self, forKey: .approveExistingDialogs) ?? true
+        approveSystemProtectionOverride =
+            try values.decodeIfPresent(Bool.self, forKey: .approveSystemProtectionOverride) ?? false
     }
 
     public func manualConfirmationReason(for category: UnattendedAuthDialogCategory, isExisting: Bool) -> String? {
@@ -82,6 +89,8 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
             return approveAppPermissions ? nil : "软件权限许可请求由本人确认"
         case .credentialAndAppAuth:
             return approveCredentialAndAppAuth ? nil : "密码与通行密钥请求由本人确认"
+        case .systemProtectionOverride:
+            return approveSystemProtectionOverride ? nil : "系统与应用保护覆盖请求由本人确认"
         }
     }
 
@@ -91,12 +100,13 @@ public struct UnattendedAuthPreferences: Codable, Equatable, Sendable {
             approveAppPermissions,
             approveCredentialAndAppAuth,
             approveExistingDialogs,
+            approveSystemProtectionOverride,
         ]
         .filter(\.self)
         .count
-        if enabledCount == 4 { return "全部" }
+        if enabledCount == 5 { return "全部" }
         if enabledCount == 0 { return "仅常规管理员" }
-        return "已选 \(enabledCount)/4"
+        return "已选 \(enabledCount)/5"
     }
 }
 

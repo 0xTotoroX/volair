@@ -1,11 +1,12 @@
 // [INPUT]: UnattendedAuthAX 辅助功能 / 验签工具、NSWorkspace 与锁屏/唤醒通知。
-// [OUTPUT]: 授权弹窗模型、驱动协议、事件驱动系统监听与批准、需本人确认的权限提示与内存预览驱动。
+// [OUTPUT]: 授权弹窗模型、原生窗口去重、隐私与保护审阅的事件监听、获准处理和失败诊断。
 // [POS]: VorsmateSystem 无人值守授权驱动核心；已有弹窗和未匹配请求仅保留本人确认或忽略，受阻绝不伪装已批准。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import OSLog
 import VorsmateCore
 
 public struct DetectedAuthDialog: Equatable, Sendable {
@@ -63,6 +64,9 @@ public protocol UnattendedAuthSystemDriver: AnyObject {
     func releaseDialog(id: String)
     func approveDialog(id: String, password: String) async -> AuthDialogApprovalResult
     func approveDialog(id: String, password: String, deadline: Date?) async -> AuthDialogApprovalResult
+    func approveDialog(
+        id: String, password: String, deadline: Date?, stillAllowed: @escaping @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult
 }
 
 extension UnattendedAuthSystemDriver {
@@ -70,6 +74,13 @@ extension UnattendedAuthSystemDriver {
 
     public func approveDialog(id: String, password: String, deadline: Date?) async -> AuthDialogApprovalResult {
         await approveDialog(id: id, password: password)
+    }
+
+    public func approveDialog(
+        id: String, password: String, deadline: Date?, stillAllowed: @escaping @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult {
+        guard stillAllowed() else { return .leftForUser(reason: "自动批准选项已关闭") }
+        return await approveDialog(id: id, password: password, deadline: deadline)
     }
 }
 
@@ -154,13 +165,26 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         "AuthorizationPromptService",
     ]
 
-    private struct TrackedDialog {
-        let id: String
-        let pid: pid_t
+    struct DialogIdentity {
         let window: AXUIElement
+        let control: AXUIElement?
+        var usesSharedWindow = false
+
+        func matches(_ other: Self) -> Bool {
+            if let control, let otherControl = other.control {
+                if CFEqual(control, otherControl) { return true }
+                if usesSharedWindow || other.usesSharedWindow { return false }
+            }
+            return CFEqual(window, other.window)
+        }
+    }
+
+    private struct TrackedDialog {
+        let pid: pid_t
+        let identity: DialogIdentity
         let category: UnattendedAuthDialogCategory
         let fallbackPasswordField: AXUIElement?
-        let detectedAt: Date
+        var window: AXUIElement { identity.window }
     }
 
     // 工作队列只读取这些 AX 对象，创建快照后交给主 actor 更新会话。
@@ -186,11 +210,12 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
     private var distributedObservers: [NSObjectProtocol] = []
     private var axObservers: [pid_t: AXObserver] = [:]
     private var trackedDialogs: [String: TrackedDialog] = [:]
-    private var recentFingerprints: [String: Date] = [:]
-    private var handledWindows: [pid_t: [AXUIElement]] = [:]
+    private var handledWindows: [pid_t: [DialogIdentity]] = [:]
+    private let logger = Logger(subsystem: "app.vorsmate.mac", category: "UnattendedAuth")
     private var embeddedAuthApplicationObserver: NSKeyValueObservation?
     private let embeddedAuthReadQueue = DispatchQueue(label: "app.vorsmate.unattended-auth.read")
     private var embeddedAuthScanTask: Task<Void, Never>?
+    private var embeddedAuthRescanRequested = false
     private var appPermissionScanTask: Task<Void, Never>?
     private var monitoringID: UUID?
     private var monitoring = false
@@ -270,6 +295,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         embeddedAuthApplicationObserver = nil
         embeddedAuthScanTask?.cancel()
         embeddedAuthScanTask = nil
+        embeddedAuthRescanRequested = false
         appPermissionScanTask?.cancel()
         appPermissionScanTask = nil
         for observer in workspaceObservers {
@@ -284,7 +310,6 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             detachAXObserver(for: pid)
         }
         trackedDialogs = [:]
-        recentFingerprints = [:]
         handledWindows = [:]
         onDialog = nil
         onScreenLockChanged = nil
@@ -293,7 +318,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
 
     public func releaseDialog(id: String) {
         guard let tracked = trackedDialogs.removeValue(forKey: id) else { return }
-        markWindowHandled(tracked.window, pid: tracked.pid)
+        markWindowHandled(tracked)
     }
 
     public func approveDialog(id: String, password: String) async -> AuthDialogApprovalResult {
@@ -301,6 +326,13 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
     }
 
     public func approveDialog(id: String, password: String, deadline: Date?) async -> AuthDialogApprovalResult {
+        let explicitlyGated = trackedDialogs[id]?.category == .systemProtectionOverride
+        return await approveDialog(id: id, password: password, deadline: deadline, stillAllowed: { !explicitlyGated })
+    }
+
+    public func approveDialog(
+        id: String, password: String, deadline: Date?, stillAllowed: @escaping @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult {
         guard let capturedMonitoringID = monitoringID else {
             return .leftForUser(reason: "模式已关闭，未提交授权")
         }
@@ -310,13 +342,17 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         guard let tracked = trackedDialogs[id] else {
             return .leftForUser(reason: "授权弹窗已不存在")
         }
-        defer { trackedDialogs.removeValue(forKey: id) }
+        defer {
+            trackedDialogs.removeValue(forKey: id)
+            if monitoringID == capturedMonitoringID { markWindowHandled(tracked) }
+        }
+
+        guard stillAllowed() else { return .leftForUser(reason: "自动批准选项已关闭") }
 
         guard let hostApp = NSRunningApplication(processIdentifier: tracked.pid),
             !hostApp.isTerminated,
             isValidDialogHost(hostApp, category: tracked.category)
         else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .blocked(reason: "无法验证系统授权弹窗签名身份，已保留由本人确认")
         }
 
@@ -326,19 +362,41 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             return await approveAppPermissionDialog(
                 tracked, monitoringID: capturedMonitoringID, deadline: deadline)
         }
+        if tracked.category == .systemProtectionOverride {
+            return await approveProtectionOverride(
+                tracked, password: password, monitoringID: capturedMonitoringID, deadline: deadline,
+                stillAllowed: stillAllowed)
+        }
 
+        return await approvePasswordDialog(
+            tracked, password: password, monitoringID: capturedMonitoringID, deadline: deadline,
+            stillAllowed: stillAllowed)
+    }
+
+    private func approvePasswordDialog(
+        _ tracked: TrackedDialog,
+        password: String,
+        monitoringID capturedMonitoringID: UUID,
+        deadline: Date?,
+        stillAllowed: @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult {
+        let controlCategory = tracked.category == .systemProtectionOverride ? .privacySettings : tracked.category
         var inspected = UnattendedAuthAX.inspectWindow(
             tracked.window, fallbackPasswordField: tracked.fallbackPasswordField)
+        if tracked.identity.usesSharedWindow, let original = tracked.identity.control {
+            guard let current = inspected.passwordField ?? inspected.usePasswordButton, CFEqual(original, current)
+            else {
+                return .leftForUser(reason: "原授权请求已关闭或已更换")
+            }
+        }
         if inspected.passwordField == nil, let usePasswordButton = inspected.usePasswordButton {
             guard
-                verifiedControlPID(for: usePasswordButton, category: tracked.category, fallbackHostPID: tracked.pid)
+                verifiedControlPID(for: usePasswordButton, category: controlCategory, fallbackHostPID: tracked.pid)
                     != nil
             else {
-                markWindowHandled(tracked.window, pid: tracked.pid)
                 return .blocked(reason: "无法验证密码切换按钮所属系统进程，已保留由本人确认")
             }
             guard AXUIElementPerformAction(usePasswordButton, kAXPressAction as CFString) == .success else {
-                markWindowHandled(tracked.window, pid: tracked.pid)
                 return .blocked(reason: "触控 ID 界面无法切换到密码输入，已保留由本人确认")
             }
             try? await Task.sleep(for: .milliseconds(350))
@@ -351,15 +409,16 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
 
         guard let passwordField = inspected.passwordField else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .leftForUser(reason: "未识别到管理员密码输入框，已保留由本人确认")
         }
 
         guard
             let inputPID = verifiedControlPID(
-                for: passwordField, category: tracked.category, fallbackHostPID: tracked.pid)
+                for: passwordField, category: controlCategory, fallbackHostPID: tracked.pid)
         else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
+            logger.debug(
+                "Password control verification failed. category=\(tracked.category.rawValue, privacy: .public) hostPID=\(tracked.pid, privacy: .public) controlPID=\(UnattendedAuthAX.pid(of: passwordField), privacy: .public)"
+            )
             return .blocked(reason: "无法验证密码输入框所属系统进程，已保留由本人确认")
         }
 
@@ -367,13 +426,19 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             return stopped
         }
 
+        guard stillAllowed() else { return .leftForUser(reason: "自动批准选项已关闭") }
+        if let button = inspected.approveButton,
+            verifiedControlPID(for: button, category: controlCategory, fallbackHostPID: tracked.pid) == nil
+        {
+            return .blocked(reason: "无法验证确认按钮所属系统进程，已保留由本人确认")
+        }
+
         guard submitPassword(password, into: passwordField, approveButton: inspected.approveButton, pid: inputPID)
         else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .blocked(reason: "系统限制自动输入或提交密码，已保留由本人确认")
         }
 
-        return await verifyDialogDismissed(tracked, monitoringID: capturedMonitoringID)
+        return await verifyDialogDismissed(tracked, monitoringID: capturedMonitoringID, submittedField: passwordField)
     }
 
     public nonisolated static func isVerifiedAppleProcess(pid: pid_t) -> Bool {
@@ -559,8 +624,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         case .absent:
             return .leftForUser(reason: "授权弹窗已关闭")
         case .unknown:
-            markWindowHandled(tracked.window, pid: tracked.pid)
-            return .blocked(reason: "无法确认弹窗是否关闭，已保留由本人确认")
+            return .blocked(reason: "无法确认原授权弹窗仍在，已保留由本人确认")
         }
     }
 
@@ -578,6 +642,9 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         case .credentialAndAppAuth:
             // 通行密钥 / 应用内验证弹层可能挂载在普通宿主应用窗口上，控制元素自身会再做 Apple 签名校验。
             return true
+        case .systemProtectionOverride:
+            return Self.matchesPrivacyAuthHost(bundleIdentifier: app.bundleIdentifier)
+                && Self.isVerifiedAppleProcess(pid: app.processIdentifier)
         }
     }
 
@@ -604,7 +671,76 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             return (isAppPermissionHost(controlApp) || isAuthHost(controlApp)) ? controlPID : nil
         case .credentialAndAppAuth:
             return (isEmbeddedAuthService(controlApp) || isAuthHost(controlApp)) ? controlPID : nil
+        case .systemProtectionOverride:
+            return rawPID != 0 && Self.matchesPrivacyAuthHost(bundleIdentifier: controlApp.bundleIdentifier)
+                ? controlPID : nil
         }
+    }
+
+    private func approveProtectionOverride(
+        _ tracked: TrackedDialog,
+        password: String,
+        monitoringID capturedMonitoringID: UUID,
+        deadline: Date?,
+        stillAllowed: @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult {
+        var pressed: Set<UnattendedAuthAX.ProtectionAction> = []
+        var submitted = false
+        var absentReads = 0
+        // 授权 UI 逐步更新。每个明确识别的按钮至多按一次。
+        for attempt in 0..<18 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(150)) }
+            if let stopped = checkSubmissionAllowed(monitoringID: capturedMonitoringID, deadline: deadline) {
+                return stopped
+            }
+            guard stillAllowed() else { return .leftForUser(reason: "系统与应用保护覆盖自动批准已关闭") }
+            let presence = UnattendedAuthAX.windowPresence(tracked.window, pid: tracked.pid)
+            absentReads = presence == .absent ? absentReads + 1 : 0
+            if submitted, absentReads >= 3 {
+                return .approved(detail: "已提交系统与应用保护覆盖，系统审阅弹窗已关闭")
+            }
+            guard presence == .present else { continue }
+
+            let inspected = UnattendedAuthAX.inspectWindow(tracked.window)
+            if submitted {
+                if UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: inspected.texts),
+                    inspected.passwordField != nil || inspected.usePasswordButton != nil
+                {
+                    return await approvePasswordDialog(
+                        tracked, password: password, monitoringID: capturedMonitoringID, deadline: deadline,
+                        stillAllowed: stillAllowed)
+                }
+                continue
+            }
+            guard
+                UnattendedAuthAX.matchesProtectionDialog(texts: inspected.texts, buttonTitles: inspected.buttonTitles)
+            else { continue }
+
+            // 必须先完成系统的逐项审阅，最终允许按钮也须由 macOS 自行启用。
+            let reviews = inspected.protectionButtons.filter {
+                if case .acknowledge = $0.key { return true }
+                return false
+            }
+            let candidates = reviews.isEmpty ? inspected.protectionButtons : reviews
+            guard
+                let (action, button) = candidates.first(where: {
+                    !pressed.contains($0.key) && UnattendedAuthAX.isEnabled($0.value)
+                })
+            else { continue }
+            guard
+                verifiedControlPID(for: button, category: .systemProtectionOverride, fallbackHostPID: tracked.pid)
+                    != nil
+            else { return .blocked(reason: "无法验证保护审阅按钮所属系统进程，已保留由本人确认") }
+            guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
+                return .blocked(reason: "macOS 未接受保护审阅按钮的操作，已保留由本人确认")
+            }
+            pressed.insert(action)
+            submitted = action == .allow
+        }
+        return .blocked(
+            reason: submitted
+                ? "无法确认保护审阅弹窗已关闭，已保留由本人确认"
+                : "保护审阅未完成或最终允许按钮未启用，已保留由本人确认")
     }
 
     private func approveAppPermissionDialog(
@@ -616,14 +752,12 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         guard Self.matchesAppPermissionPrompt(texts: inspected.texts, buttonTitles: inspected.buttonTitles),
             let allowButton = inspected.permissionApproveButton
         else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .leftForUser(reason: "未识别到可安全批准的许可按钮，已保留由本人确认")
         }
 
         guard
             verifiedControlPID(for: allowButton, category: .appPermissions, fallbackHostPID: tracked.pid) != nil
         else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .blocked(reason: "无法验证许可按钮所属系统进程，已保留由本人确认")
         }
 
@@ -632,7 +766,6 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
 
         guard AXUIElementPerformAction(allowButton, kAXPressAction as CFString) == .success else {
-            markWindowHandled(tracked.window, pid: tracked.pid)
             return .blocked(reason: "系统限制自动点击许可按钮，已保留由本人确认")
         }
 
@@ -664,7 +797,8 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         _ tracked: TrackedDialog,
         monitoringID expectedID: UUID,
         checkPasswordRejection: Bool = true,
-        approvedDetail: String = "已提交授权且弹窗已关闭"
+        approvedDetail: String = "已提交授权且弹窗已关闭",
+        submittedField: AXUIElement? = nil
     ) async -> AuthDialogApprovalResult {
         // 有界复核：仅在明确确认弹窗已消失时才判为已批准，AX 报错或未知状态绝不假阳性报告。
         var sawUnknown = false
@@ -677,13 +811,19 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             case .absent:
                 return .approved(detail: approvedDetail)
             case .present:
+                if tracked.identity.usesSharedWindow, let submittedField {
+                    var value: CFTypeRef?
+                    let status = AXUIElementCopyAttributeValue(submittedField, kAXRoleAttribute as CFString, &value)
+                    if status == .invalidUIElement {
+                        return .approved(detail: approvedDetail)
+                    }
+                }
                 sawUnknown = false
             case .unknown:
                 sawUnknown = true
             }
         }
 
-        markWindowHandled(tracked.window, pid: tracked.pid)
         if sawUnknown {
             return .blocked(reason: "无法确认弹窗是否关闭，已保留由本人确认")
         }
@@ -723,10 +863,21 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
     }
 
     private func scheduleEmbeddedAuthScan(isExisting: Bool = false) {
-        guard embeddedAuthScanTask == nil, let expectedID = monitoringID else { return }
+        guard let expectedID = monitoringID else { return }
+        guard embeddedAuthScanTask == nil else {
+            // 扫描取快照期间收到的事件可能不在当前快照里。
+            if !isExisting { embeddedAuthRescanRequested = true }
+            return
+        }
         embeddedAuthScanTask = Task { @MainActor [weak self] in
             defer {
-                if let self, self.monitoringID == expectedID { self.embeddedAuthScanTask = nil }
+                if let self, self.monitoringID == expectedID {
+                    self.embeddedAuthScanTask = nil
+                    if self.embeddedAuthRescanRequested {
+                        self.embeddedAuthRescanRequested = false
+                        self.scheduleEmbeddedAuthScan()
+                    }
+                }
             }
             // 后台服务可能先注册，界面弹层与远程密码框随后才挂入窗口树。
             for delay in [0, 150, 450, 900, 1_500] {
@@ -757,62 +908,74 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             }
         }
         guard !Task.isCancelled, monitoringID == expectedID else { return false }
+        var reported = false
         for snapshot in windows {
-            report(
+            if report(
                 window: snapshot.window, pid: snapshot.pid, fallbackName: snapshot.fallbackName,
                 category: snapshot.category, isExisting: isExisting, inspected: snapshot.inspected,
                 fallbackPasswordField: snapshot.fallbackPasswordField)
+            {
+                reported = true
+            }
         }
-        return !windows.isEmpty
+        return reported
     }
 
     private nonisolated func readEmbeddedAuthDialogs() -> [EmbeddedAuthWindow] {
         var windows = readPrivacySettingsDialogs()
         let services = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && isEmbeddedAuthService($0) }
-        guard !services.isEmpty else { return windows }
         windows += services.flatMap { Self.readEmbeddedAuthWindows(pid: $0.processIdentifier) }
         if let focused = readFocusedEmbeddedPasswordField() { windows.append(focused) }
-        windows += readFrontmostEmbeddedSheets()
+        if !services.isEmpty { windows += readFrontmostEmbeddedSheets() }
         return windows
     }
 
     private nonisolated func readPrivacySettingsDialogs() -> [EmbeddedAuthWindow] {
         var windows: [EmbeddedAuthWindow] = []
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.privacyExtensionID)
-        where !app.isTerminated && Self.isVerifiedAppleProcess(pid: app.processIdentifier) {
-            let pid = app.processIdentifier
-            let appElement = Self.authReadApplication(pid: pid)
-            // 系统设置拥有窗口，隐私与安全扩展的焦点窗口指向内嵌弹层。
-            guard let sheet = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
-                UnattendedAuthAX.copyStringAttribute(sheet, kAXRoleAttribute) == kAXSheetRole
-            else { continue }
-            let inspected = UnattendedAuthAX.inspectWindow(sheet)
-            guard inspected.passwordField != nil || inspected.usePasswordButton != nil, !inspected.texts.isEmpty else {
-                continue
-            }
-            windows.append(
-                EmbeddedAuthWindow(
-                    pid: pid, window: sheet, inspected: inspected, fallbackName: "隐私与安全",
-                    category: .privacySettings))
-        }
-        if windows.isEmpty {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.systemSettingsID)
+        for bundleID in [Self.systemSettingsID, Self.privacyExtensionID] {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             where !app.isTerminated && Self.isVerifiedAppleProcess(pid: app.processIdentifier) {
                 let pid = app.processIdentifier
                 let appElement = Self.authReadApplication(pid: pid)
-                for sheet in UnattendedAuthAX.collectSheets(of: appElement) {
-                    let inspected = UnattendedAuthAX.inspectWindow(sheet)
-                    guard inspected.passwordField != nil || inspected.usePasswordButton != nil,
-                        !inspected.texts.isEmpty
+                var candidates = UnattendedAuthAX.collectSheets(of: appElement)
+                if let focused = UnattendedAuthAX.copyElementAttribute(appElement, kAXFocusedWindowAttribute),
+                    !candidates.contains(where: { CFEqual($0, focused) })
+                {
+                    candidates.append(focused)
+                }
+                for candidate in candidates {
+                    let inspected = UnattendedAuthAX.inspectWindow(candidate)
+                    let role = UnattendedAuthAX.copyStringAttribute(candidate, kAXRoleAttribute)
+                    let candidatePID = UnattendedAuthAX.pid(of: candidate)
+                    guard candidatePID > 0,
+                        let host = NSRunningApplication(processIdentifier: candidatePID),
+                        !host.isTerminated,
+                        Self.matchesPrivacyAuthHost(bundleIdentifier: host.bundleIdentifier),
+                        Self.isVerifiedAppleProcess(pid: candidatePID)
                     else { continue }
-                    windows.append(
-                        EmbeddedAuthWindow(
-                            pid: pid, window: sheet, inspected: inspected, fallbackName: "隐私与安全",
-                            category: .privacySettings))
+                    if role == kAXSheetRole,
+                        UnattendedAuthAX.matchesProtectionDialog(
+                            texts: inspected.texts, buttonTitles: inspected.buttonTitles)
+                    {
+                        windows.append(
+                            EmbeddedAuthWindow(
+                                pid: pid, window: candidate, inspected: inspected,
+                                fallbackName: "系统与应用保护覆盖", category: .systemProtectionOverride))
+                    } else if role == kAXSheetRole
+                        || UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: inspected.texts),
+                        inspected.passwordField != nil || inspected.usePasswordButton != nil,
+                        !inspected.texts.isEmpty
+                    {
+                        windows.append(
+                            EmbeddedAuthWindow(
+                                pid: pid, window: candidate, inspected: inspected, fallbackName: "隐私与安全",
+                                category: .privacySettings))
+                    }
                 }
             }
         }
-        return windows
+        return windows.filter { $0.category == .systemProtectionOverride }
+            + windows.filter { $0.category == .privacySettings }
     }
 
     private nonisolated static func authReadApplication(pid: pid_t) -> AXUIElement {
@@ -1061,7 +1224,13 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 driver?.handleAXNotification(name: notifName, element: element, pid: pid)
             }
         }
-        guard AXObserverCreate(pid, callback, &observer) == .success, let observer else { return }
+        let creation = AXObserverCreate(pid, callback, &observer)
+        guard creation == .success, let observer else {
+            logger.debug(
+                "AX observer could not start. pid=\(pid, privacy: .public) error=\(creation.rawValue, privacy: .public)"
+            )
+            return
+        }
         let appElement = AXUIElementCreateApplication(pid)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         let notifications = [
@@ -1077,7 +1246,10 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 addedAny = true
             }
         }
-        guard addedAny else { return }
+        guard addedAny else {
+            logger.debug("Authorization host has no supported AX notifications. pid=\(pid, privacy: .public)")
+            return
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         axObservers[pid] = observer
     }
@@ -1092,17 +1264,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         guard monitoring else { return }
         let app = NSRunningApplication(processIdentifier: pid)
         if Self.matchesPrivacyAuthHost(bundleIdentifier: app?.bundleIdentifier) {
-            guard Self.isVerifiedAppleProcess(pid: pid) else { return }
-            if UnattendedAuthAX.copyStringAttribute(element, kAXRoleAttribute) == kAXSheetRole {
-                let inspected = UnattendedAuthAX.inspectWindow(element)
-                if inspected.passwordField != nil || inspected.usePasswordButton != nil {
-                    report(
-                        window: element, pid: pid, fallbackName: "隐私与安全", category: .privacySettings,
-                        isExisting: false, inspected: inspected)
-                }
-            } else {
-                scheduleEmbeddedAuthScan()
-            }
+            if Self.isVerifiedAppleProcess(pid: pid) { scheduleEmbeddedAuthScan() }
             return
         }
         if let app, !app.isTerminated, isEmbeddedAuthService(app) {
@@ -1133,9 +1295,14 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
         guard let app, !app.isTerminated, isAuthHost(app) else { return }
         let fallback = app.localizedName ?? "系统授权"
+        let role = UnattendedAuthAX.copyStringAttribute(element, kAXRoleAttribute)
+        guard
+            let target = (role == kAXWindowRole || role == kAXSheetRole)
+                ? element : UnattendedAuthAX.enclosingWindowOrSheet(for: element)
+        else { return }
         report(
-            window: element, pid: pid, fallbackName: fallback, category: .systemAdmin,
-            isExisting: false, inspected: UnattendedAuthAX.inspectWindow(element))
+            window: target, pid: pid, fallbackName: fallback, category: .systemAdmin,
+            isExisting: false, inspected: UnattendedAuthAX.inspectWindow(target))
     }
 
     @discardableResult
@@ -1166,10 +1333,14 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         return reported
     }
 
-    private func markWindowHandled(_ window: AXUIElement, pid: pid_t) {
+    private func markWindowHandled(_ tracked: TrackedDialog) {
+        markWindowHandled(tracked.identity, pid: tracked.pid)
+    }
+
+    private func markWindowHandled(_ identity: DialogIdentity, pid: pid_t) {
         var list = handledWindows[pid] ?? []
-        if !list.contains(where: { CFEqual($0, window) }) {
-            list.append(window)
+        if !list.contains(where: { $0.matches(identity) }) {
+            list.append(identity)
             handledWindows[pid] = list
         }
     }
@@ -1185,12 +1356,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         fallbackPasswordField: AXUIElement? = nil,
         manualReason: String? = nil
     ) -> Bool {
-        if let existing = handledWindows[pid] {
-            let alive = existing.filter { UnattendedAuthAX.windowPresence($0, pid: pid) != .absent }
-            handledWindows[pid] = alive.isEmpty ? nil : alive
-            if alive.contains(where: { CFEqual($0, window) }) { return false }
-        }
-        if trackedDialogs.values.contains(where: { $0.pid == pid && CFEqual($0.window, window) }) { return false }
+        guard monitoring, let onDialog else { return false }
         let hasPassword = inspected.passwordField != nil
         let isTouchIDOnly = !hasPassword && inspected.usePasswordButton != nil
         let permissionReason = Self.manualAppPermissionReason(
@@ -1203,10 +1369,18 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         if category == .systemAdmin && !hasPassword && !isTouchIDOnly && matchesPermission {
             effectiveCategory = .appPermissions
         }
+        if category == .systemAdmin || category == .credentialAndAppAuth,
+            hasPassword || isTouchIDOnly,
+            UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: inspected.texts),
+            let app = NSRunningApplication(processIdentifier: pid),
+            !app.isTerminated, isValidDialogHost(app, category: .privacySettings)
+        {
+            effectiveCategory = .privacySettings
+        }
         let manualReason = manualReason ?? (effectiveCategory == .appPermissions ? permissionReason : nil)
         if effectiveCategory == .appPermissions {
             guard !hasPassword, !isTouchIDOnly, matchesPermission else { return false }
-        } else {
+        } else if effectiveCategory != .systemProtectionOverride {
             if (effectiveCategory == .privacySettings || effectiveCategory == .credentialAndAppAuth
                 || manualReason != nil)
                 && !hasPassword && !isTouchIDOnly
@@ -1217,6 +1391,28 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             guard hasPassword || isTouchIDOnly || inspected.approveButton != nil else { return false }
         }
 
+        let control =
+            inspected.passwordField ?? inspected.usePasswordButton
+            ?? inspected.protectionButtons[.allow] ?? inspected.protectionButtons[.enterReview]
+            ?? inspected.permissionApproveButton
+        let identity = DialogIdentity(
+            window: window, control: control,
+            usesSharedWindow: effectiveCategory == .privacySettings
+                && Self.matchesPrivacyAuthHost(
+                    bundleIdentifier: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
+                && UnattendedAuthAX.copyStringAttribute(window, kAXRoleAttribute) == kAXWindowRole)
+        if trackedDialogs.values.contains(where: { $0.identity.matches(identity) }) { return false }
+        for (ownerPID, identities) in handledWindows {
+            for handled in identities where ownerPID == pid || handled.matches(identity) {
+                if UnattendedAuthAX.windowPresence(handled.window, pid: ownerPID) == .absent {
+                    handledWindows[ownerPID]?.removeAll { $0.matches(handled) }
+                    if handledWindows[ownerPID]?.isEmpty == true { handledWindows.removeValue(forKey: ownerPID) }
+                } else if handled.matches(identity) {
+                    return false
+                }
+            }
+        }
+
         let joinedText = inspected.texts.joined(separator: " ")
         let defaultPrompt =
             switch effectiveCategory {
@@ -1224,27 +1420,21 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             case .privacySettings: "隐私与安全 管理员授权请求"
             case .appPermissions: "\(fallbackName) 软件权限许可请求"
             case .credentialAndAppAuth: "\(fallbackName) 密码与通行密钥验证请求"
+            case .systemProtectionOverride: "系统与应用保护覆盖审阅请求"
             }
         let summary = UnattendedAuthSanitizer.sanitizeText(joinedText.isEmpty ? defaultPrompt : joinedText)
-        let source = UnattendedAuthSanitizer.extractRequester(from: summary, fallback: fallbackName)
-
-        let now = clock()
-        recentFingerprints = recentFingerprints.filter { now.timeIntervalSince($0.value) < 6 }
-        let fingerprint = "\(effectiveCategory.rawValue)::\(summary)"
-        if recentFingerprints[fingerprint] != nil { return false }
-        recentFingerprints[fingerprint] = now
+        let effectiveFallbackName = effectiveCategory == .privacySettings ? "隐私与安全" : fallbackName
+        let source = UnattendedAuthSanitizer.extractRequester(from: summary, fallback: effectiveFallbackName)
 
         let dialogID = UUID().uuidString
         if manualReason != nil {
-            markWindowHandled(window, pid: pid)
+            markWindowHandled(identity, pid: pid)
         } else {
             trackedDialogs[dialogID] = TrackedDialog(
-                id: dialogID,
                 pid: pid,
-                window: window,
+                identity: identity,
                 category: effectiveCategory,
-                fallbackPasswordField: fallbackPasswordField,
-                detectedAt: now
+                fallbackPasswordField: fallbackPasswordField
             )
         }
         let detected = DetectedAuthDialog(
@@ -1257,7 +1447,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             hasPasswordField: hasPassword,
             manualConfirmationReason: manualReason
         )
-        onDialog?(detected)
+        onDialog(detected)
         return true
     }
 }

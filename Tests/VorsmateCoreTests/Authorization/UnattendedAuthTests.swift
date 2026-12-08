@@ -1,11 +1,13 @@
-// [INPUT]: 可注入时钟、可控异步休眠器、内存密码存储/核验与授权驱动替身。
+// [INPUT]: 可注入时钟、内存密码存储与驱动替身，以及无需 UI 的 AX 身份和提示匹配。
 // [OUTPUT]: 无人值守授权的开关、截止时间、锁屏一致性、弹窗处理、密码管理、脱敏持久化与停用回归测试。
 // [POS]: VorsmateCoreTests 纯内存无硬件验收测试，绝不触碰真实 Keychain、辅助功能或锁屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import ApplicationServices
 import Foundation
 import Testing
 import VorsmateCore
-import VorsmateSystem
+
+@testable import VorsmateSystem
 
 @Suite("无人值守授权模式")
 @MainActor
@@ -453,7 +455,7 @@ struct UnattendedAuthTests {
         #expect(controller.history.isEmpty)
     }
 
-    @Test("默认全部自动批准，按选项区分保留本人确认或放行，并支持运行中切换与持久化")
+    @Test("默认开启四项，按选项处理请求并支持运行中切换与持久化")
     func approvalOptionsRouteCategoriesAndExistingDialogs() async {
         let driver = FakeUnattendedAuthDriver()
         driver.existingDialogs = [
@@ -474,8 +476,7 @@ struct UnattendedAuthTests {
         )
         controller.activate()
 
-        // 1. 默认选项下全部类别（含开启前已存在、隐私与安全、软件权限许可、密码与通行密钥）均进入自动批准
-        #expect(controller.preferences.optionsSummaryText == "全部")
+        #expect(controller.preferences.optionsSummaryText == "已选 4/5")
         #expect(controller.enable(deadlineChoice: .none))
         await settle()
         #expect(driver.approvalCalls.map(\.id) == ["existing-admin"])
@@ -505,14 +506,14 @@ struct UnattendedAuthTests {
 
         // 2. 运行中逐项关闭对应选项后，仅未勾选类别保留本人确认并释放弹窗追踪
         controller.updatePreferences { $0.approvePrivacySettings = false }
-        #expect(controller.preferences.optionsSummaryText == "已选 3/4")
+        #expect(controller.preferences.optionsSummaryText == "已选 3/5")
         controller.updatePreferences { $0.approveAppPermissions = false }
-        #expect(controller.preferences.optionsSummaryText == "已选 2/4")
+        #expect(controller.preferences.optionsSummaryText == "已选 2/5")
         controller.updatePreferences { $0.approveCredentialAndAppAuth = false }
-        #expect(controller.preferences.optionsSummaryText == "已选 1/4")
+        #expect(controller.preferences.optionsSummaryText == "已选 1/5")
         controller.updatePreferences { $0.approveExistingDialogs = false }
         #expect(controller.preferences.optionsSummaryText == "仅常规管理员")
-        #expect(persisted.map(\.optionsSummaryText) == ["全部", "已选 3/4", "已选 2/4", "已选 1/4", "仅常规管理员"])
+        #expect(persisted.map(\.optionsSummaryText) == ["已选 4/5", "已选 3/5", "已选 2/5", "已选 1/5", "仅常规管理员"])
 
         driver.emitDialog(
             DetectedAuthDialog(
@@ -907,6 +908,112 @@ struct UnattendedAuthTests {
         #expect(!SystemUnattendedAuthDriver.isVerifiedAppleProcess(pid: -1))
         #expect(!SystemUnattendedAuthDriver.isVerifiedAppleProcess(pid: 0))
         #expect(!SystemUnattendedAuthDriver.isVerifiedAppleProcess(pid: getpid()))
+    }
+
+    @Test("不同弹窗可以有相同文案，同一弹窗或同一输入框的重复回调仅处理一次")
+    func dialogIdentityIgnoresPromptText() {
+        // AX 应用代理仅用作稳定、可比较的 CF 对象，测试不访问对应进程的界面。
+        let firstWindow = AXUIElementCreateApplication(101)
+        let secondWindow = AXUIElementCreateApplication(102)
+        let firstControl = AXUIElementCreateApplication(103)
+        let secondControl = AXUIElementCreateApplication(104)
+        let first = SystemUnattendedAuthDriver.DialogIdentity(window: firstWindow, control: firstControl)
+        #expect(first.matches(.init(window: AXUIElementCreateApplication(101), control: nil)))
+        #expect(first.matches(.init(window: secondWindow, control: AXUIElementCreateApplication(103))))
+        #expect(!first.matches(.init(window: secondWindow, control: secondControl)))
+        #expect(!first.matches(.init(window: secondWindow, control: nil)))
+        #expect(!first.matches(.init(window: firstWindow, control: secondControl, usesSharedWindow: true)))
+    }
+
+    @Test("完全磁盘访问和文件与文件夹解锁提示均识别为隐私与安全授权")
+    func privacySettingsUnlockPrompt() {
+        #expect(
+            UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "Remove “python3.11” from Full Disk Access? “隐私与安全”正在尝试解锁系统设置。"
+            ]))
+        #expect(
+            UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "“隐私与安全”正在尝试 change Files & Folders settings。"
+            ]))
+        #expect(
+            UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "Privacy & Security is trying to unlock System Settings."
+            ]))
+        #expect(
+            !UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "Another pane is trying to unlock System Settings."
+            ]))
+        #expect(
+            !UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "输入密码以使用通行密钥。"
+            ]))
+    }
+
+    @Test("保护审阅只匹配已知系统控件，并独立受保护开关和已有弹窗开关控制")
+    func protectionReviewAndOptIn() {
+        let reviewItems = [
+            "Read, Change, Delete, and Export All Your Data", "View Hidden and Recently Deleted Photos",
+            "View History and Browse As You", "Control Your Mac, Apps, and Settings", "Read and Monitor Everything",
+        ]
+        let buttons = ["Allow System & App Protection Override", "取消"] + reviewItems.map { "OK，\($0)" }
+        #expect(UnattendedAuthAX.matchesProtectionDialog(texts: reviewItems, buttonTitles: buttons))
+        #expect(!UnattendedAuthAX.matchesProtectionDialog(texts: Array(reviewItems.dropLast()), buttonTitles: buttons))
+        #expect(!UnattendedAuthAX.matchesProtectionDialog(texts: reviewItems, buttonTitles: ["Allow", "Cancel"]))
+        #expect(
+            UnattendedAuthAX.protectionAction(title: "OK，Read and Monitor Everything")
+                == .acknowledge("Read and Monitor Everything"))
+        #expect(UnattendedAuthAX.protectionAction(title: "OK，Grant administrator access") == nil)
+        #expect(
+            UnattendedAuthAX.matchesProtectionDialog(
+                texts: [
+                    "Choose Apps for “Sample.app” to Control",
+                    "Your privacy changes if you override system protections.",
+                ],
+                buttonTitles: ["Override System Protections", "取消", "选取App"]))
+
+        var preferences = UnattendedAuthPreferences(approvePrivacySettings: false, approveExistingDialogs: false)
+        #expect(preferences.manualConfirmationReason(for: .systemProtectionOverride, isExisting: false) != nil)
+        preferences.approveSystemProtectionOverride = true
+        #expect(preferences.manualConfirmationReason(for: .systemProtectionOverride, isExisting: false) == nil)
+        #expect(preferences.manualConfirmationReason(for: .systemProtectionOverride, isExisting: true) != nil)
+        #expect(preferences.manualConfirmationReason(for: .privacySettings, isExisting: false) != nil)
+        #expect(UnattendedAuthPreferences(approveSystemProtectionOverride: true).optionsSummaryText == "全部")
+    }
+
+    @Test("保护覆盖默认交回本人，运行中只处理明确开启时的新请求")
+    func protectionRequestsRespectLiveSelection() async {
+        let driver = FakeUnattendedAuthDriver()
+        driver.defaultApprovalResult = .approved(detail: "系统审阅弹窗已关闭")
+        let controller = UnattendedAuthController(
+            driver: driver,
+            passwordStore: InMemoryUnattendedPasswordStore(initialPassword: "sample-password"),
+            passwordVerifier: MutablePasswordVerifier(expected: "sample-password"),
+            historyStore: .inMemory,
+            preferences: UnattendedAuthPreferences()
+        )
+        controller.activate()
+        #expect(controller.enable(deadlineChoice: .none))
+        func emit(_ id: String) {
+            driver.emitDialog(
+                DetectedAuthDialog(
+                    id: id, source: "系统与应用保护覆盖", summary: "系统审阅请求",
+                    category: .systemProtectionOverride, hasPasswordField: false))
+        }
+
+        emit("default-off")
+        #expect(controller.currentSession?.events.first?.outcome == .leftForUser)
+        controller.updatePreferences { $0.approveSystemProtectionOverride = true }
+        emit("turned-off-before-submission")
+        controller.updatePreferences { $0.approveSystemProtectionOverride = false }
+        await settle()
+        #expect(driver.approvalCalls.isEmpty)
+        #expect(controller.currentSession?.events.count == 2)
+
+        controller.updatePreferences { $0.approveSystemProtectionOverride = true }
+        emit("explicit-opt-in")
+        await settle()
+        #expect(driver.approvalCalls.map(\.id) == ["explicit-opt-in"])
+        #expect(controller.currentSession?.events.first?.outcome == .approved)
     }
 
     @Test(
