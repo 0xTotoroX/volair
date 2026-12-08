@@ -24,7 +24,7 @@ volair="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/volair"
 | `action device <通道> <off\|auto\|locked>` | 关闭管理、恢复自动或锁定当前设备 |
 | `action select-device <通道> <设备 ID>` | 选择并锁定指定设备 |
 | `action screenshot` / `action cover` / `action cleanup` | 截图、收藏 Apple Music 封面或执行 Mole 默认清理 |
-| `action keep-awake <on\|off>` | 打开或关闭防锁屏 |
+| `action keep-awake <on\|off>` | 打开或关闭防锁屏并保存开关 |
 | `action open-list <open\|close>` | 挂载网盘或停止挂载 |
 | `action fan <风扇 ID> <auto\|balanced\|enhanced>` | 从 `status` 查到风扇 ID 后切换自动、均衡、增强档位。需要已授权且当前可用的风扇助手 |
 

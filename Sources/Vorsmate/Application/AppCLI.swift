@@ -370,8 +370,7 @@ final class AppCLI {
         case "keep-awake" where words.count == 2:
             try require(.keepAwake)
             let enabled = try switchValue(words[1])
-            model.keepAwake.setEnabled(enabled)
-            guard model.keepAwake.isEnabled == enabled else {
+            guard model.keepAwake.setEnabled(enabled) else {
                 throw CLIError(message: model.keepAwake.error ?? "防锁屏状态未更新。")
             }
             return CLIReply(values: ["state": words[1]])

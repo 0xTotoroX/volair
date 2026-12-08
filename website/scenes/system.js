@@ -758,16 +758,17 @@ function awakeDemo(ctx) {
       s.reopened = false;
       paint();
     }, 'primary'), action('relaunch', t('模拟重开应用', 'Simulate relaunch'), () => {
-      s.enabled = false;
       s.display = 'active';
       s.reopened = true;
       paint();
     })));
-    if (s.reopened) return t('应用已重开，本次防锁屏已关闭。', 'The app has reopened. Keep Awake starts off for this session.');
+    if (s.reopened) return s.enabled
+      ? t('应用已重开，防锁屏已恢复开启。', 'The app reopened with Keep Awake on.')
+      : t('应用已重开，防锁屏保持关闭。', 'The app reopened with Keep Awake off.');
     if (idle) return s.enabled
       ? t('已超过模拟空闲时限，防锁屏正让屏幕保持唤醒。', 'The idle timeout elapsed. Keep Awake is holding the display awake.')
       : t('已超过模拟空闲时限，屏幕按系统设置熄灭。', 'The idle timeout elapsed. The display went to sleep as scheduled.');
-    return s.enabled ? t('本次运行期间保持空闲屏幕唤醒。', 'The idle display will stay awake for this session.')
+    return s.enabled ? t('防锁屏已开启，下次启动会恢复。', 'Keep Awake is on and will resume when the app relaunches.')
       : t('屏幕按系统的空闲时间设置休眠。', 'The display follows the system idle timer.');
   });
 }
@@ -842,13 +843,13 @@ export default [
   },
   {
     id: 'keepAwake', title: ['防锁屏', 'Keep Awake'],
-    summary: ['让空闲屏幕在本次运行期间保持唤醒，随时切回系统休眠设置。', 'Keep an idle display awake for this session and return to the system sleep timer at any time.'],
+    summary: ['让空闲屏幕保持唤醒，并记住开关状态。', 'Keep the idle display awake and remember the switch setting.'],
     guide: [
       ['打开菜单栏的 Volair，切到「系统」，打开「防锁屏」一行的开关。', 'Open Volair in the menu bar. Under System (系统), turn on the Keep Awake switch (防锁屏).'],
       ['屏幕空闲时仍亮着，需要时仍可手动锁屏。关掉同一开关即可恢复系统空闲设置。', 'The idle display stays awake. You can still lock it manually. Turn the switch off to restore the system idle timer.'],
-      ['退出再打开 Volair，回到「系统」可看到开关已关闭。', 'Quit and reopen Volair. Return to System to see the switch off again.']
+      ['退出再打开 Volair，防锁屏会按上次保存的开关恢复。', 'Quit and reopen Volair to restore the last saved Keep Awake setting.']
     ],
-    requirement: ['默认关闭，仅对本次运行有效。停用模块或退出应用会释放保持唤醒的请求。', 'Off by default and limited to the current app session. Disabling the module or quitting releases the wake request.'],
+    requirement: ['首次默认关闭。停用模块或退出应用会释放保持唤醒的请求，并保留开关。', 'Off by default. Disabling the module or quitting releases the wake request and keeps the saved setting.'],
     render: awakeDemo
   }
 ];

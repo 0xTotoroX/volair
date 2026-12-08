@@ -1,11 +1,12 @@
 // [INPUT]: 内置与可选资源计数插件、AppModel、PanelView 与临时配置存储。
-// [OUTPUT]: 全组合顺序、幂等启停、持久化失败、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
+// [OUTPUT]: 全组合顺序、幂等启停、持久化失败、防锁屏恢复、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
 // [POS]: 内置宿主生命周期与主面板组织回归，不调用设备 API。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
 import Testing
 import VorsmateCore
+import VorsmateSystem
 
 @testable import Vorsmate
 
@@ -154,7 +155,7 @@ struct PluginHostTests {
         #expect(PluginCategory.tools.orderedPlugins(in: fixture.orderedEnabledPlugins) == [.coverArchive, .openList])
     }
 
-    @Test("防锁屏仅在显式开启后生效，停用模块和退出都撤销")
+    @Test("停用模块和退出会释放防锁屏，重新启用模块会恢复已保存开关")
     func keepAwakeModeWithPluginLifecycle() {
         let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview"]))
         defer { model.stop() }
@@ -165,11 +166,55 @@ struct PluginHostTests {
         #expect(model.categoryIndicator(for: .system) == .active)
         model.setPlugin(.keepAwake, enabled: false)
         #expect(!model.keepAwake.isEnabled)
+        #expect(model.keepAwake.preferredEnabled)
         model.setPlugin(.keepAwake, enabled: true)
-        #expect(!model.keepAwake.isEnabled)
-        model.keepAwake.setEnabled(true)
+        #expect(model.keepAwake.isEnabled)
         model.stop()
         #expect(!model.keepAwake.isEnabled)
+        #expect(model.keepAwake.preferredEnabled)
+    }
+
+    @Test("防锁屏兼容旧配置，重开恢复开关，保存冲突时保留运行状态")
+    func keepsAwakeAcrossLaunches() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PreferencesStore(url: directory.appending(path: "settings.json"))
+        try Data(#"{"version":1,"weatherEnabled":true}"#.utf8).write(to: store.url)
+
+        var preferences = try store.load()
+        #expect(!preferences.keepAwakeEnabled)
+        func launch() -> KeepAwakeController {
+            let controller = KeepAwakeController(preview: true, preferredEnabled: preferences.keepAwakeEnabled) {
+                enabled in
+                var next = preferences
+                next.keepAwakeEnabled = enabled
+                try store.save(next, replacing: preferences)
+                preferences = next
+            }
+            controller.activate()
+            return controller
+        }
+
+        let first = launch()
+        #expect(first.setEnabled(true))
+        first.deactivate()
+        preferences = try store.load()
+        #expect(preferences.keepAwakeEnabled && preferences.weatherEnabled)
+
+        let reopened = launch()
+        #expect(reopened.isEnabled)
+        var external = preferences
+        external.marketsEnabled = true
+        try store.save(external, replacing: preferences)
+        #expect(!reopened.setEnabled(false))
+        #expect(reopened.preferredEnabled && reopened.isEnabled && reopened.error != nil)
+
+        preferences = try store.load()
+        #expect(reopened.setEnabled(false))
+        preferences = try store.load()
+        #expect(!launch().isEnabled)
+        #expect(preferences.weatherEnabled && preferences.marketsEnabled)
     }
 
     @Test("时间对照与其他信息模块一起排序，待办分类独立")

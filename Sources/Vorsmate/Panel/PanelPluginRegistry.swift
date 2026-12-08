@@ -125,13 +125,16 @@ extension AppModel {
                         protectInteraction: context.protectInteraction)
                 }),
             PanelPluginRegistration(
-                plugin: BuiltinPlugin(id: .keepAwake, deactivate: { keepAwake.setEnabled(false) }),
+                plugin: BuiltinPlugin(
+                    id: .keepAwake, activate: { keepAwake.activate() }, deactivate: { keepAwake.deactivate() }),
                 changes: keepAwake.objectWillChange,
                 indicator: {
                     if keepAwake.error != nil { return .error }
                     return keepAwake.isEnabled ? .active : .none
                 },
-                row: { _ in KeepAwakeView(controller: keepAwake) }),
+                row: { context in
+                    KeepAwakeView(controller: keepAwake).disabled(!context.configurationAvailable)
+                }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
                     id: .windowDrag, activate: { windowDrag.start() }, deactivate: { windowDrag.stop() },
