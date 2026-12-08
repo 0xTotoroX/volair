@@ -6,6 +6,25 @@ import Foundation
 import Testing
 import VorsmateCore
 
+@Test("遥控器电量随面板消息往返，旧插件可省略电量")
+func remoteEditorBattery() throws {
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    var state = RemoteEditorState(
+        profile: RemoteProfile(), status: "遥控器就绪", voice: "", needsInput: false, needsPost: false,
+        problem: nil, feedback: nil)
+
+    let legacy = try decoder.decode(RemoteEditorState.self, from: encoder.encode(state))
+    #expect(legacy.batteryLabel == nil)
+    for percent in [0, 72, 100] {
+        state.batteryPercent = percent
+        let reply = try decoder.decode(RemoteEditorState.self, from: encoder.encode(state))
+        #expect(reply.batteryLabel == "电量 \(percent)%")
+    }
+    state.batteryPercent = 255
+    #expect(state.batteryLabel == nil)
+}
+
 private func configured() -> RemoteProfile {
     var p = RemoteProfile()
     var binding = RemoteBinding()

@@ -1,9 +1,10 @@
 // [INPUT]: RC003 专用 HID 管理器、设备映射租约与蓝牙语音连接。
-// [OUTPUT]: 实际按键与蓝牙状态，以及独立的单次动作派发。
+// [OUTPUT]: 实际按键、蓝牙状态、电量与独立的单次动作派发。
 // [POS]: 主运行循环串行处理报告；断连、竞争、停用均清理按键状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import IOKit.hid
+import OSLog
 import VorsmateCore
 
 @MainActor
@@ -16,6 +17,8 @@ final class RemoteMonitor: ObservableObject {
     var onActiveProfileChanged: ((String) -> Void)?
     private var lastReportedProfileName: String?
     @Published private(set) var voiceStatus = "等待遥控器麦克风"
+    @Published private(set) var batteryPercent: Int?
+    private let batteryLog = Logger(subsystem: "app.vorsmate.remote", category: "battery")
     private var voiceReady: String?
     private let voice = RemoteVoiceLink()
     private func voiceState(_ message: String, _ state: String) {
@@ -66,6 +69,11 @@ final class RemoteMonitor: ObservableObject {
     init(preview: Bool) {
         self.preview = preview
         voice.status = { [weak self] message, ready in self?.voiceState(message, ready ? "ready" : "offline") }
+        voice.batteryChanged = { [weak self] percent in
+            guard let self, self.batteryPercent != percent else { return }
+            self.batteryPercent = percent
+            if let percent { self.batteryLog.notice("Remote battery: \(percent)%") }
+        }
         voice.keyPressed = { [weak self] down in
             self?.voicePressed = down
             self?.updateHighlight()
@@ -76,6 +84,7 @@ final class RemoteMonitor: ObservableObject {
         if preview {
             profile = .editorPreview
             effective = profile
+            batteryPercent = 72
         } else {
             reloadProfile()
         }
@@ -87,6 +96,7 @@ final class RemoteMonitor: ObservableObject {
             needsInput: !preview && needsPermission, needsPost: !preview && !CGPreflightPostEventAccess(),
             problem: profileError, feedback: feedback)
         state.revision = revision
+        state.batteryPercent = batteryPercent
         state.frontApp = frontApp
         state.highlightedButtons = RemoteButton.allCases.filter(highlightedButtons.contains)
         return state

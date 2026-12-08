@@ -1,5 +1,5 @@
 // [INPUT]: 受信任宿主与配套插件之间的继承管道。
-// [OUTPUT]: 面板订阅、配置回读、单键修改和共用预览档案。每个 JSON 消息占一行。
+// [OUTPUT]: 面板订阅、电量、配置回读、单键修改和共用预览档案。每个 JSON 消息占一行。
 // [POS]: 宿主与配套应用共用的消息契约，包含配置回执与宿主动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -14,6 +14,7 @@ package struct RemoteEditorState: Codable, Equatable {
     package var profile: RemoteProfile
     package var status: String
     package var voice: String
+    package var batteryPercent: Int?
     package var revision: UUID?
     package var frontApp: String?
     package var highlightedButtons: [RemoteButton]?
@@ -21,6 +22,11 @@ package struct RemoteEditorState: Codable, Equatable {
     package var needsPost: Bool
     package var feedback: String?
     package var problem: String?
+
+    package var batteryLabel: String? {
+        guard let batteryPercent, (0...100).contains(batteryPercent) else { return nil }
+        return "电量 \(batteryPercent)%"
+    }
 
     package init(
         profile: RemoteProfile, status: String, voice: String, needsInput: Bool, needsPost: Bool, problem: String?,

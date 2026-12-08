@@ -118,9 +118,15 @@ struct RemotePanel: View {
         let highlighted = Set(state.highlightedButtons ?? [])
         let mapping = state.profile.resolved(for: appID)
         return VStack(alignment: .leading, spacing: 10) {
+            if let battery = state.batteryLabel {
+                Text(battery)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
+            }
             if let face = plugin.face {
                 facePicker(face, highlighted: highlighted)
-                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
+                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow && state.batteryLabel == nil)
             }
 
             keyMatrix(state, mapping: mapping, highlighted: highlighted)
@@ -170,7 +176,7 @@ struct RemotePanel: View {
             .font(PanelControlMetrics.font)
             .foregroundStyle(.secondary)
             .frame(height: 28)
-            .panelDisclosureFirstRow(.remote, when: revealsFirstRow && plugin.face == nil)
+            .panelDisclosureFirstRow(.remote, when: revealsFirstRow && plugin.face == nil && state.batteryLabel == nil)
 
             ForEach(buttons) { key in
                 let binding = mapping.buttons[key.rawValue] ?? RemoteBinding()
