@@ -1,5 +1,5 @@
 // [INPUT]: 已连接的 RC003、CoreBluetooth ATVV 通知与现有虚拟音频端点。
-// [OUTPUT]: 语音键按住期间的 PCM、设备就绪状态；所有会话在主队列串行处理。
+// [OUTPUT]: 语音键按住期间的 PCM、设备就绪状态和电量读数；所有会话在主队列串行处理。
 // [POS]: 遥控器进程的蓝牙语音会话，解码与音频播放委托给各自组件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import CoreBluetooth
@@ -14,9 +14,12 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     }
     private let log = Logger(subsystem: "app.vorsmate.remote", category: "voice")
     private let service = uuid(1), txID = uuid(2), audioID = uuid(3), controlID = uuid(4)
+    private let batteryService = CBUUID(string: "180F"), batteryLevelID = CBUUID(string: "2A19")
     private var central: CBCentralManager?
     private var peer: CBPeripheral?
     private var tx: CBCharacteristic?, audio: CBCharacteristic?, control: CBCharacteristic?
+    private var batteryLevel: CBCharacteristic?
+    private var nextBatteryRead: TimeInterval = 0
     private var deviceIdentity: UUID?
     private var requestedCaps = false
     private var version: UInt16?
@@ -34,6 +37,7 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     private var peak: Int = 0
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     var status: (String, Bool) -> Void = { _, _ in }
+    var batteryChanged: (Int?) -> Void = { _ in }
     var keyPressed: (Bool) -> Void = { _ in }
     var receipt: ((Int, Int) -> Void)?
 
@@ -77,7 +81,16 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
             }
         } else if deadline > 0 && now >= deadline {
             reset("遥控器语音连接超时")
+        } else if voiceDeadline == nil, let peer, peer.state == .connected,
+            let batteryLevel, batteryLevel.properties.contains(.read), now >= nextBatteryRead
+        {
+            readBatteryLevel(batteryLevel, from: peer)
         }
+    }
+
+    private func readBatteryLevel(_ level: CBCharacteristic, from peripheral: CBPeripheral) {
+        nextBatteryRead = now + 120
+        peripheral.readValue(for: level)
     }
 
     func stop() {
@@ -105,6 +118,7 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         tx = nil
         audio = nil
         control = nil
+        clearBatteryLevel()
         version = nil
         requestedCaps = false
         receiving = false
@@ -114,6 +128,11 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         press.didEndSession()
         samples = 0
         peak = 0
+    }
+
+    private func clearBatteryLevel() {
+        batteryLevel = nil
+        batteryChanged(nil)
     }
     private func reset(_ message: String) {
         log.notice("Reset: \(message, privacy: .public); samples=\(self.samples)")
@@ -132,7 +151,7 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     }
     func centralManager(_ manager: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard manager === central, peripheral === peer else { return }
-        peripheral.discoverServices([service])
+        peripheral.discoverServices([service, batteryService])
     }
     func centralManager(_ manager: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         guard manager === central, peripheral === peer else { return }
@@ -143,12 +162,22 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         reset("遥控器麦克风已断开")
     }
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
-        if peripheral === peer && invalidatedServices.contains(where: { $0.uuid == service }) {
+        guard peripheral === peer else { return }
+        if invalidatedServices.contains(where: { $0.uuid == service }) {
             reset("遥控器语音服务已变化")
+        } else if invalidatedServices.contains(where: { $0.uuid == batteryService }) {
+            clearBatteryLevel()
+            peripheral.discoverServices([batteryService])
         }
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard peripheral === peer else { return }
+        if error == nil, batteryLevel == nil,
+            let battery = peripheral.services?.first(where: { $0.uuid == batteryService })
+        {
+            peripheral.discoverCharacteristics([batteryLevelID], for: battery)
+        }
+        guard tx == nil else { return }
         guard error == nil, let found = peripheral.services?.first(where: { $0.uuid == service }) else {
             reset("遥控器没有可用的 ATVV 语音服务")
             return
@@ -156,8 +185,19 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         peripheral.discoverCharacteristics([txID, audioID, controlID], for: found)
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard peripheral === peer, service.uuid == self.service else { return }
+        guard peripheral === peer else { return }
         let chars = service.characteristics ?? []
+        if service.uuid == batteryService {
+            if error == nil, let level = chars.first(where: { $0.uuid == batteryLevelID }) {
+                batteryLevel = level
+                if level.properties.contains(.read) { readBatteryLevel(level, from: peripheral) }
+                if !level.properties.intersection([.notify, .indicate]).isEmpty {
+                    peripheral.setNotifyValue(true, for: level)
+                }
+            }
+            return
+        }
+        guard service.uuid == self.service else { return }
         tx = chars.first { $0.uuid == txID }
         audio = chars.first { $0.uuid == audioID }
         control = chars.first { $0.uuid == controlID }
@@ -173,7 +213,7 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     func peripheral(
         _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?
     ) {
-        guard peripheral === peer else { return }
+        guard peripheral === peer, characteristic === audio || characteristic === control else { return }
         guard error == nil, characteristic.isNotifying else {
             reset("遥控器语音订阅失败")
             return
@@ -235,6 +275,16 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral === peer else { return }
+        if characteristic.uuid == batteryLevelID {
+            guard characteristic === batteryLevel else { return }
+            let value = error == nil ? characteristic.value : nil
+            if let value, value.count == 1, let level = value.first, level <= 100 {
+                batteryChanged(Int(level))
+            } else {
+                batteryChanged(nil)
+            }
+            return
+        }
         guard error == nil, let value = characteristic.value else {
             reset("遥控器语音读取失败")
             return

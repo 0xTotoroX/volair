@@ -6,6 +6,7 @@
 - Devices/ReceiverStatus.swift：无线连接状态帧的流式校验、版本与记录识别、连接 / 断连确认和过期；不读取音量判断就绪。
 - Remote/RemoteProfile.swift / Remote/RemoteGestures.swift：RC003 三槽报告、独立键位存储、Typeless 命名快捷键预设、手势截止时间与互斥触发。
 - Remote/RemoteDeviceIdentity.swift：键位接管与只读诊断共用的 RC003 HID 匹配条件与映射标记。
+- 遥控器面板协议在 `RemoteEditorState` 中携带可选的设备电量，兼容省略该字段的插件。
 - Remote/RemoteApplicationMaps.swift：前台应用的逐手势覆盖、默认继承、按住模式与单项或批量配置编辑。
 - Remote/RemoteEditor.swift：宿主与插件的按键编辑消息、实体键反馈、单手势更新及通用内存预览档案。
 - Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数，截图动作可选框选后自动复制或翻译。

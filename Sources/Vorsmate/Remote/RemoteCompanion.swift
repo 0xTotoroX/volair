@@ -299,7 +299,8 @@ struct RemoteRow: View {
         let editor = plugin.editor
         let applications = editor?.profile.applications ?? [:]
         let active = editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
-        let status = plugin.actionError ?? plugin.status
+        let status = [plugin.actionError ?? plugin.status, editor?.batteryLabel]
+            .compactMap { $0 }.joined(separator: " · ")
         let editingName = appID.flatMap { applications[$0]?.name } ?? "默认方案"
         let profileStatus =
             expanded && editor != nil && appID != active ? "编辑 " + editingName : plugin.activeProfileLabel
