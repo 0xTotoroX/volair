@@ -1,5 +1,5 @@
 // [INPUT]: ApplicationServices 辅助功能元素、CoreGraphics 键盘事件与 Security 代码签名核验。
-// [OUTPUT]: Apple 系统进程验签、有界 AX 弹窗/弹层遍历、软件权限及本人确认提示识别、窗口存活判定与受控键盘提交辅助函数。
+// [OUTPUT]: Apple 进程验签、授权弹窗遍历、隐私及保护审阅请求识别、窗口存活判定与密码提交辅助函数。
 // [POS]: VorsmateSystem 无人值守授权底层 AX / 签名工具；仅供 SystemUnattendedAuthDriver 调用，不读取密码框内容。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -15,9 +15,69 @@ struct UnattendedAuthInspectedDialog {
     let approveButton: AXUIElement?
     let permissionApproveButton: AXUIElement?
     let usePasswordButton: AXUIElement?
+    let protectionButtons: [UnattendedAuthAX.ProtectionAction: AXUIElement]
 }
 
 enum UnattendedAuthAX {
+    enum ProtectionAction: Hashable {
+        case enterReview
+        case acknowledge(String)
+        case allow
+    }
+
+    private static let protectionReviewItems: Set<String> = [
+        "Read, Change, Delete, and Export All Your Data",
+        "View Hidden and Recently Deleted Photos",
+        "View History and Browse As You",
+        "Control Your Mac, Apps, and Settings",
+        "Read and Monitor Everything",
+    ]
+    private static let protectionCancelTitles: Set<String> = ["Cancel", "取消"]
+
+    static func protectionAction(title: String) -> ProtectionAction? {
+        switch title {
+        case "Override System Protections", "覆盖系统保护", "覆蓋系統保護": return .enterReview
+        case "Allow System & App Protection Override", "允许系统与应用保护覆盖", "允許系統與應用程式保護覆寫": return .allow
+        default:
+            for prefix in ["OK，", "OK, ", "好，", "好, "] where title.hasPrefix(prefix) {
+                let item = String(title.dropFirst(prefix.count))
+                if protectionReviewItems.contains(item) { return .acknowledge(item) }
+            }
+            return nil
+        }
+    }
+
+    static func matchesProtectionDialog(texts: [String], buttonTitles: [String]) -> Bool {
+        guard buttonTitles.contains(where: protectionCancelTitles.contains) else { return false }
+        let actions = buttonTitles.compactMap(protectionAction)
+        if actions.contains(.enterReview),
+            texts.contains(where: {
+                ($0.hasPrefix("Choose Apps for ") && $0.hasSuffix(" to Control"))
+                    || ($0.hasPrefix("选取") && $0.contains("要控制的App"))
+            }),
+            texts.contains(where: { $0.localizedCaseInsensitiveContains("override system protections") })
+        {
+            return true
+        }
+        return actions.contains(.allow)
+            && protectionReviewItems.isSubset(of: Set(texts))
+    }
+
+    static func matchesPrivacySettingsAuthorization(texts: [String]) -> Bool {
+        let prompt = texts.joined(separator: " ").lowercased()
+        guard prompt.contains("隐私与安全") || prompt.contains("privacy & security") else { return false }
+        return prompt.contains("正在尝试解锁系统设置")
+            || prompt.contains("is trying to unlock system settings")
+            || ((prompt.contains(" change ") || prompt.contains("更改") || prompt.contains("修改"))
+                && (prompt.contains("settings") || prompt.contains("设置")))
+    }
+
+    static func isEnabled(_ element: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXEnabledAttribute as CFString, &value) == .success
+            && (value as? Bool) == true
+    }
+
     private static let approveButtonTitles: Set<String> = [
         "好", "允许", "允许访问", "修改设置", "更新设置", "解锁", "安装软件", "安装帮助程序", "继续", "批准",
         "OK", "Allow", "Allow Access", "Modify Settings", "Update Settings", "Unlock", "Install Software",
@@ -82,6 +142,8 @@ enum UnattendedAuthAX {
         var primaryPermissionApproveButton: AXUIElement?
         var fallbackPermissionApproveButton: AXUIElement?
         var usePasswordButton: AXUIElement?
+        var protectionButtons: [ProtectionAction: AXUIElement] = [:]
+        var ambiguousProtectionActions: Set<ProtectionAction> = []
 
         if let title = copyStringAttribute(window, kAXTitleAttribute), !title.isEmpty {
             texts.append(title)
@@ -95,11 +157,13 @@ enum UnattendedAuthAX {
             let role = copyStringAttribute(node, kAXRoleAttribute) ?? ""
             let subrole = copyStringAttribute(node, kAXSubroleAttribute) ?? ""
 
-            if role == kAXStaticTextRole || role == kAXTextAreaRole {
+            if role == kAXStaticTextRole || role == kAXTextAreaRole || role == "AXHeading" {
                 if let value = copyStringAttribute(node, kAXValueAttribute), !value.isEmpty {
                     texts.append(value)
                 } else if let title = copyStringAttribute(node, kAXTitleAttribute), !title.isEmpty {
                     texts.append(title)
+                } else if let description = copyStringAttribute(node, kAXDescriptionAttribute), !description.isEmpty {
+                    texts.append(description)
                 }
             } else if role == kAXTextFieldRole && subrole == kAXSecureTextFieldSubrole {
                 // 绝不读取密码框内容，只记录控件引用。
@@ -108,6 +172,12 @@ enum UnattendedAuthAX {
                 let title = buttonTitle(for: node)
                 if !title.isEmpty {
                     rawButtonTitles.append(title)
+                }
+                if let action = protectionAction(title: title), !ambiguousProtectionActions.contains(action) {
+                    if let existing = protectionButtons.updateValue(node, forKey: action), !CFEqual(existing, node) {
+                        ambiguousProtectionActions.insert(action)
+                        protectionButtons.removeValue(forKey: action)
+                    }
                 }
                 if usePasswordButton == nil && usePasswordButtonTitles.contains(title) {
                     usePasswordButton = node
@@ -141,7 +211,8 @@ enum UnattendedAuthAX {
             passwordField: passwordField,
             approveButton: approveButton,
             permissionApproveButton: primaryPermissionApproveButton ?? fallbackPermissionApproveButton,
-            usePasswordButton: usePasswordButton
+            usePasswordButton: usePasswordButton,
+            protectionButtons: protectionButtons
         )
     }
 

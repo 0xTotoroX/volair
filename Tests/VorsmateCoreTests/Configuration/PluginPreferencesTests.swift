@@ -54,7 +54,8 @@ struct PluginPreferencesTests {
             approvePrivacySettings: false,
             approveAppPermissions: false,
             approveCredentialAndAppAuth: true,
-            approveExistingDialogs: false
+            approveExistingDialogs: false,
+            approveSystemProtectionOverride: true
         )
         value.pluginOrder = [.fan, .time, .translate]
         try store.save(value, replacing: old)
@@ -64,7 +65,7 @@ struct PluginPreferencesTests {
         #expect(value.version == 1)
     }
 
-    @Test("无人值守授权选项缺省字段默认全部自动批准")
+    @Test("旧配置保留四项默认，系统与应用保护覆盖须单独开启")
     func unattendedAuthPreferencesDefaults() throws {
         let legacyJSON = #"{"version":1,"policies":{},"unattendedAuth":{}}"#
         let decoded = try JSONDecoder().decode(Preferences.self, from: Data(legacyJSON.utf8))
@@ -73,7 +74,8 @@ struct PluginPreferencesTests {
         #expect(decoded.unattendedAuth.approveAppPermissions)
         #expect(decoded.unattendedAuth.approveCredentialAndAppAuth)
         #expect(decoded.unattendedAuth.approveExistingDialogs)
-        #expect(decoded.unattendedAuth.optionsSummaryText == "全部")
+        #expect(!decoded.unattendedAuth.approveSystemProtectionOverride)
+        #expect(decoded.unattendedAuth.optionsSummaryText == "已选 4/5")
     }
     @Test("可选模块的开关独立保存，旧宿主仍能识别原来的禁用列表")
     func optionalPlugins() throws {

@@ -1,5 +1,5 @@
 // [INPUT]: UnattendedAuthSystemDriver、密码存储/核验协议、历史存储与可注入时钟。
-// [OUTPUT]: 无人值守授权运行时状态机；管理开关、可选截止时间、锁屏一致性、密码校验与活动记录。
+// [OUTPUT]: 无人值守授权会话、截止与锁屏状态、请求批准前的选项复核及活动记录。
 // [POS]: 重开时保留上次开启意愿和原截止时刻；未到期且凭据与权限就绪时自动续用，离线到期自动关闭。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -680,6 +680,7 @@ public final class UnattendedAuthController: ObservableObject {
             }
             password = loaded
         } catch {
+            driver.releaseDialog(id: dialog.id)
             appendEvent(
                 UnattendedAuthDialogEvent(
                     timestamp: detectedAt,
@@ -734,7 +735,21 @@ public final class UnattendedAuthController: ObservableObject {
                 return
             }
 
-            let result = await self.driver.approveDialog(id: dialog.id, password: password, deadline: activeDeadline)
+            if let reason = self.preferences.manualConfirmationReason(
+                for: dialog.category, isExisting: dialog.isExisting)
+            {
+                self.driver.releaseDialog(id: dialog.id)
+                self.recordDialogEvent(
+                    at: detectedAt, source: safeSource, summary: safeSummary, outcome: .leftForUser, detail: reason)
+                return
+            }
+            let result = await self.driver.approveDialog(id: dialog.id, password: password, deadline: activeDeadline) {
+                [weak self] in
+                guard let self else { return false }
+                return self.isEnabled && self.generation == token
+                    && self.preferences.manualConfirmationReason(for: dialog.category, isExisting: dialog.isExisting)
+                        == nil
+            }
 
             let withinDeadline = self.deadline.map { self.clock() < $0 } ?? true
             guard self.isEnabled, self.generation == token, !Task.isCancelled, withinDeadline else {
@@ -760,6 +775,8 @@ public final class UnattendedAuthController: ObservableObject {
                 self.recordDialogEvent(
                     at: detectedAt, source: safeSource, summary: safeSummary, outcome: .approved, detail: detail)
             case .blocked(let reason):
+                self.logger.info(
+                    "Automatic approval was blocked. category=\(dialog.category.rawValue, privacy: .public)")
                 self.recordDialogEvent(
                     at: detectedAt, source: safeSource, summary: safeSummary, outcome: .blocked, detail: reason)
             case .leftForUser(let reason):

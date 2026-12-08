@@ -1,5 +1,5 @@
 // [INPUT]: UnattendedAuthController、总览展开绑定与面板交互保护回调。
-// [OUTPUT]: 总览操作及向下展开的密码、权限、截止、批准选项和活动记录。
+// [OUTPUT]: 总览操作、五项批准设置、密码与截止选择，以及直接显示处理原因的活动记录。
 // [POS]: PanelView 内「无人值守授权」视图；以布局、图标和原生控件传达状态，绝不显示密码。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -513,6 +513,12 @@ struct UnattendedAuthView: View {
                         id: "credentialAndAppAuth"
                     )
                     approvalOptionRow(
+                        "系统与应用保护覆盖",
+                        hint: "逐项确认后允许应用覆盖数据、控制与监控保护",
+                        key: \.approveSystemProtectionOverride,
+                        id: "systemProtectionOverride"
+                    )
+                    approvalOptionRow(
                         "已弹出的请求",
                         hint: "开启前屏幕上已出现的弹窗",
                         key: \.approveExistingDialogs,
@@ -649,7 +655,7 @@ struct UnattendedAuthView: View {
                     .lineLimit(2)
                     .help(event.summary)
                 if event.outcome != .approved {
-                    Text(event.outcome.title)
+                    Text(event.detail ?? event.outcome.title)
                         .font(.caption2)
                         .foregroundStyle(outcomeColor(event.outcome))
                 }
