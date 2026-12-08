@@ -1,6 +1,6 @@
 // [INPUT]: RC003 专用 HID 管理器、系统安全输入状态、设备映射租约与蓝牙语音连接。
 // [OUTPUT]: 实际按键、蓝牙状态、电量与独立的单次动作派发。
-// [POS]: 主运行循环串行处理报告；断连、竞争、停用均清理按键状态。
+// [POS]: 主运行循环串行处理报告；安全输入时中止手势并交还原生音量键。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import Carbon.HIToolbox
@@ -411,8 +411,15 @@ final class RemoteMonitor: ObservableObject {
         }
         let unique = IOHIDDeviceGetProperty(only, "PhysicalDeviceUniqueID" as CFString) as? String
         voice.poll(identity: unique.flatMap(UUID.init(uuidString:)))
-        let keyboardStatus = IsSecureEventInputEnabled() ? "安全输入已开启，普通键受限" : "遥控器就绪"
-        let desired = effective.deviceMap(canPost: CGPreflightPostEventAccess())
+        let secureInput = IsSecureEventInputEnabled()
+        // 安全输入可能吃掉松键报告，不能让旧手势持续连发或阻止重新映射。
+        if secureInput && (!rawPressed.isEmpty || deadlineTimer != nil || !pending.isEmpty) {
+            rawPressed = []
+            updateHighlight()
+            cancelGestures()
+        }
+        let keyboardStatus = secureInput ? "安全输入已开启，普通键受限" : "遥控器就绪"
+        let desired = effective.deviceMap(canPost: CGPreflightPostEventAccess(), secureInput: secureInput)
         if sourceID == current && lease.isSuppressed() {
             if activeMap == desired {
                 remapAfterRelease = false
@@ -489,6 +496,11 @@ final class RemoteMonitor: ObservableObject {
 
     private func deliver(_ strokes: [RemoteStroke]) {
         guard !strokes.isEmpty else { return }
+        if IsSecureEventInputEnabled() {
+            cancelGestures()
+            tick()
+            return
+        }
         if refreshFrontmost() {
             tick()
             return

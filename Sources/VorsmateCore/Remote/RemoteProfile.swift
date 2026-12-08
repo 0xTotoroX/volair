@@ -1,4 +1,4 @@
-// [INPUT]: 插件自己的键位档案、RC003 Report 1 的三个小端键值。
+// [INPUT]: 插件键位档案、安全输入状态、RC003 Report 1 的三个小端键值。
 // [OUTPUT]: 实体按钮、互斥手势的动作、Typeless 快捷键预设和可回读的独立配置。
 // [POS]: 默认仅启用确定键；迁移工具写入用户的完整配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -180,13 +180,20 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
     }
     public var deviceMap: [UInt64: UInt64] { deviceMap(canPost: true) }
 
-    package func deviceMap(canPost: Bool) -> [UInt64: UInt64] {
+    package func deviceMap(canPost: Bool, secureInput: Bool = false) -> [UInt64: UInt64] {
         var values: [UInt64: UInt64] = [:]
         for button in RemoteButton.allCases {
             let source = UInt64(7) << 32 | UInt64(button.usage)
             if button == .voice {
                 if voiceFn { values[source] = 0xff_0000_0003 }
             } else if let binding = buttons[button.rawValue] {
+                // 安全输入期间收不到手势报告，只让系统直接处理与原生功能一致的音量键。
+                if secureInput {
+                    switch (button, binding.single.kind) {
+                    case (.volumeUp, .volumeUp), (.volumeDown, .volumeDown): continue
+                    default: break
+                    }
+                }
                 if (binding.hold ?? .once) == .once,
                     binding.double.kind == .none, binding.long.kind == .none,
                     let usage = binding.single.nativeKeyboardUsage

@@ -1,5 +1,5 @@
 // [INPUT]: 内存档案、模拟按键和临时配置目录。
-// [OUTPUT]: 应用方案继承与回退、按住连发、释放及上下文切换的回归。
+// [OUTPUT]: 应用方案继承与回退、安全输入下的音量键、按住连发及上下文切换的回归。
 // [POS]: 遥控器方案、宿主动作档案与连发规则的回归测试。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -220,6 +220,28 @@ func concurrentProfileUpgrade() async throws {
     }
     #expect(winners == [try RemoteProfile.read(from: url)])
     #expect(try Data(contentsOf: url) == before)
+}
+
+@Test("安全输入只放行原生音量控制，退出后恢复多手势接管")
+func nativeVolumeDuringSecureInput() throws {
+    let profile = try RemoteProfile()
+        .applying(.action(app: nil, button: .volumeUp, gesture: .single, value: .init(.volumeUp)))
+        .applying(.action(app: nil, button: .volumeUp, gesture: .double, value: .init(.previousTrack)))
+        .applying(.action(app: nil, button: .volumeDown, gesture: .single, value: .init(.volumeDown)))
+        .applying(.action(app: nil, button: .volumeDown, gesture: .long, value: .init(.mute)))
+    let up: UInt64 = 0x7_0000_0080
+    let down: UInt64 = 0x7_0000_0081
+    let normal = profile.deviceMap
+    #expect(normal[up] == 0)
+    #expect(normal[down] == 0)
+    #expect(profile.deviceMap(canPost: true, secureInput: true) == normal.filter { $0.key != up && $0.key != down })
+    #expect(profile.deviceMap(canPost: true, secureInput: false) == normal)
+
+    let custom =
+        try profile
+        .applying(.action(app: nil, button: .volumeUp, gesture: .single, value: .init(.mute)))
+        .applying(.action(app: nil, button: .volumeDown, gesture: .single, value: .init(.none)))
+    #expect(custom.deviceMap(canPost: true, secureInput: true) == normal)
 }
 
 @Test("没有发送权限时，应用禁用确定键或只给它配双击也不会漏出回车")
