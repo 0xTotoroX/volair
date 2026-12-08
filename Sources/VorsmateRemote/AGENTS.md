@@ -2,7 +2,7 @@
 
 RemoteVoiceLink 通过当前 RC003 的标准蓝牙电池服务回读百分比，电量进入编辑面板状态，断开时清除。
 
-RemoteMonitor 在确认设备键位映射后同步检查 macOS 安全输入，普通键受限时更新面板状态，系统解除限制后自动恢复就绪提示。
+RemoteMonitor 检查 macOS 安全输入，受限时中止待处理手势，按当前方案交还原生音量键并更新面板。限制解除后自动恢复手势映射和就绪提示。
 
 独立可选的 RC003 插件。HostIdentity 校验配套父进程，App 负责控制管道和退出。App 向宿主回传当前配置和保存结果，RemoteMonitor 负责持久化。RemoteWindow 保留独立预览和显式真机验收入口；模型点选与录入复用 VorsmateRemoteUI。RemoteMonitor 只读取匹配的键盘报告，随前台应用切换键位、取消未完成手势并调度连发。ReturnLease 回验、恢复设备映射；ActionOutput 发送快捷键、媒体动作并打开应用。RemoteVoiceLink 协商 ATVV 并处理语音键的会话。RemoteAudioOutput 将 16 kHz PCM 写到指定 UID 的音频队列，末尾排空，断开立即停止。Typeless 使用与普通组合键相同的左右修饰键事件。
 
