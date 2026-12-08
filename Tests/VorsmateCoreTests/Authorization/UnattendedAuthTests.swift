@@ -937,6 +937,10 @@ struct UnattendedAuthTests {
             ]))
         #expect(
             UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
+                "“隐私与安全”正在尝试change Files & Folders settings。"
+            ]))
+        #expect(
+            UnattendedAuthAX.matchesPrivacySettingsAuthorization(texts: [
                 "Privacy & Security is trying to unlock System Settings."
             ]))
         #expect(

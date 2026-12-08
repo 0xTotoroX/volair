@@ -68,6 +68,7 @@ enum UnattendedAuthAX {
         guard prompt.contains("隐私与安全") || prompt.contains("privacy & security") else { return false }
         return prompt.contains("正在尝试解锁系统设置")
             || prompt.contains("is trying to unlock system settings")
+            || prompt.contains("change files & folders settings")
             || ((prompt.contains(" change ") || prompt.contains("更改") || prompt.contains("修改"))
                 && (prompt.contains("settings") || prompt.contains("设置")))
     }
