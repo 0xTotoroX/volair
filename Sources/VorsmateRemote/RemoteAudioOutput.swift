@@ -17,7 +17,8 @@ final class RemoteAudioOutput {
     private var stopTask: Task<Void, Never>?
     private var pending: [Int16] = []
     private static let sampleRate = 16_000
-    private static let pendingLimit = sampleRate * 2
+    private static let pendingSeconds = 8
+    private static let pendingLimit = sampleRate * pendingSeconds
     private static let capacity: UInt32 = 4096
     private static let count = 32
     var onFailure: (Error) -> Void = { _ in }
@@ -98,7 +99,7 @@ final class RemoteAudioOutput {
         }
         // 蓝牙通知可能成批送达。等系统归还缓冲时，再按原顺序合并写入。
         guard pending.count + pcm.count <= Self.pendingLimit else {
-            throw RemoteError.message("遥控器音频积压超过 2 秒")
+            throw RemoteError.message("遥控器音频积压超过 \(Self.pendingSeconds) 秒")
         }
         pending.append(contentsOf: pcm)
     }
