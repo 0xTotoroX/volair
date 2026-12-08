@@ -1,5 +1,5 @@
 // [INPUT]: TranslationPreferences、屏幕捕获与识别驱动、全局热键中心、按源隔离密钥存储、双语翻译服务及叠层协议。
-// [OUTPUT]: 截图工作流状态机；编排框选叠层、框选即复制或翻译、按需 OCR／译文回填、标注和贴图。
+// [OUTPUT]: 截图工作流状态机；编排框选复制或翻译、再次触发复制截图时取消框选、按需 OCR／译文回填、标注和贴图。
 // [POS]: VorsmatePlugin 实现；禁用时不持有热键或叠层窗口，密钥仅存本机非同步钥匙串并按服务源隔离。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -224,6 +224,10 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     }
 
     func triggerScreenshotToClipboard() {
+        if overlayActive, selectionAction == .copy {
+            cancelCaptureOverlay()
+            return
+        }
         beginScreenshot(selectionAction: .copy)
     }
 

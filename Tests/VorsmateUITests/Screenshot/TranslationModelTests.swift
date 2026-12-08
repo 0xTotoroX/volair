@@ -135,7 +135,7 @@ struct TranslationModelTests {
         #expect(model.sceneSession == nil)
     }
 
-    @Test("截图到剪切板只复制完成的选区，取消后下一次普通截图仍打开编辑")
+    @Test("再次触发截图到剪切板会取消，确认选区才复制，普通截图仍打开编辑")
     func directSelectionCopy() async {
         let capture = MockCaptureDriver()
         let snapshot = makeSnapshot()
@@ -149,7 +149,7 @@ struct TranslationModelTests {
         await waitUntil { model.overlayActive }
         #expect(model.overlayActive)
         #expect(capture.writtenImagesCount == 0)
-        model.handleEscapeKey()
+        model.triggerScreenshotToClipboard()
         #expect(!model.overlayActive)
         #expect(capture.writtenImagesCount == 0)
 
