@@ -37,9 +37,8 @@ extension AppModel {
             coverArchive.save()
         case .toggleKeepAwake:
             try require(.keepAwake)
-            let enable = !keepAwake.isEnabled
-            keepAwake.setEnabled(enable)
-            guard keepAwake.isEnabled == enable else {
+            let enable = !keepAwake.preferredEnabled
+            guard keepAwake.setEnabled(enable) else {
                 throw HostActionError(message: keepAwake.error ?? "防锁屏状态未更新")
             }
         case .drive(let open):

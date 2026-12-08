@@ -1,4 +1,4 @@
-// [INPUT]: Foundation 文件系统、SelectionPolicy、插件 / 风扇 / 关机配置。
+// [INPUT]: Foundation 文件系统、SelectionPolicy、插件 / 风扇 / 防锁屏 / 关机配置。
 // [OUTPUT]: 带版本的 Preferences；在目录锁内核对预期值并原子写入配置。
 // [POS]: 唯一配置持久化入口；损坏或未来版本不自动覆盖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -58,6 +58,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         }
     }
     public var missionControlCloseEnabled = false
+    public var keepAwakeEnabled = false
     public var windowDragEnabled = false
     public var windowDragModifier: WindowDragModifier = .option
     public var remoteEnabled = false
@@ -131,7 +132,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case windowDragEnabled, windowDragModifier, missionControlCloseEnabled
         case legacyDisabledPlugins = "disabledPlugins"
-        case additionalDisabledPlugins, keepAwakeOrderIndex
+        case additionalDisabledPlugins, keepAwakeEnabled, keepAwakeOrderIndex
         case version, policies, remoteEnabled, translateEnabled, tasksEnabled, fanProfiles,
             shutdownPolicy, translation, unattendedAuth
         case legacyPluginOrder = "pluginOrder"
@@ -148,6 +149,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         let additional = try values.decodeIfPresent(Set<PluginID>.self, forKey: .additionalDisabledPlugins) ?? []
         disabledPlugins = disabled.union(additional)
         missionControlCloseEnabled = try values.decodeIfPresent(Bool.self, forKey: .missionControlCloseEnabled) ?? false
+        keepAwakeEnabled = try values.decodeIfPresent(Bool.self, forKey: .keepAwakeEnabled) ?? false
         windowDragEnabled = try values.decodeIfPresent(Bool.self, forKey: .windowDragEnabled) ?? false
         windowDragModifier = try values.decodeIfPresent(WindowDragModifier.self, forKey: .windowDragModifier) ?? .option
         remoteEnabled = try values.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? false

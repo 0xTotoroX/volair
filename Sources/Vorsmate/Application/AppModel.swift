@@ -60,7 +60,10 @@ final class AppModel: ObservableObject {
             }
         )
     }()
-    lazy var keepAwake = KeepAwakeController(preview: preview)
+    lazy var keepAwake = KeepAwakeController(preview: preview, preferredEnabled: preferences.keepAwakeEnabled) {
+        [weak self] enabled in
+        try self?.save { $0.keepAwakeEnabled = enabled }
+    }
     lazy var missionControlClose = MissionControlCloseMonitor(preview: preview)
     lazy var windowDrag = WindowDragMonitor(modifier: preferences.windowDragModifier, preview: preview)
     lazy var remote: RemoteCompanion = {
@@ -315,6 +318,7 @@ final class AppModel: ObservableObject {
                 fan.reloadSavedProfiles(preferences.fanProfiles)
                 shutdown.reloadPolicy(preferences.shutdownPolicy)
                 unattendedAuth.reloadPreferences(preferences.unattendedAuth)
+                keepAwake.reloadPreference(preferences.keepAwakeEnabled)
                 translation.reloadPreferences(preferences.translation)
                 windowDrag.setModifier(preferences.windowDragModifier)
                 plugins.reloadDisabled(preferences.disabledAtRuntime)
