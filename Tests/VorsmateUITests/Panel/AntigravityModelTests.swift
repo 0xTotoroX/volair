@@ -1,5 +1,5 @@
 // [INPUT]: 内存预览选项、模块生命周期与完全离线的双账号 A/B 替身执行器。
-// [OUTPUT]: 默认浏览器登录与返回确认、预览隔离、邮箱管理与官网来源缓存持久化、单行刷新隔离、错误回退保留原读数与乱序响应丢弃的回归验证。
+// [OUTPUT]: 默认浏览器登录后自动入列、预览隔离、邮箱管理与官网来源缓存持久化、单行刷新隔离、错误回退保留原读数与乱序响应丢弃的回归验证。
 // [POS]: 测试 Volair AntigravityModel，不启动 CLI、真实浏览器或桌面应用。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -55,9 +55,9 @@ private func waitUntil(
 func antigravityPreviewDoesNotRunCLIOrBrowser() {
     let model = AntigravityModel(
         preview: true,
-        openLogin: { _ in
+        signIn: {
             Issue.record("预览打开了浏览器")
-            return .failed
+            return .manualEntry
         },
         refreshWebAccount: { _ in
             Issue.record("预览刷新了真实浏览器账号")
@@ -78,71 +78,61 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
 }
 
 @MainActor
-@Test("添加打开 Google 账号选择器，回到面板后才建议官网邮箱，确认后才保存")
-func defaultBrowserLoginAndConfirmation() async throws {
+@Test("登录自动入列且立即查询额度，面板关闭及重复登录不影响结果")
+func loginAddsAccountWhilePanelIsClosed() async throws {
     let source = try #require(
         AntigravityWebAccountBinding(
             email: "chosen@example.com", browser: .egoLite, routeURLString: "https://antigravity.google.com/u/2/"))
-    var opened: [URL] = []
+    let gate = AsyncGate()
     var saved: [AntigravityPreferences] = []
     let model = AntigravityModel(
         preview: false, persistPreferences: { saved.append($0) },
-        openLogin: {
-            opened.append($0)
-            return .opened(.egoLite)
+        signIn: {
+            await gate.wait()
+            return .signedIn(source)
         },
-        readLoginPage: { browser in
-            #expect(browser == .egoLite)
-            return source
-        })
+        refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
     model.activate()
     model.beginLogin()
-    let url = try #require(opened.first)
-    #expect(opened.count == 1)
-    #expect(url.scheme == "https" && url.host == "accounts.google.com" && url.path == "/AccountChooser")
-    #expect(
-        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [
-            URLQueryItem(name: "continue", value: "https://antigravity.google.com/")
-        ])
     model.panelDidChangeVisibility(false)
-    #expect(model.pendingEmail == "")
-    model.panelDidChangeVisibility(true)
-    await waitUntil { model.pendingEmail == source.email }
-    #expect(model.webAccounts.isEmpty && saved.isEmpty)
-    let email = try #require(model.pendingEmail)
-    #expect(model.addAccount(email: email) == nil)
+    #expect(model.waitingForLogin && saved.isEmpty)
+    await gate.open()
+    await waitUntil { model.webAccounts.first?.quotaUnavailable == true }
     #expect(saved.last?.accounts == [AntigravityAccount(source: source)])
-    #expect(model.pendingEmail == nil)
+    #expect(!model.waitingForLogin && model.pendingEmail == nil)
+    model.beginLogin()
+    await waitUntil { !model.waitingForLogin }
+    #expect(saved.count == 1 && model.webAccounts.count == 1)
 }
 
 @MainActor
-@Test("其他默认浏览器、打开失败与主动取消均保留手工邮箱入口或安全退出")
-func loginWithOtherDefaultBrowserOrLaunchFailure() {
-    for outcome in [AntigravityModel.LoginLaunch.opened(nil), .failed] {
-        var openCount = 0
-        let model = AntigravityModel(
-            preview: false,
-            openLogin: { _ in
-                openCount += 1
-                return outcome
-            },
-            readLoginPage: { _ in
-                Issue.record("不应读取其他浏览器")
-                throw AntigravityWebQuotaError.unavailable
-            })
-        model.activate()
-        model.beginLogin()
-        model.panelDidChangeVisibility(true)
-        #expect(openCount == 1 && model.pendingEmail == "")
-        if case .failed = outcome { #expect(model.webError != nil) }
-        model.cancelLogin()
-        #expect(model.pendingEmail == nil && model.webError == nil && model.webAccounts.isEmpty)
-        model.beginLogin()
-        model.editPendingEmail("manual@example.com")
-        #expect(model.addAccount(email: model.pendingEmail ?? "") == nil)
-        #expect(model.webAccounts.first?.email == "manual@example.com")
-        #expect(model.webAccounts.first?.account.quotaSource == nil)
-    }
+@Test("取消登录丢弃迟到的身份，其他默认浏览器保留手工入口")
+func cancelledAndManualSignIn() async throws {
+    let gate = AsyncGate()
+    let source = try #require(
+        AntigravityWebAccountBinding(
+            email: "cancelled@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/"))
+    let model = AntigravityModel(
+        preview: false,
+        signIn: {
+            await gate.wait()
+            return .signedIn(source)
+        })
+    model.activate()
+    model.beginLogin()
+    model.cancelLogin()
+    await gate.open()
+    await Task.yield()
+    #expect(!model.waitingForLogin && model.webAccounts.isEmpty)
+
+    let manual = AntigravityModel(preview: false, signIn: { .manualEntry })
+    manual.activate()
+    manual.beginLogin()
+    await waitUntil { manual.pendingEmail != nil }
+    manual.editPendingEmail("manual@example.com")
+    #expect(manual.addAccount(email: manual.pendingEmail ?? "") == nil)
+    #expect(manual.webAccounts.first?.email == "manual@example.com")
+    #expect(manual.webAccounts.first?.account.quotaSource == nil)
 }
 
 @MainActor

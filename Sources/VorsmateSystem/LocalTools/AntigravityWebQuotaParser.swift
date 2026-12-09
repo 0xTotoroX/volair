@@ -71,6 +71,7 @@ package struct AntigravityWebPageInspection: Codable, Equatable, Sendable {
     package let url: String
     package let wrongOrigin: Bool
     package let accountAriaLabel: String?
+    package let remoteControlOnly: Bool?
     package let hasOnboardingNext: Bool
     package let hasDialog: Bool
     package let hasModelsHeading: Bool
@@ -87,6 +88,7 @@ package struct AntigravityWebPageInspection: Codable, Equatable, Sendable {
         url: String,
         wrongOrigin: Bool = false,
         accountAriaLabel: String? = nil,
+        remoteControlOnly: Bool? = nil,
         hasOnboardingNext: Bool = false,
         hasDialog: Bool = false,
         hasModelsHeading: Bool = false,
@@ -102,6 +104,7 @@ package struct AntigravityWebPageInspection: Codable, Equatable, Sendable {
         self.url = url
         self.wrongOrigin = wrongOrigin
         self.accountAriaLabel = accountAriaLabel
+        self.remoteControlOnly = remoteControlOnly
         self.hasOnboardingNext = hasOnboardingNext
         self.hasDialog = hasDialog
         self.hasModelsHeading = hasModelsHeading
@@ -165,6 +168,8 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
     case accountMismatch
     case accountSessionUnavailable
     case modelsPanelUnavailable
+    case loginTimedOut
+    case noWebQuota
     case refreshNotConfirmed
     case missingQuotaReadings
     case networkOrPageError
@@ -190,6 +195,10 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
             "官网当前登录的邮箱与此账号不符"
         case .accountSessionUnavailable:
             "请用 Chrome 或 ego lite 在 Antigravity 官网登录此邮箱，再刷新额度"
+        case .loginTimedOut:
+            "登录等待已结束，点「添加账号」重试"
+        case .noWebQuota:
+            "官网当前仅显示远程控制，暂无额度读数"
         case .modelsPanelUnavailable:
             "未能打开官网 Settings → Models 额度面板"
         case .refreshNotConfirmed:

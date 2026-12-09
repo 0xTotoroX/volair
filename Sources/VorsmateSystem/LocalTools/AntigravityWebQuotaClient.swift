@@ -1,5 +1,5 @@
 // [INPUT]: 已运行的原生 Chromium 浏览器（Google Chrome / ego lite）与精确官方页 https://antigravity.google.com。
-// [OUTPUT]: 独立于 Magpie/Switch 的官网身份核对与逐账号额度刷新客户端（Apple Events + 有界 DOM 脚本）。
+// [OUTPUT]: 默认浏览器中本次登录的账号识别、官网身份核对与逐账号额度刷新客户端（Apple Events + 有界 DOM 脚本）。
 // [POS]: VorsmateSystem/LocalTools 的原生网页适配器；不读凭据/Cookie/私有接口，不扫描非官方标签页，仅操作己方专用标签页。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -40,7 +40,7 @@ package protocol AntigravityBrowserTransport: Sendable {
     func isRunning(_ browser: AntigravityBrowser) async -> Bool
     func activeTabURL(in browser: AntigravityBrowser) async throws -> String?
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab
-    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async
+    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser, onlyIfOfficial: Bool) async
     func tabURL(for tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async throws -> String?
     func runBoundedDOMScript(
         _ script: String, tab: AntigravityDedicatedTab?, in browser: AntigravityBrowser
@@ -93,6 +93,29 @@ package struct AntigravityWebQuotaClient: Sendable {
 
     package func installedBrowsers() -> [AntigravityBrowser] {
         AntigravityBrowser.allCases.filter { transport.isInstalled($0) }
+    }
+
+    /// 只跟随本次新开的登录标签。Google 身份验证页上不执行脚本。
+    package func signIn(in browser: AntigravityBrowser) async throws -> AntigravityWebAccountBinding {
+        try Task.checkCancellation()
+        let tab = try await transport.createDedicatedTab(url: AntigravityOfficialOrigin.signInURL, in: browser)
+        let deadline = now().addingTimeInterval(600)
+        while now() < deadline {
+            try Task.checkCancellation()
+            guard let location = try await transport.tabURL(for: tab, in: browser) else { throw CancellationError() }
+            if AntigravityOfficialOrigin.isAllowed(urlString: location) {
+                let page = try await inspect(tab: tab, in: browser)
+                if !page.wrongOrigin, !page.hasOnboardingNext, let email = page.verifiedEmail,
+                    let source = AntigravityWebAccountBinding(email: email, browser: browser, routeURLString: page.url)
+                {
+                    try Task.checkCancellation()
+                    await transport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: true)
+                    return source
+                }
+            }
+            try await sleep(1_000_000_000)
+        }
+        throw AntigravityWebQuotaError.loginTimedOut
     }
 
     /// 仅检查所选浏览器的当前活动标签页，不扫描任何其他标签或窗口；
@@ -234,7 +257,7 @@ package struct AntigravityWebQuotaClient: Sendable {
                 _ = try? await cleanupTransport.runBoundedDOMScript(
                     Self.cleanupRefreshObserverScript, tab: tab, in: browser)
             }
-            await cleanupTransport.closeDedicatedTab(tab, in: browser)
+            await cleanupTransport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: false)
         }.value
     }
 
@@ -425,6 +448,9 @@ package struct AntigravityWebQuotaClient: Sendable {
             if now() >= deadline {
                 if AntigravityWebQuotaParser.containsPageError(in: current) {
                     throw AntigravityWebQuotaError.networkOrPageError
+                }
+                if current.remoteControlOnly == true, current.verifiedEmail == expectedEmail {
+                    throw AntigravityWebQuotaError.noWebQuota
                 }
                 throw AntigravityWebQuotaError.modelsPanelUnavailable
             }
@@ -694,6 +720,7 @@ package struct AntigravityWebQuotaClient: Sendable {
             wrongOrigin: false,
             accountAriaLabel,
             hasOnboardingNext,
+            remoteControlOnly: !targetDialog && !hasSettingsTrigger && /Remote Control Instances/i.test(headingText),
             hasDialog: Boolean(targetDialog),
             hasModelsHeading,
             hasRefreshButton,
@@ -953,25 +980,27 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
     }
 
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
-        guard AntigravityOfficialOrigin.isAllowed(url) else {
+        let signingIn = url == AntigravityOfficialOrigin.signInURL
+        guard signingIn || AntigravityOfficialOrigin.isAllowed(url) else {
             throw AntigravityWebQuotaError.notOfficialPage
         }
         let termsBrowser = try resolveTermsBrowser(preferred: browser)
         let script = Self.createDedicatedTabScript(termsBrowser: termsBrowser)
         let output = try await executeAppleScript(
-            script, arguments: [browser.bundleIdentifier, url.absoluteString], browser: browser)
+            script, arguments: [browser.bundleIdentifier, url.absoluteString, signingIn ? "login" : "quota"],
+            browser: browser)
         guard let tab = Self.parseDedicatedTabOutput(output) else {
             throw AntigravityWebQuotaError.unavailable
         }
         return tab
     }
 
-    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async {
+    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser, onlyIfOfficial: Bool) async {
         guard let termsBrowser = try? resolveTermsBrowser(preferred: browser) else { return }
         let script = Self.closeDedicatedTabScript(termsBrowser: termsBrowser)
         _ = try? await executeAppleScript(
             script,
-            arguments: [browser.bundleIdentifier, tab.windowID, tab.tabID],
+            arguments: [browser.bundleIdentifier, tab.windowID, tab.tabID, onlyIfOfficial ? "official" : "any"],
             browser: browser)
     }
 
@@ -1121,6 +1150,7 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                 set targetURL to item 2 of argv
                 using terms from application id "\(termsID)"
                     tell application id bid
+                        if (item 3 of argv) is "login" then activate
                         set w to make new window
                         set t to active tab of w
                         set URL of t to targetURL
@@ -1144,6 +1174,10 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                             if ((id of w) as text) is wid then
                                 repeat with t in tabs of w
                                     if ((id of t) as text) is tid then
+                                        if (item 4 of argv) is "official" then
+                                            set addressText to URL of t
+                                            if addressText does not start with "https://antigravity.google.com/" and addressText does not start with "https://antigravity.google.com:443/" then return ""
+                                        end if
                                         close t
                                         return "CLOSED"
                                     end if
@@ -1171,7 +1205,12 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                             if ((id of w) as text) is wid then
                                 repeat with t in tabs of w
                                     if ((id of t) as text) is tid then
-                                        return URL of t
+                                        set addressText to URL of t
+                                        if addressText starts with "https://accounts.google.com/" then return "https://accounts.google.com/"
+                                        if addressText starts with "https://accounts.youtube.com/" then return "https://accounts.youtube.com/"
+                                        if addressText starts with "https://antigravity.google.com/" or addressText starts with "https://antigravity.google.com:443/" then return addressText
+                                        if addressText is "about:blank" or addressText starts with "chrome://newtab" or addressText starts with "chrome-extension://" then return "about:blank"
+                                        return "external"
                                     end if
                                 end repeat
                                 exit repeat

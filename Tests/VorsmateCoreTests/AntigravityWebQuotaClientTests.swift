@@ -52,7 +52,7 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
         }
     }
 
-    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async {
+    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser, onlyIfOfficial: Bool) async {
         lock.withLock { closedTabs.append(tab) }
     }
 
@@ -305,6 +305,51 @@ func refreshHandlesTransientInnerOriginDelayedControlsAsyncObserverAndCleanup() 
     #expect(transport.refreshClicks == 1)
     #expect(transport.observerCleanups == 1)
     #expect(transport.closedTabs == [AntigravityDedicatedTab(windowID: "win-text-1", tabID: "tab-text-1")])
+}
+
+@Test("在专用登录页等待官网身份，忽略其他活动标签与 Google 登录页")
+func signInFollowsOnlyOwnedTab() async throws {
+    let transport = FakeBrowserTransport()
+    transport.activeURL = "https://antigravity.google.com/u/0/"
+    let route = "https://antigravity.google.com/u/2/"
+    transport.dedicatedTabURLs = ["about:blank", "https://accounts.google.com/", route]
+    transport.inspectSequence = [.init(url: route, accountAriaLabel: "Google Account: chosen (chosen@example.com)")]
+    let clock = VirtualClock()
+    let client = AntigravityWebQuotaClient(
+        transport: transport, now: { clock.now() }, sleep: { _ in clock.advance(by: 1) })
+    let account = try await client.signIn(in: .egoLite)
+    #expect(transport.createdTabURLs == [AntigravityOfficialOrigin.signInURL])
+    #expect(account.email == "chosen@example.com" && account.slotIndex == 2)
+    #expect(transport.inspectCount == 1 && transport.closedTabs.count == 1)
+}
+
+@Test("用户关闭登录页立即结束，不读取其他标签页")
+func cancelledSignInSkipsInspection() async throws {
+    let transport = FakeBrowserTransport()
+    transport.activeURL = "https://antigravity.google.com/u/1/"
+    transport.dedicatedTabURLs = [nil]
+    await #expect(throws: CancellationError.self) {
+        try await AntigravityWebQuotaClient(transport: transport).signIn(in: .egoLite)
+    }
+    #expect(transport.inspectCount == 0 && transport.closedTabs.isEmpty)
+}
+
+@Test("官网只有远程控制时不产生额度读数")
+func remoteControlOnlyHasNoQuota() async throws {
+    let transport = FakeBrowserTransport()
+    let route = "https://antigravity.google.com/u/2/"
+    let source = try #require(
+        AntigravityWebAccountBinding(email: "second@example.com", browser: .egoLite, routeURLString: route))
+    transport.dedicatedTabURLs = [route]
+    transport.inspectSequence = [
+        .init(url: route, accountAriaLabel: "Google Account: Second (second@example.com)", remoteControlOnly: true)
+    ]
+    transport.openSettingsResponses = ["NOT_FOUND"]
+    let clock = VirtualClock()
+    let client = AntigravityWebQuotaClient(
+        transport: transport, pageLoadTimeout: 1, now: { clock.now() }, sleep: { _ in clock.advance(by: 0.5) })
+    await #expect(throws: AntigravityWebQuotaError.noWebQuota) { try await client.refreshAccount(source) }
+    #expect(transport.refreshClicks == 0)
 }
 
 @Test("邮箱没有已知来源也能刷新，旧来源已关闭时使用另一个已登录会话")
