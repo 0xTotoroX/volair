@@ -28,7 +28,7 @@
 - OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。
 - MoleCleanup/MoleCleanup.swift：调用本机 Mole 默认系统清理、跨进程互斥与空间回执。
 - LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程与回环 HTTP 边界。
-- LocalTools/AntigravityQuotaClient.swift：通过受信本机 `agy usage --json` 与 `LocalToolProcess` 限时读取当前登录的结构化额度（不伪造账号/套餐身份），含未知比率/日期保留与失败分类。
+- LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。MagpieAntigravityQuotaClient.swift 通过 Magpie 的只读额度命令查询已登记账号，并核对账号、供应商和读取时间。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
 - Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；提供简明诊断摘要、保存完整快照并提供 Typeless 的正常退出和打开操作。
 

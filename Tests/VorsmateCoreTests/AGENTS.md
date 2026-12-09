@@ -29,7 +29,7 @@
 
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
 - `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
-- `AntigravityQuotaClientTests.swift` 使用虚构载荷与假执行器校验 `agy usage --json` 额度解析分支、0 耗尽与未知保留、失败分类及受信 CLI 定位。
+- `AntigravityQuotaClientTests.swift` 验证当前额度解析与 CLI 定位。`MagpieAntigravityQuotaClientTests.swift` 和 `MagpieQuotaResponseTests.swift` 用模拟回执验证逐账号刷新、归属核对、缓存与异常。
 
 - CloudConfigurationTests.swift：用真实临时文件模拟两台 Mac，校验并发冲突、恢复旧快照及本机数据保留。测试不需要系统 iCloud 文件协调服务。
 
