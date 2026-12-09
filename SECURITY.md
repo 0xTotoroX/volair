@@ -1,6 +1,6 @@
 # 安全问题报告
 
-安全问题请通过 GitHub 的[私密漏洞报告](https://github.com/0xTotoroX/vorsmate/security/advisories/new)提交，不要在公开 Issue 中披露尚未修复的利用步骤、凭据或个人设备信息。
+安全问题请通过 GitHub 的[私密漏洞报告](https://github.com/0xTotoroX/volair/security/advisories/new)提交，不要在公开 Issue 中披露尚未修复的利用步骤、凭据或个人设备信息。
 
 请包含受影响的提交、macOS 版本、Mac 型号、最小复现步骤、预期与实际行为，以及必要的脱敏日志。当前仅维护 `main` 上的开发版本，尚未提供经过 Apple 公证的稳定安装包。
 
