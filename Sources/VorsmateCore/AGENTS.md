@@ -8,7 +8,7 @@
 - Remote/RemoteDeviceIdentity.swift：键位接管与只读诊断共用的 RC003 HID 匹配条件与映射标记。
 - 遥控器面板协议在 `RemoteEditorState` 中携带可选的设备电量，兼容省略该字段的插件。
 - Remote/RemoteApplicationMaps.swift：前台应用的逐手势覆盖、默认继承、按住模式与单项或批量配置编辑。
-- Remote/RemoteEditor.swift：宿主与插件的按键编辑消息、实体键反馈、单手势更新及通用内存预览档案。
+- Remote/RemoteEditor.swift：宿主与插件的按键编辑消息、实体键反馈、独立菜单栏活动、单手势更新及通用内存预览档案。
 - Remote/RemoteHostAction.swift：实体键可选的宿主功能与类型化目标参数，截图动作可选框选后自动复制或翻译。
 - Remote/RemoteModifiers.swift / Remote/RemoteVoice.swift：左右修饰键解析、16 kHz 能力识别、独立 IMA ADPCM 解码、语音包超时与既有音频 UID。
 - Configuration/PluginID.swift：模块标识、名称、图标、信息／待办／工具／系统归属和分类内排序规则。待办仅属一级待办分类，旧设备页选择映射到系统。
@@ -20,7 +20,7 @@
 - Authorization/UnattendedAuthPolicy.swift：无人值守授权的弹窗分类（常规管理员 / 隐私与安全 / 软件权限许可 / 密码与通行密钥）、自动批准选项（默认全开）、可选截止策略、上次开关选择、状态文案格式化、脱敏摘要与本机有界活动记录存储；不持有或落盘密码。
 - Screenshot/TranslationPolicy.swift：截图快捷键与修饰键映射、双引擎、DeepSeek / OpenAI / Ollama 预设、目标语种解析、OpenAI 兼容接口地址校验、文本折行整理与 OCR 同行相邻区块合并。
 - Screenshot/ScreenshotAnnotation.swift：截图矢量标注工具（矩形 / 箭头 / 画笔）、Apple 调色板、线宽规格、归一化标注模型与选区命中 / 缩放 / 微调 / 窗口吸附几何计算。
-- Configuration/CloudConfiguration.swift：可移植设置白名单、去除设备路径的遥控器方案、iCloud 独立版本、冲突与协调读写。
+- Configuration/CloudConfiguration.swift：可移植设置白名单、去除设备路径的遥控器方案、iCloud 独立版本、冲突与协调读写；临时目录测试复用相同的读取验证和原子写入。
 - Configuration/Preferences.swift：兼容 version 1 的插件禁用、风扇档位、防锁屏开关、关机偏好、翻译偏好与 PreferencesStore；配置版本检查、0.7 新增模块单独存储顺序和停用状态以兼容 0.6，目录锁内核对预期值并原子写入 JSON；遥控器配置与导入工具沿用同一锁约定。
 - Devices/SwitchBudget.swift：切换间隔与竞争次数上限；由外部单调时钟驱动。
 - Fan/FanPolicy.swift：模式、读数、控制配置、温度与硬件范围校验；旧阈值仍作线性配置读取，保留字段和模式编码。

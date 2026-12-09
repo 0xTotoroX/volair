@@ -101,8 +101,17 @@ package struct ConfigurationJournal<Value: Codable & Equatable & Sendable>: Send
     }
 
     package let directory: URL
+    private let files: CloudConfigurationFiles
 
-    package init(directory: URL) { self.directory = directory }
+    package init(directory: URL) {
+        self.directory = directory
+        files = .coordinated
+    }
+
+    package init(localDirectory: URL) {
+        directory = localDirectory
+        files = .local
+    }
 
     package func synchronize(
         local: Value, base: UUID?, choice: Choice? = nil, expectedHeads: Set<UUID> = [],
@@ -180,7 +189,7 @@ package struct ConfigurationJournal<Value: Codable & Equatable & Sendable>: Send
                 throw CloudConfigurationError.downloading
             }
             let decoder = JSONDecoder()
-            let revision = try decoder.decode(Revision.self, from: CloudConfigurationFiles.read(url))
+            let revision = try decoder.decode(Revision.self, from: files.read(url))
             guard revision.id == id, revision.format == 1, !revision.parents.contains(id) else {
                 throw CloudConfigurationError.invalidVersion
             }
@@ -195,7 +204,7 @@ package struct ConfigurationJournal<Value: Codable & Equatable & Sendable>: Send
             id: UUID(), parents: parents.sorted { $0.uuidString < $1.uuidString }, date: Date(), value: value)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try CloudConfigurationFiles.writeNew(
+        try files.writeNew(
             encoder.encode(revision), to: directory.appending(path: revision.id.uuidString + ".json"))
         return revision
     }
@@ -215,7 +224,10 @@ package enum CloudConfigurationError: LocalizedError {
     }
 }
 
-package enum CloudConfigurationFiles {
+package enum CloudConfigurationFiles: Sendable {
+    case coordinated
+    case local
+
     package static func ensureDirectory(_ url: URL) throws {
         let manager = FileManager.default
         var isDirectory: ObjCBool = false
@@ -228,7 +240,7 @@ package enum CloudConfigurationFiles {
         }
     }
 
-    package static func read(_ url: URL) throws -> Data {
+    fileprivate func read(_ url: URL) throws -> Data {
         let values = try url.resourceValues(forKeys: [
             .ubiquitousItemDownloadingStatusKey, .isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey,
         ])
@@ -239,34 +251,38 @@ package enum CloudConfigurationFiles {
         guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) <= 2_000_000 else {
             throw CloudConfigurationError.invalidVersion
         }
-        var error: NSError?
-        var result: Result<Data, Error>?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) {
-            item in result = Swift.Result { try Data(contentsOf: item) }
-        }
-        if let error { throw error }
-        guard let result else { throw CocoaError(.fileReadUnknown) }
-        return try result.get()
+        return try access(url, writing: false) { try Data(contentsOf: $0) }
     }
 
     @discardableResult
-    package static func writeNew(_ data: Data, to url: URL) throws -> Bool {
-        var error: NSError?
-        var result: Result<Bool, Error>?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &error) { item in
-            result = Swift.Result {
-                let placeholder = item.deletingLastPathComponent().appending(
-                    path: "." + item.lastPathComponent + ".icloud")
-                let manager = FileManager.default
-                guard !manager.fileExists(atPath: item.path), !manager.fileExists(atPath: placeholder.path) else {
-                    return false
-                }
-                try data.write(to: item, options: .atomic)
-                return true
+    fileprivate func writeNew(_ data: Data, to url: URL) throws -> Bool {
+        try access(url, writing: true) { item in
+            let placeholder = item.deletingLastPathComponent().appending(
+                path: "." + item.lastPathComponent + ".icloud")
+            let manager = FileManager.default
+            guard !manager.fileExists(atPath: item.path), !manager.fileExists(atPath: placeholder.path) else {
+                return false
             }
+            try data.write(to: item, options: .atomic)
+            return true
+        }
+    }
+
+    private func access<Value>(
+        _ url: URL, writing: Bool, _ operation: (URL) throws -> Value
+    ) throws -> Value {
+        if self == .local { return try operation(url) }
+        var error: NSError?
+        var result: Result<Value, Error>?
+        let coordinator = NSFileCoordinator()
+        let perform: (URL) -> Void = { item in result = Result { try operation(item) } }
+        if writing {
+            coordinator.coordinate(writingItemAt: url, options: [], error: &error, byAccessor: perform)
+        } else {
+            coordinator.coordinate(readingItemAt: url, options: [], error: &error, byAccessor: perform)
         }
         if let error { throw error }
-        guard let result else { throw CocoaError(.fileWriteUnknown) }
+        guard let result else { throw CocoaError(writing ? .fileWriteUnknown : .fileReadUnknown) }
         return try result.get()
     }
 }
