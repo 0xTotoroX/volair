@@ -34,6 +34,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
     let appleCoordinator = AppleSystemTranslationCoordinator()
 
     var onPrepareScreenshot: (() -> Void)?
+    var onCaptureFailure: ((String) -> Void)?
 
     var isPreviewMode: Bool { preview }
     var currentCredentialScope: String? { preferences.apiConfig.credentialScope }
@@ -295,6 +296,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
                     self.needsScreenCapturePermission = true
                 }
                 self.setFeedback(error.localizedDescription, isError: true)
+                self.onCaptureFailure?(error.localizedDescription)
             }
         }
     }

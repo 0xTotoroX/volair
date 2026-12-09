@@ -1,5 +1,5 @@
 // [INPUT]: 用户点按和可替换的 Mole 系统清理服务。
-// [OUTPUT]: 工具页中的一键清理按钮、进行中状态和空间回执。
+// [OUTPUT]: 一键清理按钮、面板和菜单栏的进行中状态与空间回执。
 // [POS]: 收起面板不打断已提交的操作，测试模式只模拟结果。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -14,19 +14,21 @@ final class MoleCleanupModel: ObservableObject, VorsmatePlugin {
     @Published private(set) var status = ""
     private var active = false
     private let execute: @Sendable () async throws -> String
+    private let feedback: StatusFeedback?
 
-    init(execute: @escaping @Sendable () async throws -> String) {
+    init(feedback: StatusFeedback? = nil, execute: @escaping @Sendable () async throws -> String) {
         self.execute = execute
+        self.feedback = feedback
     }
 
-    convenience init(preview: Bool) {
+    convenience init(preview: Bool, feedback: StatusFeedback) {
         if preview {
-            self.init {
+            self.init(feedback: feedback) {
                 try await Task.sleep(for: .milliseconds(250))
                 return "已清理 428 MB"
             }
         } else {
-            self.init(execute: MoleCleanupClient().clean)
+            self.init(feedback: feedback, execute: MoleCleanupClient().clean)
         }
     }
 
@@ -45,6 +47,12 @@ final class MoleCleanupModel: ObservableObject, VorsmatePlugin {
         busy = true
         failed = false
         status = "正在清理"
+        feedback?.watch(
+            StatusCue(status, symbol: "trash", section: id), changes: objectWillChange
+        ) { [weak self] _ in
+            guard let self, !busy else { return nil }
+            return failed ? .failure(status, section: id) : StatusCue(status, symbol: "checkmark", section: id)
+        }
         Task {
             defer { busy = false }
             do { status = try await execute() } catch {

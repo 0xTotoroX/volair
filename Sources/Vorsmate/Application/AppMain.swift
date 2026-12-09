@@ -114,6 +114,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var panelEditing = false
     private var defaultStatusFont: NSFont?
     private var statusItemActivity: AnyCancellable?
+    private var unattendedFeedback: AnyCancellable?
+    private var statusPresentation: StatusPresentation?
+    private var statusSymbols: [String: NSImage] = [:]
     private let cli = AppCLI()
     private lazy var panelAutomation = PanelAutomation { [weak self] in
         self?.automationDidChange()
@@ -178,30 +181,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         item?.button?.action = #selector(statusItemClicked(_:))
         item?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         defaultStatusFont = item?.button?.font
-        statusItemActivity = Publishers.CombineLatest(
-            Publishers.CombineLatest3(
-                model.unattendedAuth.$isEnabled,
-                model.unattendedAuth.$deadline,
-                model.unattendedAuth.$now
-            ),
-            Publishers.CombineLatest4(
-                model.shutdown.$countdown,
-                model.shutdown.$pendingAction,
-                model.shutdown.$executing,
-                model.shutdown.$submitting
-            )
-        )
-        .sink { [weak self] unattended, shutdown in
-            self?.updateStatusItem(
-                unattendedEnabled: unattended.0,
-                unattendedDeadline: unattended.1,
-                unattendedNow: unattended.2,
-                shutdownCountdown: shutdown.0,
-                shutdownAction: shutdown.1,
-                shutdownExecuting: shutdown.2,
-                shutdownSubmitting: shutdown.3
-            )
-        }
+        statusItemActivity = Publishers.MergeMany([
+            model.unattendedAuth.objectWillChange, model.shutdown.objectWillChange,
+            model.statusFeedback.objectWillChange, model.remote.objectWillChange, model.plugins.objectWillChange,
+            model.translation.objectWillChange,
+        ])
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in self?.updateStatusItem() }
+        unattendedFeedback = model.unattendedAuth.$statusBannerMessage.dropFirst().removeDuplicates().compactMap { $0 }
+            .sink { [weak model] message in
+                model?.statusFeedback.show(
+                    StatusCue(message, symbol: "shield.slash", section: .unattendedAuth, title: "无人值守已关闭"))
+            }
+        applyPreviewStatus(to: model)
+        updateStatusItem()
         popover.behavior = .transient
         popover.delegate = self
         popover.contentSize = NSSize(width: 386, height: panelHeight)
@@ -262,84 +255,110 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.setFrame(frame, display: true)
         }
     }
-    private func updateStatusItem(
-        unattendedEnabled: Bool,
-        unattendedDeadline: Date?,
-        unattendedNow: Date,
-        shutdownCountdown: Int?,
-        shutdownAction: ShutdownAction?,
-        shutdownExecuting: Bool,
-        shutdownSubmitting: Bool
-    ) {
-        guard let item, let button = item.button, let model else { return }
-        let badge = model.preview ? "预览" : nil
-        let monospacedFont = NSFont.monospacedDigitSystemFont(
-            ofSize: defaultStatusFont?.pointSize ?? NSFont.systemFontSize,
-            weight: .regular
-        )
-        if let shutdownTitle = ShutdownStatusFormatter.menuBarTitle(
-            countdown: shutdownCountdown,
-            action: shutdownAction,
-            executing: shutdownExecuting,
-            submitting: shutdownSubmitting
-        ) {
-            let title = badge.map { "\($0) · \(shutdownTitle)" } ?? shutdownTitle
-            let tooltip =
-                ShutdownStatusFormatter.menuBarTooltip(
-                    countdown: shutdownCountdown,
-                    action: shutdownAction,
-                    executing: shutdownExecuting,
-                    submitting: shutdownSubmitting
-                ) ?? title
-            if item.length != NSStatusItem.variableLength { item.length = NSStatusItem.variableLength }
-            if button.font != monospacedFont { button.font = monospacedFont }
-            if button.title != title { button.title = title }
-            if button.imagePosition != .imageLeading { button.imagePosition = .imageLeading }
-            if button.toolTip != tooltip { button.toolTip = tooltip }
-            if button.accessibilityLabel() != tooltip { button.setAccessibilityLabel(tooltip) }
-        } else if let activeTitle = UnattendedAuthStatusFormatter.menuBarTitle(
-            isEnabled: unattendedEnabled, deadline: unattendedDeadline, now: unattendedNow)
-        {
-            let title = badge.map { "\($0) · \(activeTitle)" } ?? activeTitle
-            let fullStatus = UnattendedAuthStatusFormatter.fullStatus(
-                isEnabled: unattendedEnabled, deadline: unattendedDeadline, now: unattendedNow)
-            if item.length != NSStatusItem.variableLength { item.length = NSStatusItem.variableLength }
-            if button.font != monospacedFont { button.font = monospacedFont }
-            if button.title != title { button.title = title }
-            if button.imagePosition != .imageLeading { button.imagePosition = .imageLeading }
-            if button.toolTip != fullStatus { button.toolTip = fullStatus }
-            if button.accessibilityLabel() != fullStatus { button.setAccessibilityLabel(fullStatus) }
-        } else {
-            let length = badge != nil ? NSStatusItem.variableLength : NSStatusItem.squareLength
-            let title = badge ?? ""
-            let imagePosition: NSControl.ImagePosition = badge != nil ? .imageLeading : .imageOnly
-            let itemName = model.preview ? "Volair 预览" : "Volair"
-            if item.length != length { item.length = length }
-            if let defaultStatusFont, button.font != defaultStatusFont { button.font = defaultStatusFont }
-            if button.title != title { button.title = title }
-            if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
-            if button.toolTip != itemName { button.toolTip = itemName }
-            if button.accessibilityLabel() != itemName { button.setAccessibilityLabel(itemName) }
-        }
+    private func applyPreviewStatus(to model: AppModel) {
+        let options = model.previewOptions
+        if options.statusRecording { model.statusFeedback.recording = true }
+        if options.statusPower { model.shutdown.start(.restart) }
     }
+
+    private func updateStatusItem() {
+        guard let item, let button = item.button, let model else { return }
+        let shutdown = model.shutdown
+        let unattended = model.unattendedAuth
+        let feedback = model.statusFeedback
+        let power = shutdown.menuBarTitle.map {
+            StatusCue(
+                ShutdownStatusFormatter.menuBarTooltip(
+                    countdown: shutdown.countdown, action: shutdown.pendingAction,
+                    executing: shutdown.executing, submitting: shutdown.submitting) ?? $0,
+                symbol: "power", section: .quickShutdown, title: $0)
+        }
+        let authorization = unattended.menuBarTitle.map {
+            StatusCue(unattended.fullStatusText, symbol: "checkmark.shield", section: .unattendedAuth, title: $0)
+        }
+        let disabled = model.plugins.disabledPlugins
+        let issue: StatusCue?
+        if !disabled.contains(.quickShutdown), let error = shutdown.error {
+            issue = .failure(error, section: .quickShutdown)
+        } else if unattended.isEnabled && !unattended.accessibilityTrusted {
+            issue = .failure("无人值守授权暂停：需要辅助功能权限", section: .unattendedAuth)
+        } else if !disabled.contains(.unattendedAuth), unattended.passwordInvalidated {
+            issue = .failure("无人值守授权的密码已失效", section: .unattendedAuth)
+        } else if model.previewOptions.statusFailure {
+            issue = .failure("需要输入监控权限", section: .remote)
+        } else if !disabled.contains(.remote), let error = model.remote.issue {
+            issue = .failure(error, section: .remote)
+        } else if let conflict = model.translation.hotKeyConflict {
+            issue = .failure(conflict, section: .translate)
+        } else if model.translation.needsScreenCapturePermission {
+            issue = .failure("截图需要屏幕录制权限", section: .translate)
+        } else {
+            issue = nil
+        }
+        let status = StatusPresentation(
+            power: power, unattended: authorization, voice: feedback.voice, receipt: feedback.receipt,
+            issue: issue, progress: feedback.progress, appName: model.preview ? "Volair 预览" : "Volair")
+        guard status != statusPresentation else { return }
+        statusPresentation = status
+
+        let label = [model.preview ? "预览" : nil, status.title].compactMap { $0 }.joined(separator: " · ")
+        let length = label.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        let font: NSFont? =
+            label.isEmpty
+            ? defaultStatusFont
+            : .monospacedDigitSystemFont(
+                ofSize: defaultStatusFont?.pointSize ?? NSFont.systemFontSize, weight: .regular)
+        let imagePosition: NSControl.ImagePosition = label.isEmpty ? .imageOnly : .imageLeading
+        let image = status.symbol.map(statusSymbol) ?? BrandIcon.template
+        if item.length != length { item.length = length }
+        if button.font != font { button.font = font }
+        if button.title != label { button.title = label }
+        if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
+        if button.image !== image { button.image = image }
+        if button.toolTip != status.description { button.toolTip = status.description }
+        if button.accessibilityLabel() != status.description { button.setAccessibilityLabel(status.description) }
+    }
+
+    private func statusSymbol(_ name: String) -> NSImage {
+        if let image = statusSymbols[name] { return image }
+        guard
+            let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        else { return BrandIcon.template }
+        let image = NSImage(size: NSSize(width: 26, height: 18), flipped: false) { rect in
+            let target = NSRect(
+                x: rect.midX - symbol.size.width / 2, y: rect.midY - symbol.size.height / 2,
+                width: symbol.size.width, height: symbol.size.height)
+            symbol.draw(in: target)
+            return true
+        }
+        image.isTemplate = true
+        statusSymbols[name] = image
+        return image
+    }
+
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         let isRightClick =
             event?.type == .rightMouseUp
             || (event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true)
         if isRightClick {
-            if model?.shutdown.canCancel == true || model?.unattendedAuth.isEnabled == true {
+            if statusPresentation?.destination != nil {
                 showStatusMenu(from: sender)
             }
             return
         }
-        togglePanel()
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            showPanel()
+            if let destination = statusPresentation?.destination { model?.statusDestination.send(destination) }
+        }
     }
     private func showStatusMenu(from button: NSStatusBarButton) {
         guard let model else { return }
         let hasShutdown = model.shutdown.canCancel
         let hasUnattended = model.unattendedAuth.isEnabled
-        guard hasShutdown || hasUnattended else { return }
         if popover.isShown { popover.performClose(nil) }
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -370,6 +389,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             disableItem.isEnabled = true
             menu.addItem(disableItem)
         }
+        if let text = statusPresentation?.feedbackText {
+            if hasShutdown || hasUnattended { menu.addItem(.separator()) }
+            let feedback = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            feedback.isEnabled = false
+            menu.addItem(feedback)
+        } else if model.shutdown.submitting, let title = model.shutdown.menuBarTitle {
+            let progress = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            progress.isEnabled = false
+            menu.addItem(progress)
+        }
         let openItem = NSMenuItem(
             title: "打开面板",
             action: #selector(openPanelFromMenu),
@@ -381,16 +410,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
     }
     @objc private func cancelShutdownFromMenu() {
-        model?.shutdown.cancel()
+        model?.cancelPowerWithFeedback()
     }
     @objc private func disableUnattendedAuthFromMenu() {
         model?.unattendedAuth.disable(reason: .manual)
     }
     @objc private func openPanelFromMenu() {
         if !popover.isShown { showPanel() }
-    }
-    @objc private func togglePanel() {
-        if popover.isShown { popover.performClose(nil) } else { showPanel() }
+        if let destination = statusPresentation?.destination { model?.statusDestination.send(destination) }
     }
     private func showPanel(makeKey: Bool = true) {
         guard let button = item?.button else { return }

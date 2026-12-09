@@ -16,8 +16,10 @@ func remoteHostActionDispatch() throws {
     model.setPlugin(.keepAwake, enabled: true)
     try model.performRemoteAction(.toggleKeepAwake)
     #expect(model.keepAwake.isEnabled)
+    #expect(model.statusFeedback.receipt?.text == "防锁屏已开启")
     try model.performRemoteAction(.toggleKeepAwake)
     #expect(!model.keepAwake.isEnabled)
+    #expect(model.statusFeedback.receipt?.text == "防锁屏已关闭")
     model.setPlugin(.keepAwake, enabled: false)
     #expect(throws: (any Error).self) { try model.performRemoteAction(.toggleKeepAwake) }
 
@@ -28,6 +30,7 @@ func remoteHostActionDispatch() throws {
     try model.performRemoteAction(.cancelPower)
     #expect(model.shutdown.pendingAction == nil)
     #expect(model.shutdown.countdown == nil)
+    #expect(model.statusFeedback.receipt?.text == "已取消重启")
 }
 
 @MainActor

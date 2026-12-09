@@ -66,9 +66,25 @@ final class AppModel: ObservableObject {
     }
     lazy var missionControlClose = MissionControlCloseMonitor(preview: preview)
     lazy var windowDrag = WindowDragMonitor(modifier: preferences.windowDragModifier, preview: preview)
+    let statusFeedback = StatusFeedback()
+    let statusDestination = PassthroughSubject<PluginID, Never>()
     lazy var remote: RemoteCompanion = {
         let companion = RemoteCompanion(preview: preview)
         companion.performHostAction = { [weak self] action in try self?.performRemoteAction(action) }
+        companion.onActivity = { [weak self] event in
+            guard let feedback = self?.statusFeedback else { return }
+            switch event {
+            case .recording(let active): feedback.recording = active
+            case .actionFailed(let message): feedback.show(.failure(message, section: .remote))
+            case .shortcutSent:
+                feedback.show(StatusCue("已发送 Typeless 快捷键", symbol: "keyboard", section: .remote))
+            case .issue: break
+            }
+        }
+        companion.onSessionClosed = { [weak self] in
+            self?.statusFeedback.recording = false
+            self?.statusFeedback.clear(.remote)
+        }
         return companion
     }()
     lazy var translation = TranslationModel(preview: preview, preferences: preferences.translation) {
@@ -113,7 +129,7 @@ final class AppModel: ObservableObject {
             save: TypelessSystem.save, target: TypelessSystem.restartTarget)
     }()
     lazy var coverArchive = CoverArchiveModel(preview: preview)
-    lazy var moleCleanup = MoleCleanupModel(preview: preview)
+    lazy var moleCleanup = MoleCleanupModel(preview: preview, feedback: statusFeedback)
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
     private lazy var panelPlugins = Dictionary(
         uniqueKeysWithValues: registerPanelPlugins().map { ($0.plugin.id, $0) })
@@ -193,6 +209,9 @@ final class AppModel: ObservableObject {
                 })
             controllers.append(controller)
         }
+        translation.onCaptureFailure = { [weak self] message in
+            self?.statusFeedback.show(.failure(message, section: .translate))
+        }
         if canSave { plugins.start() }
         if previewOptions.unattendedRestore {
             unattendedAuth.updatePreferences {
@@ -242,6 +261,7 @@ final class AppModel: ObservableObject {
         windowDrag.setModifier(preferences.windowDragModifier)
         translation.reloadPreferences(preferences.translation)
         plugins.applyDisabled(preferences.disabledAtRuntime)
+        statusFeedback.clearDisabled(preferences.disabledAtRuntime)
     }
     func panelPlugin(_ id: PluginID) -> PanelPluginRegistration? { panelPlugins[id] }
 
@@ -255,7 +275,10 @@ final class AppModel: ObservableObject {
     var hasCustomPluginOrder: Bool { !preferences.pluginOrder.isEmpty }
 
     func setPlugin(_ id: PluginID, enabled: Bool) {
-        do { try plugins.setEnabled(enabled, for: id) } catch { configurationError = error.localizedDescription }
+        do {
+            try plugins.setEnabled(enabled, for: id)
+            if !enabled { statusFeedback.clear(id) }
+        } catch { configurationError = error.localizedDescription }
     }
 
     func setWindowDragModifier(_ modifier: WindowDragModifier) {

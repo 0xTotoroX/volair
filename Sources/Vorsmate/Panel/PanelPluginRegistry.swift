@@ -147,6 +147,7 @@ extension AppModel {
                 }),
             PanelPluginRegistration(
                 plugin: remote, changes: remote.objectWillChange, available: { remote.available },
+                indicator: { remote.issue != nil || remote.actionError != nil ? .error : .none },
                 row: { [weak self] context in
                     if let self {
                         RemoteRow(

@@ -1,5 +1,5 @@
 // [INPUT]: 受信任宿主与配套插件之间的继承管道。
-// [OUTPUT]: 面板订阅、电量、配置回读、单键修改和共用预览档案。每个 JSON 消息占一行。
+// [OUTPUT]: 面板订阅、电量、配置回读、单键修改、独立的菜单栏活动和共用预览档案。每个 JSON 消息占一行。
 // [POS]: 宿主与配套应用共用的消息契约，包含配置回执与宿主动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -46,6 +46,14 @@ package enum RemoteEditorReply: Codable {
     case state(RemoteEditorState)
     case saved(UUID, state: RemoteEditorState, error: String?)
     case perform(RemoteHostAction)
+    case activity(RemoteActivity)
+}
+
+package enum RemoteActivity: Codable {
+    case recording(Bool)
+    case actionFailed(String)
+    case shortcutSent
+    case issue(String?)
 }
 
 extension RemoteProfile {

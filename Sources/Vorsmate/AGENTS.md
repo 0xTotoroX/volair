@@ -8,6 +8,7 @@
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
 - Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单跟踪和受保护的编辑期间暂停自动收起；编辑结束后从指针实际移动开始重新判定，键盘与自动化有独立保护。仅面板可见时观察。
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
+- Panel/StatusFeedback.swift：合成菜单栏优先级，管理收音指示、按模块确认的短时回执和进行中状态。
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/CloudSyncModel.swift：iCloud 授权和 30 秒检查，应用设置、遥控器分别同步。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
@@ -25,7 +26,7 @@
 - Fan/FanModelDriver.swift：真实 SMC / XPC / SMAppService 与内存预览的可替换边界，支持无硬件模型测试。
 - Remote/RemotePanel.swift：在工具页向下展开遥控器键位矩阵，按格编辑单击、双击和长按，动作选择区在当前行下固定高度，按用途分组单列展示并原位切换，可按名称选择 Typeless 快捷键预设。保存成功后收起，连发归入长按格，机身图片连续放大并移到中央后可按热区选键。
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和动作选择、录键及对话框的交互保护。
-- Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程。
+- Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程，等待控制器回读再回显结果。
 - Remote/RemoteCLI.swift：列出预设、回读生效键位与应用覆盖，解析并一次应用单预设或全预设的手势和连发修改。
 - 遥控器摘要和键位详情使用插件回传的可选电量，随当前设备状态刷新。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
@@ -35,7 +36,7 @@
 - MissionControl/：独立输入线程配对鼠标事件，主线程按窗口编号限时核对缩略图、显示关闭按钮。拒绝关闭后可原地重试，授权生效后自动启动监听。
 - WindowDrag/WindowDragSectionView.swift：工具分类中的窗口拖动摘要行、监听异常和辅助功能授权入口。
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
-- MoleCleanup/MoleCleanupSection.swift：工具页单按钮提交默认清理、互斥与原位回执。
+- MoleCleanup/MoleCleanupSection.swift：默认清理、重复提交拦截、面板与菜单栏进度和回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
 - Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突、连接和显式升级。停用时取消轮询与在途请求。
 - Tasks/TasksConnectorSetup.swift 核验内置与共享安装应用，选择可用且构建号合适的应用交由 macOS 打开。
