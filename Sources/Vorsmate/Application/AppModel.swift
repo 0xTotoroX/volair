@@ -131,7 +131,13 @@ final class AppModel: ObservableObject {
     lazy var coverArchive = CoverArchiveModel(preview: preview)
     lazy var moleCleanup = MoleCleanupModel(preview: preview, feedback: statusFeedback)
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
-    lazy var antigravity = AntigravityModel(preview: preview, preloadPreviewSnapshot: previewOptions.antigravity)
+    lazy var antigravity = AntigravityModel(
+        preview: preview,
+        preloadPreviewSnapshot: previewOptions.antigravity,
+        preferences: preferences.antigravity,
+        persistPreferences: { [weak self] prefs in
+            try self?.save { $0.antigravity = prefs }
+        })
     private lazy var panelPlugins = Dictionary(
         uniqueKeysWithValues: registerPanelPlugins().map { ($0.plugin.id, $0) })
     lazy var plugins = PluginHost(plugins: panelPlugins.values.map(\.plugin), disabled: preferences.disabledAtRuntime) {
@@ -344,6 +350,7 @@ final class AppModel: ObservableObject {
                 unattendedAuth.reloadPreferences(preferences.unattendedAuth)
                 keepAwake.reloadPreference(preferences.keepAwakeEnabled)
                 translation.reloadPreferences(preferences.translation)
+                antigravity.reloadPreferences(preferences.antigravity)
                 windowDrag.setModifier(preferences.windowDragModifier)
                 plugins.reloadDisabled(preferences.disabledAtRuntime)
                 plugins.start()

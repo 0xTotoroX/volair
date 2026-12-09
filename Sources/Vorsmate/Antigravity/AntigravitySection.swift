@@ -1,112 +1,190 @@
-// [INPUT]: 本机 Antigravity CLI 当前登录额度、Magpie 只读 agy-cli 逐账号额度、模块生命周期及内存预览。
-// [OUTPUT]: 工具页的当前额度刷新、按账号只读额度列表与单行刷新、以及官方应用入口。
-// [POS]: Volair 面板模块，账号与登录由 Antigravity 与 Magpie 各自管理，不执行切号。
+// [INPUT]: 本机 Antigravity CLI 当前登录额度、原生浏览器官方网页逐账号额度适配器、持久化绑定配置与内存预览。
+// [OUTPUT]: 工具页当前登录额度、独立原生网页多账号绑定与单行实时刷新界面，以及官方桌面入口。
+// [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import SwiftUI
 import VorsmateCore
 import VorsmateSystem
 
-struct MagpieAccountRowState: Identifiable, Equatable {
-    var id: String { normalizedUser }
-    let user: String
-    let normalizedUser: String
-    let alias: String?
-    let name: String?
-    let plan: String?
-    var windows: [MagpieAntigravityQuotaWindow]
+struct AntigravityWebAccountRowState: Identifiable, Equatable {
+    var id: String { binding.normalizedEmail }
+    var binding: AntigravityWebAccountBinding
+    var groups: [AntigravityWebQuotaGroup]
     var readAt: Date?
-    var asOf: Date?
-    var freshness: MagpieQuotaFreshness
-    var cachedReason: String?
+    var freshness: AntigravityWebQuotaFreshness
     var refreshing: Bool
     var error: String?
 
-    var effectiveTimestamp: Date? {
-        readAt ?? asOf
-    }
+    var email: String { binding.email }
+    var normalizedEmail: String { binding.normalizedEmail }
+    var browser: AntigravityBrowser { binding.browser }
+    var slotIndex: Int? { binding.slotIndex }
 
     var hasUsableReading: Bool {
-        windows.contains { !$0.isPlaceholder }
+        groups.contains { !$0.windows.isEmpty }
     }
 
-    init(from account: MagpieAntigravityAccountQuota, refreshing: Bool = false) {
-        self.user = account.user
-        self.normalizedUser = account.normalizedUser
-        self.alias = account.alias
-        self.name = account.name
-        self.plan = account.plan
-        self.windows = account.windows
-        self.readAt = account.readAt
-        self.asOf = account.asOf
-        self.freshness = account.freshness == .live ? .recorded : account.freshness
-        self.cachedReason = account.cachedReason
+    init(
+        binding: AntigravityWebAccountBinding,
+        groups: [AntigravityWebQuotaGroup] = [],
+        readAt: Date? = nil,
+        freshness: AntigravityWebQuotaFreshness = .recorded,
+        refreshing: Bool = false,
+        error: String? = nil
+    ) {
+        self.binding = binding
+        self.groups = groups
+        self.readAt = readAt
+        self.freshness = freshness
         self.refreshing = refreshing
-        self.error = account.error
+        self.error = error
     }
 }
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
     typealias ReadCurrentQuota = @Sendable () async throws -> AntigravityQuotaSnapshot
-    typealias ListMagpieAccounts = @Sendable () async throws -> [MagpieAntigravityAccountQuota]
-    typealias RefreshMagpieAccount =
-        @Sendable (String, Set<String>, Date?) async throws ->
-        MagpieAntigravityAccountQuota
+    typealias DetectInstalledBrowsers = @Sendable () -> [AntigravityBrowser]
+    typealias OpenOfficialPortal = @Sendable (AntigravityBrowser) async throws -> Void
+    typealias BindCurrentWebPage = @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding
+    typealias RefreshWebAccount =
+        @Sendable (AntigravityWebAccountBinding) async throws -> AntigravityWebAccountReading
+    typealias PersistPreferences = (AntigravityPreferences) throws -> Void
 
     let id = PluginID.antigravity
     let preview: Bool
+
     @Published private(set) var snapshot: AntigravityQuotaSnapshot?
     @Published private(set) var readAt: Date?
     @Published private(set) var error: String?
     @Published private(set) var refreshing = false
 
-    @Published private(set) var magpieAccounts: [MagpieAccountRowState] = []
-    @Published private(set) var magpieAccountsLoaded = false
-    @Published private(set) var loadingMagpieAccounts = false
-    @Published private(set) var magpieError: String?
+    @Published private(set) var availableBrowsers: [AntigravityBrowser]
+    @Published private(set) var selectedBrowser: AntigravityBrowser
+    @Published private(set) var webAccounts: [AntigravityWebAccountRowState]
+    @Published private(set) var bindingWebAccount = false
+    @Published private(set) var openingPortal = false
+    @Published private(set) var webError: String?
 
     private let read: ReadCurrentQuota
-    private let listMagpieAccountsAction: ListMagpieAccounts
-    private let refreshMagpieAccountAction: RefreshMagpieAccount
+    private let detectInstalledBrowsers: DetectInstalledBrowsers
+    private let openOfficialPortalAction: OpenOfficialPortal
+    private let bindCurrentWebPageAction: BindCurrentWebPage
+    private let refreshWebAccountAction: RefreshWebAccount
+    private let persistPreferences: PersistPreferences
+
     private var active = false
     private var task: Task<Void, Never>?
-    private var magpieListTask: Task<Void, Never>?
-    private var magpieAccountTasks: [String: Task<Void, Never>] = [:]
-    private var magpieListGeneration: UInt64 = 0
-    private var magpieAccountGenerations: [String: UInt64] = [:]
+    private var bindTask: Task<Void, Never>?
+    private var portalTask: Task<Void, Never>?
+    private var webAccountTasks: [String: Task<Void, Never>] = [:]
+    private var webAccountGenerations: [String: UInt64] = [:]
+    private var bindGeneration: UInt64 = 0
 
     init(
         preview: Bool,
         preloadPreviewSnapshot: Bool,
+        preferences: AntigravityPreferences = AntigravityPreferences(),
+        persistPreferences: @escaping PersistPreferences = { _ in },
         read: @escaping ReadCurrentQuota = {
             try await AntigravityQuotaClient().read()
         },
-        listMagpieAccounts: @escaping ListMagpieAccounts = {
-            try await MagpieAntigravityQuotaClient().listAccounts()
+        detectInstalledBrowsers: @escaping DetectInstalledBrowsers = {
+            AntigravityWebQuotaClient().installedBrowsers()
         },
-        refreshMagpieAccount: @escaping RefreshMagpieAccount = { user, allowedUsers, previousReadAt in
-            try await MagpieAntigravityQuotaClient().refreshAccount(
-                user: user, allowedUsers: allowedUsers, previousReadAt: previousReadAt)
+        openOfficialPortal: @escaping OpenOfficialPortal = { browser in
+            try await AntigravityWebQuotaClient().openOfficialPortal(in: browser)
+        },
+        bindCurrentWebPage: @escaping BindCurrentWebPage = { browser in
+            try await AntigravityWebQuotaClient().bindCurrentPage(in: browser)
+        },
+        refreshWebAccount: @escaping RefreshWebAccount = { binding in
+            try await AntigravityWebQuotaClient().refreshAccount(binding)
         }
     ) {
         self.preview = preview
+        self.persistPreferences = persistPreferences
         self.read = read
-        self.listMagpieAccountsAction = listMagpieAccounts
-        self.refreshMagpieAccountAction = refreshMagpieAccount
-        if preview && preloadPreviewSnapshot {
-            snapshot = Self.sample
+        self.detectInstalledBrowsers = detectInstalledBrowsers
+        self.openOfficialPortalAction = openOfficialPortal
+        self.bindCurrentWebPageAction = bindCurrentWebPage
+        self.refreshWebAccountAction = refreshWebAccount
+
+        let browsers: [AntigravityBrowser] = preview ? [.chrome, .egoLite] : detectInstalledBrowsers()
+        self.availableBrowsers = browsers
+        if browsers.contains(preferences.preferredBrowser) {
+            self.selectedBrowser = preferences.preferredBrowser
+        } else {
+            self.selectedBrowser = browsers.first ?? preferences.preferredBrowser
+        }
+
+        if preview {
+            self.webAccounts = Self.previewWebAccounts
+            if preloadPreviewSnapshot {
+                self.snapshot = Self.sample
+            }
+        } else {
+            self.webAccounts = preferences.accounts.map { AntigravityWebAccountRowState(binding: $0) }
         }
     }
 
-    func activate() { active = true }
+    func activate() {
+        active = true
+        if !preview {
+            refreshAvailableBrowsers()
+        }
+    }
 
     func deactivate() {
         active = false
         task?.cancel()
-        cancelMagpieTasks()
+        task = nil
+        cancelWebTasks()
         clearReadout()
-        clearMagpieState()
+        clearTransientWebState()
+    }
+
+    func panelDidChangeVisibility(_ visible: Bool) {
+        guard active, visible, !preview else { return }
+        refreshAvailableBrowsers()
+    }
+
+    func reloadPreferences(_ preferences: AntigravityPreferences) {
+        guard !preview else { return }
+        cancelWebTasks()
+        refreshAvailableBrowsers()
+        if availableBrowsers.isEmpty || availableBrowsers.contains(preferences.preferredBrowser) {
+            selectedBrowser = preferences.preferredBrowser
+        } else if let first = availableBrowsers.first {
+            selectedBrowser = first
+        }
+        let existingByEmail = Dictionary(
+            uniqueKeysWithValues: webAccounts.map { ($0.normalizedEmail, $0) })
+        webAccounts = preferences.accounts.map { binding in
+            if var existing = existingByEmail[binding.normalizedEmail] {
+                existing.binding = binding
+                existing.refreshing = false
+                return existing
+            }
+            return AntigravityWebAccountRowState(binding: binding)
+        }
+        webError = nil
+    }
+
+    func selectBrowser(_ browser: AntigravityBrowser) {
+        guard selectedBrowser != browser else { return }
+        let previous = selectedBrowser
+        selectedBrowser = browser
+        webError = nil
+        if !preview {
+            do {
+                try persistPreferences(currentPreferences())
+            } catch {
+                selectedBrowser = previous
+                webError = "保存浏览器选择失败：\(error.localizedDescription)"
+            }
+        }
     }
 
     func refresh() {
@@ -134,115 +212,153 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-    func loadMagpieAccounts() {
-        guard active, !loadingMagpieAccounts else { return }
-        cancelMagpieTasks()
-        magpieListGeneration &+= 1
-        let generation = magpieListGeneration
-        magpieError = nil
-
-        if preview {
-            magpieAccounts = Self.previewMagpieAccounts.map { MagpieAccountRowState(from: $0) }
-            magpieAccountsLoaded = true
-            return
-        }
-
-        loadingMagpieAccounts = true
-        magpieListTask = Task { [weak self, listMagpieAccountsAction] in
+    func openOfficialWebPortal() {
+        guard active, !openingPortal else { return }
+        webError = nil
+        if preview { return }
+        let browser = selectedBrowser
+        openingPortal = true
+        portalTask?.cancel()
+        portalTask = Task { [weak self, openOfficialPortalAction] in
             defer {
-                if let self, self.magpieListGeneration == generation {
-                    self.magpieListTask = nil
-                    self.loadingMagpieAccounts = false
+                if let self {
+                    self.portalTask = nil
+                    self.openingPortal = false
                 }
             }
             do {
-                let accounts = try await listMagpieAccountsAction()
-                guard !Task.isCancelled, let self, active, magpieListGeneration == generation else { return }
-                magpieAccounts = accounts.map { MagpieAccountRowState(from: $0) }
-                magpieAccountsLoaded = true
-                magpieError = nil
+                try await openOfficialPortalAction(browser)
+            } catch is CancellationError {
+                return
             } catch {
-                guard !Task.isCancelled, let self, active, magpieListGeneration == generation else { return }
-                magpieError =
-                    (error as? MagpieAntigravityQuotaError)?.errorDescription
-                    ?? MagpieAntigravityQuotaError.unavailable.errorDescription
+                guard !Task.isCancelled, let self, active else { return }
+                self.webError =
+                    (error as? AntigravityWebQuotaError)?.errorDescription
+                    ?? AntigravityWebQuotaError.unavailable.errorDescription
             }
         }
     }
 
-    func refreshMagpieAccount(user: String) {
+    func bindCurrentWebAccount() {
+        guard active, !bindingWebAccount else { return }
+        webError = nil
+        if preview {
+            let nextSlot = webAccounts.count
+            if let sample = AntigravityWebAccountBinding(
+                email: "gamma\(nextSlot)@example.com",
+                browser: selectedBrowser,
+                routeURLString: "https://antigravity.google.com/u/\(nextSlot)/")
+            {
+                webAccounts.append(AntigravityWebAccountRowState(binding: sample))
+            }
+            return
+        }
+
+        let browser = selectedBrowser
+        bindGeneration &+= 1
+        let generation = bindGeneration
+        bindingWebAccount = true
+        bindTask?.cancel()
+        bindTask = Task { [weak self, bindCurrentWebPageAction] in
+            defer {
+                if let self, self.bindGeneration == generation {
+                    self.bindTask = nil
+                    self.bindingWebAccount = false
+                }
+            }
+            do {
+                let binding = try await bindCurrentWebPageAction(browser)
+                guard !Task.isCancelled, let self, active, self.bindGeneration == generation else { return }
+                upsertBinding(binding)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, let self, active, self.bindGeneration == generation else { return }
+                self.webError =
+                    (error as? AntigravityWebQuotaError)?.errorDescription
+                    ?? AntigravityWebQuotaError.unavailable.errorDescription
+            }
+        }
+    }
+
+    func removeWebAccount(email: String) {
+        let key = AntigravityOfficialOrigin.normalizeEmail(email)
+        guard let index = webAccounts.firstIndex(where: { $0.normalizedEmail == key }) else { return }
+        var nextAccounts = webAccounts
+        nextAccounts.remove(at: index)
+        if !preview {
+            do {
+                try persistPreferences(preferences(for: nextAccounts))
+            } catch {
+                webError = "移除账号失败：\(error.localizedDescription)"
+                return
+            }
+        }
+        webAccountTasks[key]?.cancel()
+        webAccountTasks[key] = nil
+        webAccountGenerations[key, default: 0] &+= 1
+        webAccounts = nextAccounts
+        webError = nil
+    }
+
+    func refreshWebAccount(email: String) {
         guard active else { return }
-        guard let validatedUser = MagpieAntigravityQuotaClient.validateAccountUser(user) else {
-            magpieError = MagpieAntigravityQuotaError.invalidAccount.errorDescription
-            return
-        }
-        let key = MagpieAntigravityQuotaClient.normalizeAccountUser(validatedUser)
-        guard let index = magpieAccounts.firstIndex(where: { $0.normalizedUser == key }) else {
-            magpieError = MagpieAntigravityQuotaError.invalidAccount.errorDescription
-            return
-        }
+        let key = AntigravityOfficialOrigin.normalizeEmail(email)
+        guard let index = webAccounts.firstIndex(where: { $0.normalizedEmail == key }) else { return }
 
-        magpieError = nil
-        let exactUser = magpieAccounts[index].user
-        let allowedUsers = Set(magpieAccounts.map(\.user))
-        let previousReadAt = magpieAccounts[index].effectiveTimestamp
-        let expectedListGeneration = magpieListGeneration
-
-        magpieAccountTasks[key]?.cancel()
-        magpieAccountGenerations[key, default: 0] &+= 1
-        let requestID = magpieAccountGenerations[key, default: 0]
+        webError = nil
+        let targetBinding = webAccounts[index].binding
+        webAccountTasks[key]?.cancel()
+        webAccountGenerations[key, default: 0] &+= 1
+        let requestID = webAccountGenerations[key, default: 0]
 
         if preview {
-            var updated = magpieAccounts[index]
+            var updated = webAccounts[index]
+            updated.groups = Self.previewRefreshedGroups
             updated.readAt = .now
-            updated.asOf = nil
-            updated.freshness = .recorded
-            updated.cachedReason = nil
+            updated.freshness = .live
             updated.error = nil
             updated.refreshing = false
-            magpieAccounts[index] = updated
+            webAccounts[index] = updated
             return
         }
 
-        magpieAccounts[index].refreshing = true
-        let refreshAction = refreshMagpieAccountAction
-        magpieAccountTasks[key] = Task { [weak self] in
+        webAccounts[index].refreshing = true
+        let refreshAction = refreshWebAccountAction
+        webAccountTasks[key] = Task { [weak self] in
             defer {
-                if let self,
-                    self.magpieListGeneration == expectedListGeneration,
-                    self.magpieAccountGenerations[key] == requestID
-                {
-                    self.magpieAccountTasks[key] = nil
-                    if let currentIndex = self.magpieAccounts.firstIndex(where: { $0.normalizedUser == key }) {
-                        self.magpieAccounts[currentIndex].refreshing = false
+                if let self, self.webAccountGenerations[key] == requestID {
+                    self.webAccountTasks[key] = nil
+                    if let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }) {
+                        self.webAccounts[currentIndex].refreshing = false
                     }
                 }
             }
             do {
-                let result = try await refreshAction(exactUser, allowedUsers, previousReadAt)
+                let reading = try await refreshAction(targetBinding)
                 guard !Task.isCancelled,
                     let self,
                     active,
-                    magpieListGeneration == expectedListGeneration,
-                    magpieAccountGenerations[key] == requestID,
-                    let currentIndex = magpieAccounts.firstIndex(where: { $0.normalizedUser == key })
+                    self.webAccountGenerations[key] == requestID,
+                    let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }),
+                    self.webAccounts[currentIndex].binding == targetBinding
                 else { return }
-                applyRefreshResult(result, expectedKey: key, at: currentIndex)
+                applyWebRefreshResult(reading, expectedBinding: targetBinding, at: currentIndex)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled,
                     let self,
                     active,
-                    magpieListGeneration == expectedListGeneration,
-                    magpieAccountGenerations[key] == requestID,
-                    let currentIndex = magpieAccounts.firstIndex(where: { $0.normalizedUser == key })
+                    self.webAccountGenerations[key] == requestID,
+                    let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }),
+                    self.webAccounts[currentIndex].binding == targetBinding
                 else { return }
                 let message =
-                    (error as? MagpieAntigravityQuotaError)?.errorDescription
-                    ?? MagpieAntigravityQuotaError.unavailable.errorDescription
+                    (error as? AntigravityWebQuotaError)?.errorDescription
+                    ?? AntigravityWebQuotaError.unavailable.errorDescription
                     ?? "账号额度刷新失败"
-                applyRefreshFailure(message, at: currentIndex)
+                applyWebRefreshFailure(message, at: currentIndex)
             }
         }
     }
@@ -271,84 +387,110 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             })
     }
 
-    private func applyRefreshResult(
-        _ result: MagpieAntigravityAccountQuota,
-        expectedKey: String,
+    private func upsertBinding(_ binding: AntigravityWebAccountBinding) {
+        let key = binding.normalizedEmail
+        var nextAccounts = webAccounts
+        var bindingChanged = false
+        if let index = nextAccounts.firstIndex(where: { $0.normalizedEmail == key }) {
+            bindingChanged = nextAccounts[index].binding != binding
+            nextAccounts[index].binding = binding
+            nextAccounts[index].error = nil
+            if bindingChanged {
+                nextAccounts[index].refreshing = false
+            }
+        } else {
+            nextAccounts.append(AntigravityWebAccountRowState(binding: binding))
+        }
+        do {
+            try persistPreferences(preferences(for: nextAccounts))
+        } catch {
+            webError = "保存账号绑定失败：\(error.localizedDescription)"
+            return
+        }
+        if bindingChanged {
+            webAccountTasks[key]?.cancel()
+            webAccountTasks[key] = nil
+            webAccountGenerations[key, default: 0] &+= 1
+        }
+        webAccounts = nextAccounts
+        webError = nil
+    }
+
+    private func applyWebRefreshResult(
+        _ reading: AntigravityWebAccountReading,
+        expectedBinding: AntigravityWebAccountBinding,
         at index: Int
     ) {
-        guard
-            result.provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                == MagpieAntigravityQuotaClient.providerID,
-            result.normalizedUser == expectedKey
+        guard reading.normalizedEmail == expectedBinding.normalizedEmail,
+            reading.browser == expectedBinding.browser,
+            webAccounts[index].binding == expectedBinding
         else {
-            applyRefreshFailure(
-                MagpieAntigravityQuotaError.identityMismatch.errorDescription ?? "返回结果与所选账号不符",
+            applyWebRefreshFailure(
+                AntigravityWebQuotaError.accountMismatch.errorDescription ?? "页面实际登录账号与已绑定邮箱不符",
+                at: index)
+            return
+        }
+        let validGroups = reading.groups.filter { !$0.windows.isEmpty }
+        guard reading.freshness == .live, !validGroups.isEmpty else {
+            applyWebRefreshFailure(
+                AntigravityWebQuotaError.missingQuotaReadings.errorDescription ?? "官网未返回有效额度数字",
                 at: index)
             return
         }
 
-        if let error = result.error, !error.isEmpty {
-            applyRefreshFailure(error, at: index)
+        var row = webAccounts[index]
+        if let existingReadAt = row.readAt, reading.readAt < existingReadAt {
+            applyWebRefreshFailure("已保留较新读数", at: index)
             return
         }
 
-        var row = magpieAccounts[index]
-        if let existingTimestamp = row.effectiveTimestamp,
-            let incomingTimestamp = result.effectiveTimestamp,
-            incomingTimestamp < existingTimestamp
-        {
-            if row.freshness == .live { row.freshness = .cached }
-            row.cachedReason = "已保留较新读数"
-            row.error = nil
-            magpieAccounts[index] = row
-            return
-        }
+        row.groups = validGroups
+        row.readAt = reading.readAt
+        row.freshness = .live
+        row.error = nil
 
-        if result.freshness == .live, let newReadAt = result.readAt,
-            result.windows.contains(where: { !$0.isPlaceholder })
+        if let updatedBinding = AntigravityWebAccountBinding(
+            email: row.email,
+            browser: reading.browser,
+            routeURLString: reading.routeURLString),
+            updatedBinding != row.binding
         {
-            if let existingTimestamp = row.effectiveTimestamp, newReadAt <= existingTimestamp {
-                row.freshness = .cached
-                row.cachedReason = "读数时间未更新"
-                row.error = nil
-                magpieAccounts[index] = row
+            var nextAccounts = webAccounts
+            row.binding = updatedBinding
+            nextAccounts[index] = row
+            if (try? persistPreferences(preferences(for: nextAccounts))) != nil {
+                webAccounts = nextAccounts
                 return
             }
-            row.windows = result.windows
-            row.readAt = newReadAt
-            row.asOf = nil
-            row.freshness = .live
-            row.cachedReason = nil
-            row.error = nil
-            magpieAccounts[index] = row
-            return
+            // 路由更新持久化失败时仍保留本次有效读数与原绑定。
+            row.binding = expectedBinding
         }
-
-        // 缓存或缺乏可信新鲜度时不得标为实时；已有读数则保留原读数和时间。
-        if row.hasUsableReading {
-            row.freshness = .cached
-            row.cachedReason = result.cachedReason ?? "缓存读数"
-            row.error = nil
-            magpieAccounts[index] = row
-            return
-        }
-
-        row.windows = result.windows
-        row.readAt = result.readAt
-        row.asOf = result.asOf
-        row.freshness = .cached
-        row.cachedReason = result.cachedReason ?? "缓存读数"
-        row.error = nil
-        magpieAccounts[index] = row
+        webAccounts[index] = row
     }
 
-    private func applyRefreshFailure(_ message: String, at index: Int) {
-        var row = magpieAccounts[index]
+    private func applyWebRefreshFailure(_ message: String, at index: Int) {
+        var row = webAccounts[index]
         if row.freshness == .live {
             row.freshness = .recorded
         }
         row.error = message
-        magpieAccounts[index] = row
+        webAccounts[index] = row
+    }
+
+    private func currentPreferences() -> AntigravityPreferences {
+        preferences(for: webAccounts)
+    }
+
+    private func preferences(for rows: [AntigravityWebAccountRowState]) -> AntigravityPreferences {
+        AntigravityPreferences(preferredBrowser: selectedBrowser, accounts: rows.map(\.binding))
+    }
+
+    private func refreshAvailableBrowsers() {
+        let installed = detectInstalledBrowsers()
+        availableBrowsers = installed
+        if !installed.isEmpty, !installed.contains(selectedBrowser) {
+            selectedBrowser = installed[0]
+        }
     }
 
     private func clearReadout() {
@@ -357,22 +499,30 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         error = nil
     }
 
-    private func cancelMagpieTasks() {
-        magpieListTask?.cancel()
-        magpieListTask = nil
-        for task in magpieAccountTasks.values {
+    private func cancelWebTasks() {
+        bindGeneration &+= 1
+        bindTask?.cancel()
+        bindTask = nil
+        bindingWebAccount = false
+        portalTask?.cancel()
+        portalTask = nil
+        openingPortal = false
+        for task in webAccountTasks.values {
             task.cancel()
         }
-        magpieAccountTasks.removeAll()
-        magpieAccountGenerations.removeAll()
+        webAccountTasks.removeAll()
+        webAccountGenerations.removeAll()
     }
 
-    private func clearMagpieState() {
-        magpieListGeneration &+= 1
-        magpieAccounts = []
-        magpieAccountsLoaded = false
-        loadingMagpieAccounts = false
-        magpieError = nil
+    private func clearTransientWebState() {
+        webError = nil
+        for index in webAccounts.indices {
+            webAccounts[index].groups = []
+            webAccounts[index].readAt = nil
+            webAccounts[index].freshness = .recorded
+            webAccounts[index].refreshing = false
+            webAccounts[index].error = nil
+        }
     }
 
     private func finishRefresh() {
@@ -395,25 +545,44 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             ]),
     ])
 
-    private static let previewMagpieAccounts: [MagpieAntigravityAccountQuota] = [
+    private static let previewRefreshedGroups: [AntigravityWebQuotaGroup] = [
         .init(
-            user: "alpha@example.com",
-            plan: "Pro",
+            name: "Gemini Models",
             windows: [
-                .init(name: "Gemini 5 小时", remainingFraction: 0.72, resetTime: .now.addingTimeInterval(2 * 3_600)),
-                .init(name: "Claude 5 小时", remainingFraction: 0.45, resetTime: .now.addingTimeInterval(3 * 3_600)),
-            ],
-            readAt: .now.addingTimeInterval(-600),
-            freshness: .recorded),
+                .init(name: "Weekly Limit Remaining", remainingFraction: 0.84, resetHint: "Resets in 4 days"),
+                .init(name: "Five Hour Limit Remaining", remainingFraction: 1.0, resetHint: "Resets in 5 hours"),
+            ]),
         .init(
-            user: "beta@example.com",
-            plan: "Starter",
+            name: "Claude and GPT models",
             windows: [
-                .init(name: "Gemini 5 小时", remainingFraction: nil, resetTime: nil, isPlaceholder: true)
-            ],
-            readAt: nil,
-            freshness: .recorded),
+                .init(name: "Weekly Limit Remaining", remainingFraction: 0.52, resetHint: "Resets in 3 days"),
+                .init(name: "Five Hour Limit Remaining", remainingFraction: 0.0, resetHint: "Resets in 1 hour"),
+            ]),
     ]
+
+    private static let previewWebAccounts: [AntigravityWebAccountRowState] = {
+        var rows: [AntigravityWebAccountRowState] = []
+        if let first = AntigravityWebAccountBinding(
+            email: "alpha@example.com",
+            browser: .chrome,
+            routeURLString: "https://antigravity.google.com/u/0/")
+        {
+            rows.append(
+                AntigravityWebAccountRowState(
+                    binding: first,
+                    groups: previewRefreshedGroups,
+                    readAt: .now.addingTimeInterval(-300),
+                    freshness: .recorded))
+        }
+        if let second = AntigravityWebAccountBinding(
+            email: "beta@example.com",
+            browser: .egoLite,
+            routeURLString: "https://antigravity.google.com/u/1/")
+        {
+            rows.append(AntigravityWebAccountRowState(binding: second))
+        }
+        return rows
+    }()
 }
 
 private struct AntigravitySection: View {
@@ -433,6 +602,10 @@ private struct AntigravitySection: View {
         if model.preview { return "预览数据" }
         guard let readAt = model.readAt else { return "上次读取" }
         return "上次读取 \(readAt.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private var selectableBrowsers: [AntigravityBrowser] {
+        model.availableBrowsers.isEmpty ? AntigravityBrowser.allCases : model.availableBrowsers
     }
 
     var body: some View {
@@ -458,7 +631,7 @@ private struct AntigravitySection: View {
                         if !visibleGroups.isEmpty {
                             Divider()
                         }
-                        magpieAccountsSection
+                        webAccountsSection
                         Divider()
                         Button("打开 Antigravity", action: model.openAntigravity)
                             .buttonStyle(PanelCommandButtonStyle())
@@ -472,137 +645,169 @@ private struct AntigravitySection: View {
         }
     }
 
-    private var magpieAccountsSection: some View {
+    private var webAccountsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                Text("Magpie 账号额度")
+                Text("账号额度")
                     .font(.callout.weight(.medium))
                 Spacer(minLength: 0)
-                Button(model.magpieAccountsLoaded ? "重新加载" : "加载账号", action: model.loadMagpieAccounts)
+                PanelChoiceMenu(title: "选择浏览器", current: model.selectedBrowser.displayName) {
+                    ForEach(selectableBrowsers, id: \.self) { browser in
+                        Button {
+                            model.selectBrowser(browser)
+                        } label: {
+                            if browser == model.selectedBrowser {
+                                Label(browser.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(browser.displayName)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("antigravity.web.browser")
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                Button("打开官网", action: model.openOfficialWebPortal)
                     .buttonStyle(PanelCommandButtonStyle())
-                    .disabled(model.loadingMagpieAccounts)
-                    .accessibilityIdentifier("antigravity.magpie.load")
+                    .disabled(model.openingPortal || model.bindingWebAccount)
+                    .accessibilityIdentifier("antigravity.web.openPortal")
+                Button(model.bindingWebAccount ? "正在绑定…" : "绑定当前页", action: model.bindCurrentWebAccount)
+                    .buttonStyle(PanelCommandButtonStyle())
+                    .disabled(model.bindingWebAccount || model.openingPortal)
+                    .accessibilityIdentifier("antigravity.web.bindCurrent")
+                Spacer(minLength: 0)
             }
 
-            if model.loadingMagpieAccounts {
-                Text("正在读取已登记的 agy-cli 账号…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let magpieError = model.magpieError {
-                Text(magpieError)
+            if let webError = model.webError {
+                Text(webError)
                     .font(.caption)
                     .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            if model.magpieAccountsLoaded, model.magpieAccounts.isEmpty, !model.loadingMagpieAccounts,
-                model.magpieError == nil
-            {
-                Text("未找到已登记的 agy-cli 账号")
+            if model.webAccounts.isEmpty {
+                Text("在所选浏览器打开 antigravity.google.com 登录后点「绑定当前页」")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            ForEach(model.magpieAccounts) { account in
-                magpieAccountRow(account)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(model.webAccounts) { account in
+                    webAccountRow(account)
+                }
             }
         }
     }
 
-    private func magpieAccountRow(_ account: MagpieAccountRowState) -> some View {
+    private func webAccountRow(_ account: AntigravityWebAccountRowState) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(accountTitle(account))
+                    Text(account.email)
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(accountStatus(account))
+                    Text(webAccountStatus(account))
                         .font(.caption)
                         .foregroundStyle(account.error == nil ? Color.secondary : Color.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Button("刷新") {
-                    model.refreshMagpieAccount(user: account.user)
+                    model.refreshWebAccount(email: account.email)
                 }
                 .buttonStyle(PanelCommandButtonStyle())
-                .disabled(account.refreshing || model.loadingMagpieAccounts)
-                .accessibilityIdentifier("antigravity.magpie.refresh.\(account.normalizedUser)")
+                .disabled(account.refreshing || model.bindingWebAccount)
+                .accessibilityIdentifier("antigravity.web.refresh.\(account.normalizedEmail)")
+
+                Button {
+                    model.removeWebAccount(email: account.email)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(account.refreshing)
+                .accessibilityLabel("移除 \(account.email)")
+                .accessibilityIdentifier("antigravity.web.remove.\(account.normalizedEmail)")
             }
 
-            if account.windows.isEmpty {
-                Text("暂无额度读数")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(account.windows.enumerated()), id: \.offset) { _, window in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(window.name.isEmpty ? (window.pool ?? "额度窗口") : window.name)
-                            if !window.isPlaceholder, let reset = window.resetTime {
-                                Text("重置 \(reset.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption)
-                            }
-                        }
+            if account.groups.isEmpty {
+                if account.error == nil && !account.refreshing {
+                    Text("尚未刷新")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        Text(magpieRemaining(window))
-                            .monospacedDigit()
-                            .foregroundStyle(window.isExhausted ? Color.red : Color.primary)
-                    }
-                    .font(.callout)
-                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                ForEach(Array(account.groups.enumerated()), id: \.offset) { _, group in
+                    webQuotaGroup(group)
                 }
             }
         }
-        .padding(.top, 2)
+        .padding(.top, 4)
     }
 
-    private func accountTitle(_ account: MagpieAccountRowState) -> String {
-        if let plan = account.plan, !plan.isEmpty {
-            return "\(account.user) · \(plan)"
+    private func webQuotaGroup(_ group: AntigravityWebQuotaGroup) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(group.name)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(Array(group.windows.enumerated()), id: \.offset) { _, window in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(window.name)
+                        if let resetHint = window.resetHint {
+                            Text(resetHint)
+                                .font(.caption)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Text(webRemaining(window))
+                        .monospacedDigit()
+                        .foregroundStyle(window.isExhausted ? Color.red : Color.primary)
+                }
+                .font(.callout)
+                .accessibilityElement(children: .combine)
+            }
         }
-        return account.user
     }
 
-    private func accountStatus(_ account: MagpieAccountRowState) -> String {
-        if account.refreshing { return "正在刷新…" }
+    private func webAccountStatus(_ account: AntigravityWebAccountRowState) -> String {
+        let routeLabel: String =
+            if let slot = account.slotIndex {
+                "\(account.browser.displayName) · /u/\(slot)/"
+            } else {
+                account.browser.displayName
+            }
+        if account.refreshing {
+            return "\(routeLabel) · 正在刷新…"
+        }
         if let rowError = account.error {
-            if let timestamp = account.effectiveTimestamp {
-                return "\(rowError) · 保留上次读数 \(timestamp.formatted(date: .omitted, time: .shortened))"
+            if let readAt = account.readAt {
+                return "\(rowError) · 保留上次读数 \(readAt.formatted(date: .omitted, time: .shortened))"
             }
             return rowError
         }
         switch account.freshness {
         case .live:
             if let readAt = account.readAt {
-                return "实时 · \(readAt.formatted(date: .omitted, time: .shortened))"
+                return "\(routeLabel) · 实时 · \(readAt.formatted(date: .omitted, time: .shortened))"
             }
-            return "上次读取"
-        case .cached:
-            let prefix = account.cachedReason ?? "缓存读数"
-            if let timestamp = account.effectiveTimestamp {
-                return "\(prefix) · \(timestamp.formatted(date: .omitted, time: .shortened))"
-            }
-            return prefix
+            return routeLabel
         case .recorded:
-            if let timestamp = account.effectiveTimestamp {
-                return "上次读取 \(timestamp.formatted(date: .omitted, time: .shortened))"
+            if let readAt = account.readAt {
+                return "\(routeLabel) · 上次读取 \(readAt.formatted(date: .omitted, time: .shortened))"
             }
-            return "尚未刷新"
+            return routeLabel
         }
     }
 
-    private func magpieRemaining(_ window: MagpieAntigravityQuotaWindow) -> String {
-        if window.isPlaceholder { return "待读取" }
-        if window.isUnlimited { return "无限制" }
-        if window.isExhausted { return "已用尽" }
-        if let fraction = window.remainingFraction {
-            return fraction.formatted(.percent.precision(.fractionLength(0...1)))
-        }
-        if let display = window.displayText, !display.isEmpty { return display }
-        return "未知"
+    private func webRemaining(_ window: AntigravityWebQuotaWindow) -> String {
+        window.remainingFraction.formatted(.percent.precision(.fractionLength(0...1)))
     }
 
     private func quotaGroup(_ group: AntigravityQuotaGroup) -> some View {
