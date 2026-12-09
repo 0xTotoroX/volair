@@ -99,6 +99,15 @@ struct PanelView: View {
                 settingsPage = nil
             }
         }
+        .onReceive(model.statusDestination) { section in
+            if model.orderedOverviewPlugins.contains(section) {
+                settingsPage = nil
+                selectCategory(section.defaultCategory)
+                expandedSection = section
+            } else {
+                settingsPage = .modules
+            }
+        }
     }
 
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View

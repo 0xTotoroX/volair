@@ -1,5 +1,5 @@
 // [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件的发现、编辑与保存回执管道、同步后重读按键配置、统一预设菜单及行内编辑期间的面板保护。
+// [OUTPUT]: 可选插件发现、编辑与保存回执、菜单栏活动、统一预设菜单及行内编辑保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -16,11 +16,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     @Published private(set) var editor: RemoteEditorState?
     @Published private(set) var editorError: String?
     @Published private(set) var actionError: String?
+    @Published private(set) var issue: String?
     @Published private(set) var pending: UUID?
     private var discovery: Task<Void, Never>?
     private var observing = false
     private(set) var face: NSImage?
     var voiceReadiness: (Bool?) -> Void = { _ in }
+    var onActivity: (RemoteActivity) -> Void = { _ in }
+    var onSessionClosed: () -> Void = {}
     var performHostAction: ((RemoteHostAction) throws -> Void)?
     private let preview: Bool
     private var wanted = false
@@ -97,12 +100,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         if !exists {
             voiceReadiness(nil)
             closeSession()
+            if wanted { issue = "遥控器插件不可用，请检查配套应用" }
         } else if wanted {
             launch()
         }
     }
     func activate() {
         wanted = true
+        if !available { issue = "未找到可用的遥控器插件" }
         launch()
     }
     func deactivate() {
@@ -197,7 +202,17 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
                 actionError = nil
             } catch {
                 actionError = error.localizedDescription
+                onActivity(.actionFailed(error.localizedDescription))
             }
+        case .activity(let event):
+            switch event {
+            case .issue(let message):
+                if issue != message { issue = message }
+            case .actionFailed(let message): actionError = message
+            case .shortcutSent: actionError = nil
+            case .recording: break
+            }
+            onActivity(event)
         }
     }
 
@@ -205,12 +220,18 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         editor = nil
         pending = nil
         actionError = nil
+        issue = nil
+        onSessionClosed()
         stopping = child != nil
         try? control?.close()
         control = nil
     }
     private func launch() {
-        guard child == nil, available, Self.trusted(at: url) else { return }
+        guard child == nil, available else { return }
+        guard Self.trusted(at: url) else {
+            issue = "遥控器插件签名验证失败"
+            return
+        }
         if !preview { voiceReadiness(managesVoice ? false : nil) }
         let process = Process()
         let input = Pipe()
@@ -219,6 +240,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         process.arguments = preview ? ["--host-v1", "--preview"] : ["--host-v1"]
         if supportsEditor { process.arguments?.append("--editor-v1") }
         if supportsHostActions { process.arguments?.append("--host-actions-v1") }
+        if !preview { process.arguments?.append("--status-feedback-v1") }
         if !preview, managesVoice { process.arguments?.append("--voice-status-v1") }
         process.standardInput = input
         process.standardOutput = output
@@ -229,6 +251,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
                 self.child = nil
                 self.pending = nil
                 self.editor = nil
+                self.onSessionClosed()
                 if self.observing { self.editorError = "插件已退出，请重新连接。" }
                 try? self.control?.close()
                 self.control = nil
@@ -237,6 +260,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
                     self.launch()
                 } else if self.wanted && self.available {
                     self.status = "插件已退出"
+                    self.issue = "遥控器插件已退出，请重新连接"
                     self.voiceReadiness(self.managesVoice ? false : nil)
                 }
             }
@@ -244,12 +268,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         do { try process.run() } catch {
             status = "插件启动失败"
             editorError = status
+            issue = status
             return
         }
         child = process
         control = input.fileHandleForWriting
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         status = "正在连接"
+        issue = nil
         if observing && supportsEditor {
             editorError = nil
             send(.observe)
@@ -299,7 +325,7 @@ struct RemoteRow: View {
         let editor = plugin.editor
         let applications = editor?.profile.applications ?? [:]
         let active = editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
-        let status = [plugin.actionError ?? plugin.status, editor?.batteryLabel]
+        let status = [plugin.issue ?? plugin.actionError ?? plugin.status, editor?.batteryLabel]
             .compactMap { $0 }.joined(separator: " · ")
         let editingName = appID.flatMap { applications[$0]?.name } ?? "默认方案"
         let profileStatus =
@@ -307,7 +333,7 @@ struct RemoteRow: View {
         return VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: "遥控器", symbol: PluginID.remote.symbol, status: status,
-                statusColor: plugin.actionError == nil ? .secondary : .red,
+                statusColor: plugin.issue == nil && plugin.actionError == nil ? .secondary : .red,
                 value: profileStatus,
                 summaryIdentifier: "remote.open",
                 accessibilityValue: [status, profileStatus, expanded ? "已展开" : "已收起"]

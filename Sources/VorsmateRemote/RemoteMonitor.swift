@@ -1,5 +1,5 @@
 // [INPUT]: RC003 专用 HID 管理器、系统安全输入状态、设备映射租约与蓝牙语音连接。
-// [OUTPUT]: 实际按键、蓝牙状态、电量与独立的单次动作派发。
+// [OUTPUT]: 实际按键、蓝牙状态、电量、独立的动作派发和菜单栏活动回执。
 // [POS]: 主运行循环串行处理报告；安全输入时中止手势并交还原生音量键。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -14,6 +14,8 @@ final class RemoteMonitor: ObservableObject {
     @Published private(set) var sent = 0
     @Published private(set) var needsPermission = false
     var report: (String) -> Void = { _ in }
+    var activity: (RemoteActivity) -> Void = { _ in }
+    private var currentIssue: String?
     var performHostAction: (@MainActor (RemoteHostAction) throws -> Void)?
     var onActiveProfileChanged: ((String) -> Void)?
     private var lastReportedProfileName: String?
@@ -79,6 +81,8 @@ final class RemoteMonitor: ObservableObject {
             self?.voicePressed = down
             self?.updateHighlight()
         }
+        voice.recordingChanged = { [weak self] recording in self?.activity(.recording(recording)) }
+        voice.captureFailed = { [weak self] message in self?.activity(.actionFailed(message)) }
         if CommandLine.arguments.contains("--verify") {
             voice.receipt = { [weak self] count, peak in self?.report("voiceSamples=\(count) peak=\(peak)") }
         }
@@ -248,7 +252,7 @@ final class RemoteMonitor: ObservableObject {
             try lease.lock()
             locked = true
         } catch {
-            update(error.localizedDescription)
+            update(error.localizedDescription, issue: true)
             return
         }
         let events = NSWorkspace.shared.notificationCenter
@@ -263,7 +267,12 @@ final class RemoteMonitor: ObservableObject {
         self.timer = timer
     }
 
-    private func update(_ message: String) {
+    private func update(_ message: String, issue: Bool = false) {
+        let problem = issue ? message : nil
+        if currentIssue != problem {
+            currentIssue = problem
+            activity(.issue(problem))
+        }
         guard status != message else { return }
         status = message
         report(message)
@@ -278,7 +287,7 @@ final class RemoteMonitor: ObservableObject {
         tick()
     }
 
-    private func idle(_ message: String, external: Bool = false) {
+    private func idle(_ message: String, external: Bool = false, issue: Bool = false) {
         voice.stop()
         voiceState(message, external ? "external" : "offline")
         sourceID = nil
@@ -291,8 +300,8 @@ final class RemoteMonitor: ObservableObject {
         }
         do {
             try lease.recover()
-            update(message)
-        } catch { update(error.localizedDescription) }
+            update(message, issue: issue)
+        } catch { update(error.localizedDescription, issue: true) }
     }
 
     @objc private func willSleep() {
@@ -331,16 +340,16 @@ final class RemoteMonitor: ObservableObject {
         guard locked && !sleeping else { return }
         refreshFrontmost()
         if let profileError {
-            idle("无法读取按键配置：\(profileError)")
+            idle("无法读取按键配置：\(profileError)", issue: true)
             return
         }
         if competing {
-            idle("请先退出 SayAll，再接管遥控器", external: true)
+            idle("请先退出 SayAll，再接管遥控器", external: true, issue: true)
             return
         }
         needsPermission = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted
         if needsPermission {
-            idle("需要输入监控权限")
+            idle("需要输入监控权限", issue: true)
             return
         }
         if manager == nil {
@@ -355,7 +364,7 @@ final class RemoteMonitor: ObservableObject {
                         guard let current = monitor.sourceID, RemoteMonitor.registryID(device) == current else {
                             return
                         }
-                        monitor.voice.stop()
+                        monitor.voice.stop(interruption: "遥控器麦克风已断开")
                         monitor.voiceState("遥控器麦克风已断开", "offline")
                         monitor.sourceID = nil
                         monitor.resetPressed()
@@ -363,7 +372,7 @@ final class RemoteMonitor: ObservableObject {
                         do {
                             try monitor.lease.recover()
                             monitor.update("等待遥控器连接")
-                        } catch { monitor.update(error.localizedDescription) }
+                        } catch { monitor.update(error.localizedDescription, issue: true) }
                     }
                 }, Unmanaged.passUnretained(self).toOpaque())
             IOHIDManagerRegisterInputReportWithTimeStampCallback(
@@ -386,7 +395,7 @@ final class RemoteMonitor: ObservableObject {
             IOHIDManagerScheduleWithRunLoop(hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
             manager = hid
             guard IOHIDManagerOpen(hid, 0) == kIOReturnSuccess else {
-                idle("无法打开遥控器，请检查输入监控权限")
+                idle("无法打开遥控器，请检查输入监控权限", issue: true)
                 return
             }
         }
@@ -399,14 +408,14 @@ final class RemoteMonitor: ObservableObject {
             sourceID = nil
             cancelGestures()
             do { try lease.recover() } catch {
-                update(error.localizedDescription)
+                update(error.localizedDescription, issue: true)
                 return
             }
         }
         guard let current, let only else {
-            voice.stop()
+            voice.stop(interruption: "遥控器麦克风已断开")
             voiceState("等待遥控器连接", "offline")
-            update(devices.isEmpty ? "等待遥控器连接" : "请只连接一只 RC003")
+            update(devices.isEmpty ? "等待遥控器连接" : "请只连接一只 RC003", issue: !devices.isEmpty)
             return
         }
         let unique = IOHIDDeviceGetProperty(only, "PhysicalDeviceUniqueID" as CFString) as? String
@@ -440,7 +449,7 @@ final class RemoteMonitor: ObservableObject {
             activeMap = desired
             sourceID = current
             update(keyboardStatus)
-        } catch { update(error.localizedDescription) }
+        } catch { update(error.localizedDescription, issue: true) }
     }
 
     private static func registryID(_ device: IOHIDDevice) -> UInt64? {
@@ -543,6 +552,7 @@ final class RemoteMonitor: ObservableObject {
                         feedback = nil
                         lastGesture = "\(stroke.button.name) · \(stroke.gesture.name)"
                         sent += 1
+                        if action.kind == .typeless && !stroke.repeated { activity(.shortcutSent) }
                     }
                 } catch is CancellationError {
                     if current == generation {
@@ -551,6 +561,7 @@ final class RemoteMonitor: ObservableObject {
                 } catch {
                     if current == generation {
                         feedback = error.localizedDescription
+                        activity(.actionFailed(error.localizedDescription))
                         cancelGestures()
                     }
                 }

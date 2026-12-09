@@ -39,6 +39,8 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     var status: (String, Bool) -> Void = { _, _ in }
     var batteryChanged: (Int?) -> Void = { _ in }
     var keyPressed: (Bool) -> Void = { _ in }
+    var recordingChanged: (Bool) -> Void = { _ in }
+    var captureFailed: (String) -> Void = { _ in }
     var receipt: ((Int, Int) -> Void)?
 
     override init() {
@@ -93,8 +95,10 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         peripheral.readValue(for: level)
     }
 
-    func stop() {
+    func stop(interruption: String? = nil) {
+        let interrupted = voiceDeadline != nil
         clearPeer()
+        if interrupted, let interruption { captureFailed(interruption) }
         central?.delegate = nil
         central = nil
         deviceIdentity = nil
@@ -103,6 +107,7 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     }
 
     private func clearPeer() {
+        if samples > 0 { recordingChanged(false) }
         keyFallback?.cancel()
         keyFallback = nil
         if opening || receiving {
@@ -136,9 +141,11 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
     }
     private func reset(_ message: String) {
         log.notice("Reset: \(message, privacy: .public); samples=\(self.samples)")
+        let interrupted = voiceDeadline != nil
         clearPeer()
         retryAfter = now + 3
         status(message, false)
+        if interrupted { captureFailed(message) }
     }
     func centralManagerDidUpdateState(_ manager: CBCentralManager) {
         guard manager === central else { return }
@@ -248,7 +255,13 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 self.keyFallback = nil
-                if self.press.needsOpen { self.openMicrophone(from: "HID") }
+                if self.press.needsOpen {
+                    if self.version == nil {
+                        self.captureFailed("遥控器麦克风尚未就绪")
+                    } else {
+                        self.openMicrophone(from: "HID")
+                    }
+                }
             }
         } else {
             keyFallback = Task { [weak self] in
@@ -294,11 +307,13 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         } else if characteristic === audio, voiceDeadline != nil, !value.isEmpty, value.count <= 512 {
             if !receiving { begin() }
             let pcm = decoder.decode(value)
+            guard !pcm.isEmpty else { return }
             do {
                 try output.write(pcm)
                 if samples == 0 {
                     log.notice("First PCM delivered to the audio queue")
                     status("遥控器麦克风正在收音", true)
+                    recordingChanged(true)
                 }
                 voiceDeadline?.receivedPacket(at: now)
                 samples += pcm.count
@@ -326,6 +341,11 @@ final class RemoteVoiceLink: NSObject, @preconcurrency CBCentralManagerDelegate,
         samples = 0
         peak = 0
         status("遥控器麦克风就绪", true)
+        if count > 0 {
+            recordingChanged(false)
+        } else {
+            captureFailed("未收到遥控器语音")
+        }
         receipt?(count, level)
     }
 

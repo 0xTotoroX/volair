@@ -45,6 +45,9 @@ final class RemoteApp: NSObject, NSApplicationDelegate {
                     try FileHandle.standardOutput.write(contentsOf: data)
                 }
             }
+            if CommandLine.arguments.contains("--status-feedback-v1") {
+                monitor.activity = { [weak self] event in self?.reply(.activity(event)) }
+            }
             monitor.onActiveProfileChanged = { [weak self] name in
                 let sanitized =
                     name

@@ -15,6 +15,9 @@ struct PreviewOptions {
     var dark: Bool { flags.contains("--preview-dark") }
     var light: Bool { flags.contains("--preview-light") }
     var popover: Bool { flags.contains("--preview-popover") }
+    var statusRecording: Bool { popover && flags.contains("--preview-status-recording") }
+    var statusFailure: Bool { popover && flags.contains("--preview-status-failure") }
+    var statusPower: Bool { popover && flags.contains("--preview-status-power") }
     var longList: Bool { flags.contains("--preview-long-list") }
     var offlineTasks: Bool { flags.contains("--preview-tasks-offline") }
     var translationWindow: Bool { flags.contains("--preview-translate-window") }
