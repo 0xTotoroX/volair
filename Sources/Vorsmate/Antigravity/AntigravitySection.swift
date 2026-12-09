@@ -1,5 +1,5 @@
-// [INPUT]: 本机 Antigravity CLI 当前登录额度、原生浏览器官方网页逐账号额度适配器、持久化绑定配置与内存预览。
-// [OUTPUT]: 工具页按账号展示剩余额度，提供逐行刷新、本机读数与绑定管理。
+// [INPUT]: 本机邮箱清单、官网逐账号额度适配器与内存预览。
+// [OUTPUT]: 工具页按账号展示剩余额度，支持直接添加邮箱、逐行刷新和移除账号。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -8,32 +8,25 @@ import VorsmateCore
 import VorsmateSystem
 
 struct AntigravityWebAccountRowState: Identifiable, Equatable {
-    var id: String { binding.normalizedEmail }
-    var binding: AntigravityWebAccountBinding
+    var id: String { account.id }
+    var account: AntigravityAccount
     var groups: [AntigravityWebQuotaGroup]
     var readAt: Date?
     var freshness: AntigravityWebQuotaFreshness
     var refreshing: Bool
     var error: String?
 
-    var email: String { binding.email }
-    var normalizedEmail: String { binding.normalizedEmail }
-    var browser: AntigravityBrowser { binding.browser }
-    var slotIndex: Int? { binding.slotIndex }
-
-    var hasUsableReading: Bool {
-        groups.contains { !$0.windows.isEmpty }
-    }
+    var email: String { account.email }
 
     init(
-        binding: AntigravityWebAccountBinding,
+        account: AntigravityAccount,
         groups: [AntigravityWebQuotaGroup] = [],
         readAt: Date? = nil,
         freshness: AntigravityWebQuotaFreshness = .recorded,
         refreshing: Bool = false,
         error: String? = nil
     ) {
-        self.binding = binding
+        self.account = account
         self.groups = groups
         self.readAt = readAt
         self.freshness = freshness
@@ -44,246 +37,74 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
-    typealias ReadCurrentQuota = @Sendable () async throws -> AntigravityQuotaSnapshot
-    typealias DetectInstalledBrowsers = @Sendable () -> [AntigravityBrowser]
-    typealias OpenOfficialPortal = @Sendable (AntigravityBrowser) async throws -> Void
-    typealias BindCurrentWebPage = @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding
-    typealias RefreshWebAccount =
-        @Sendable (AntigravityWebAccountBinding) async throws -> AntigravityWebAccountReading
+    typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityWebAccountReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
 
     let id = PluginID.antigravity
     let preview: Bool
 
-    @Published private(set) var snapshot: AntigravityQuotaSnapshot?
-    @Published private(set) var readAt: Date?
-    @Published private(set) var error: String?
-    @Published private(set) var refreshing = false
-
-    @Published private(set) var availableBrowsers: [AntigravityBrowser]
-    @Published private(set) var selectedBrowser: AntigravityBrowser
     @Published private(set) var webAccounts: [AntigravityWebAccountRowState]
-    @Published private(set) var bindingWebAccount = false
-    @Published private(set) var openingPortal = false
     @Published private(set) var webError: String?
 
-    private let read: ReadCurrentQuota
-    private let detectInstalledBrowsers: DetectInstalledBrowsers
-    private let openOfficialPortalAction: OpenOfficialPortal
-    private let bindCurrentWebPageAction: BindCurrentWebPage
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
 
     private var active = false
-    private var task: Task<Void, Never>?
-    private var bindTask: Task<Void, Never>?
-    private var portalTask: Task<Void, Never>?
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
-    private var webAccountGenerations: [String: UInt64] = [:]
-    private var bindGeneration: UInt64 = 0
-
+    private var webRequestIDs: [String: UUID] = [:]
     init(
         preview: Bool,
-        preloadPreviewSnapshot: Bool,
         preferences: AntigravityPreferences = AntigravityPreferences(),
         persistPreferences: @escaping PersistPreferences = { _ in },
-        read: @escaping ReadCurrentQuota = {
-            try await AntigravityQuotaClient().read()
-        },
-        detectInstalledBrowsers: @escaping DetectInstalledBrowsers = {
-            AntigravityWebQuotaClient().installedBrowsers()
-        },
-        openOfficialPortal: @escaping OpenOfficialPortal = { browser in
-            try await AntigravityWebQuotaClient().openOfficialPortal(in: browser)
-        },
-        bindCurrentWebPage: @escaping BindCurrentWebPage = { browser in
-            try await AntigravityWebQuotaClient().bindCurrentPage(in: browser)
-        },
-        refreshWebAccount: @escaping RefreshWebAccount = { binding in
-            try await AntigravityWebQuotaClient().refreshAccount(binding)
+        refreshWebAccount: @escaping RefreshWebAccount = { account in
+            try await AntigravityWebQuotaClient().refreshQuota(for: account)
         }
     ) {
         self.preview = preview
         self.persistPreferences = persistPreferences
-        self.read = read
-        self.detectInstalledBrowsers = detectInstalledBrowsers
-        self.openOfficialPortalAction = openOfficialPortal
-        self.bindCurrentWebPageAction = bindCurrentWebPage
         self.refreshWebAccountAction = refreshWebAccount
-
-        let browsers: [AntigravityBrowser] = preview ? [.chrome, .egoLite] : detectInstalledBrowsers()
-        self.availableBrowsers = browsers
-        if browsers.contains(preferences.preferredBrowser) {
-            self.selectedBrowser = preferences.preferredBrowser
-        } else {
-            self.selectedBrowser = browsers.first ?? preferences.preferredBrowser
-        }
-
-        if preview {
-            self.webAccounts = Self.previewWebAccounts
-            if preloadPreviewSnapshot {
-                self.snapshot = Self.sample
-            }
-        } else {
-            self.webAccounts = preferences.accounts.map { AntigravityWebAccountRowState(binding: $0) }
-        }
+        self.webAccounts = preview ? Self.previewWebAccounts : preferences.accounts.map { .init(account: $0) }
     }
 
-    func activate() {
-        active = true
-        if !preview {
-            refreshAvailableBrowsers()
-        }
-    }
+    func activate() { active = true }
 
     func deactivate() {
         active = false
-        task?.cancel()
-        task = nil
         cancelWebTasks()
-        clearReadout()
         clearTransientWebState()
-    }
-
-    func panelDidChangeVisibility(_ visible: Bool) {
-        guard active, visible, !preview else { return }
-        refreshAvailableBrowsers()
     }
 
     func reloadPreferences(_ preferences: AntigravityPreferences) {
         guard !preview else { return }
         cancelWebTasks()
-        refreshAvailableBrowsers()
-        if availableBrowsers.isEmpty || availableBrowsers.contains(preferences.preferredBrowser) {
-            selectedBrowser = preferences.preferredBrowser
-        } else if let first = availableBrowsers.first {
-            selectedBrowser = first
-        }
-        let existingByEmail = Dictionary(
-            uniqueKeysWithValues: webAccounts.map { ($0.normalizedEmail, $0) })
-        webAccounts = preferences.accounts.map { binding in
-            if var existing = existingByEmail[binding.normalizedEmail] {
-                existing.binding = binding
-                existing.refreshing = false
-                return existing
-            }
-            return AntigravityWebAccountRowState(binding: binding)
+        let previous = Dictionary(uniqueKeysWithValues: webAccounts.map { ($0.id, $0) })
+        webAccounts = preferences.accounts.map { account in
+            guard var row = previous[account.id] else { return .init(account: account) }
+            row.account = account
+            row.refreshing = false
+            return row
         }
         webError = nil
     }
 
-    func selectBrowser(_ browser: AntigravityBrowser) {
-        guard selectedBrowser != browser else { return }
-        let previous = selectedBrowser
-        selectedBrowser = browser
-        webError = nil
-        if !preview {
-            do {
-                try persistPreferences(currentPreferences())
-            } catch {
-                selectedBrowser = previous
-                webError = "保存浏览器选择失败：\(error.localizedDescription)"
-            }
-        }
-    }
-
-    func refresh() {
-        guard active, task == nil else { return }
-        clearReadout()
-        if preview {
-            snapshot = Self.sample
-            return
-        }
-
-        refreshing = true
-        task = Task { [weak self, read] in
-            defer { self?.finishRefresh() }
-            do {
-                let result = try await read()
-                guard !Task.isCancelled, let self, active else { return }
-                snapshot = result
-                readAt = .now
-            } catch {
-                guard !Task.isCancelled, let self, active else { return }
-                self.error =
-                    (error as? AntigravityQuotaError)?.errorDescription
-                    ?? AntigravityQuotaError.unavailable.errorDescription
-            }
-        }
-    }
-
-    func openOfficialWebPortal() {
-        guard active, !openingPortal else { return }
-        webError = nil
-        if preview { return }
-        let browser = selectedBrowser
-        openingPortal = true
-        portalTask?.cancel()
-        portalTask = Task { [weak self, openOfficialPortalAction] in
-            defer {
-                if let self {
-                    self.portalTask = nil
-                    self.openingPortal = false
-                }
-            }
-            do {
-                try await openOfficialPortalAction(browser)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled, let self, active else { return }
-                self.webError =
-                    (error as? AntigravityWebQuotaError)?.errorDescription
-                    ?? AntigravityWebQuotaError.unavailable.errorDescription
-            }
-        }
-    }
-
-    func bindCurrentWebAccount() {
-        guard active, !bindingWebAccount else { return }
-        webError = nil
-        if preview {
-            let nextSlot = webAccounts.count
-            if let sample = AntigravityWebAccountBinding(
-                email: "gamma\(nextSlot)@example.com",
-                browser: selectedBrowser,
-                routeURLString: "https://antigravity.google.com/u/\(nextSlot)/")
-            {
-                webAccounts.append(AntigravityWebAccountRowState(binding: sample))
-            }
-            return
-        }
-
-        let browser = selectedBrowser
-        bindGeneration &+= 1
-        let generation = bindGeneration
-        bindingWebAccount = true
-        bindTask?.cancel()
-        bindTask = Task { [weak self, bindCurrentWebPageAction] in
-            defer {
-                if let self, self.bindGeneration == generation {
-                    self.bindTask = nil
-                    self.bindingWebAccount = false
-                }
-            }
-            do {
-                let binding = try await bindCurrentWebPageAction(browser)
-                guard !Task.isCancelled, let self, active, self.bindGeneration == generation else { return }
-                upsertBinding(binding)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled, let self, active, self.bindGeneration == generation else { return }
-                self.webError =
-                    (error as? AntigravityWebQuotaError)?.errorDescription
-                    ?? AntigravityWebQuotaError.unavailable.errorDescription
-            }
+    /// 添加成功即存入本机，登录状态只影响后续额度读取。
+    func addAccount(email: String) -> String? {
+        guard let account = AntigravityAccount(email: email) else { return "请输入完整邮箱地址" }
+        guard !webAccounts.contains(where: { $0.id == account.id }) else { return "这个账号已经添加" }
+        let next = webAccounts + [AntigravityWebAccountRowState(account: account)]
+        do {
+            if !preview { try persistPreferences(preferences(for: next)) }
+            webAccounts = next
+            webError = nil
+            return nil
+        } catch {
+            return "保存账号失败：\(error.localizedDescription)"
         }
     }
 
     func removeWebAccount(email: String) {
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
-        guard let index = webAccounts.firstIndex(where: { $0.normalizedEmail == key }) else { return }
+        guard let index = webAccounts.firstIndex(where: { $0.id == key }) else { return }
         var nextAccounts = webAccounts
         nextAccounts.remove(at: index)
         if !preview {
@@ -296,7 +117,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
         webAccountTasks[key]?.cancel()
         webAccountTasks[key] = nil
-        webAccountGenerations[key, default: 0] &+= 1
+        webRequestIDs[key] = nil
         webAccounts = nextAccounts
         webError = nil
     }
@@ -304,13 +125,13 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     func refreshWebAccount(email: String) {
         guard active else { return }
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
-        guard let index = webAccounts.firstIndex(where: { $0.normalizedEmail == key }) else { return }
+        guard let index = webAccounts.firstIndex(where: { $0.id == key }) else { return }
 
         webError = nil
-        let targetBinding = webAccounts[index].binding
+        let targetAccount = webAccounts[index].account
         webAccountTasks[key]?.cancel()
-        webAccountGenerations[key, default: 0] &+= 1
-        let requestID = webAccountGenerations[key, default: 0]
+        let requestID = UUID()
+        webRequestIDs[key] = requestID
 
         if preview {
             var updated = webAccounts[index]
@@ -327,32 +148,33 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         let refreshAction = refreshWebAccountAction
         webAccountTasks[key] = Task { [weak self] in
             defer {
-                if let self, self.webAccountGenerations[key] == requestID {
+                if let self, self.webRequestIDs[key] == requestID {
                     self.webAccountTasks[key] = nil
-                    if let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }) {
+                    self.webRequestIDs[key] = nil
+                    if let currentIndex = self.webAccounts.firstIndex(where: { $0.id == key }) {
                         self.webAccounts[currentIndex].refreshing = false
                     }
                 }
             }
             do {
-                let reading = try await refreshAction(targetBinding)
+                let reading = try await refreshAction(targetAccount)
                 guard !Task.isCancelled,
                     let self,
                     active,
-                    self.webAccountGenerations[key] == requestID,
-                    let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }),
-                    self.webAccounts[currentIndex].binding == targetBinding
+                    self.webRequestIDs[key] == requestID,
+                    let currentIndex = self.webAccounts.firstIndex(where: { $0.id == key }),
+                    self.webAccounts[currentIndex].account == targetAccount
                 else { return }
-                applyWebRefreshResult(reading, expectedBinding: targetBinding, at: currentIndex)
+                applyWebRefreshResult(reading, expectedAccount: targetAccount, at: currentIndex)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled,
                     let self,
                     active,
-                    self.webAccountGenerations[key] == requestID,
-                    let currentIndex = self.webAccounts.firstIndex(where: { $0.normalizedEmail == key }),
-                    self.webAccounts[currentIndex].binding == targetBinding
+                    self.webRequestIDs[key] == requestID,
+                    let currentIndex = self.webAccounts.firstIndex(where: { $0.id == key }),
+                    self.webAccounts[currentIndex].account == targetAccount
                 else { return }
                 let message =
                     (error as? AntigravityWebQuotaError)?.errorDescription
@@ -363,71 +185,30 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-    func openAntigravity() {
-        guard active, !preview else { return }
-        let workspace = NSWorkspace.shared
-        guard let appURL = workspace.urlForApplication(withBundleIdentifier: "com.google.antigravity") else {
-            webError = "未安装 Antigravity 桌面版"
-            return
-        }
-        if workspace.open(appURL) {
-            webError = nil
-            task?.cancel()
-            clearReadout()
-        } else {
-            webError = "无法打开 Antigravity"
-        }
-    }
-
     var registration: PanelPluginRegistration {
         PanelPluginRegistration(
-            plugin: self, changes: objectWillChange, indicator: { self.error == nil ? .none : .error },
+            plugin: self, changes: objectWillChange,
+            indicator: { self.webError == nil && !self.webAccounts.contains { $0.error != nil } ? .none : .error },
             row: { context in
-                AntigravitySection(model: self, expanded: context.expanded)
-                    .disabled(!context.configurationAvailable)
+                AntigravitySection(
+                    model: self, expanded: context.expanded, protectInteraction: context.protectInteraction
+                )
+                .disabled(!context.configurationAvailable)
             })
-    }
-
-    private func upsertBinding(_ binding: AntigravityWebAccountBinding) {
-        let key = binding.normalizedEmail
-        var nextAccounts = webAccounts
-        var bindingChanged = false
-        if let index = nextAccounts.firstIndex(where: { $0.normalizedEmail == key }) {
-            bindingChanged = nextAccounts[index].binding != binding
-            nextAccounts[index].binding = binding
-            nextAccounts[index].error = nil
-            if bindingChanged {
-                nextAccounts[index].refreshing = false
-            }
-        } else {
-            nextAccounts.append(AntigravityWebAccountRowState(binding: binding))
-        }
-        do {
-            try persistPreferences(preferences(for: nextAccounts))
-        } catch {
-            webError = "保存账号绑定失败：\(error.localizedDescription)"
-            return
-        }
-        if bindingChanged {
-            webAccountTasks[key]?.cancel()
-            webAccountTasks[key] = nil
-            webAccountGenerations[key, default: 0] &+= 1
-        }
-        webAccounts = nextAccounts
-        webError = nil
     }
 
     private func applyWebRefreshResult(
         _ reading: AntigravityWebAccountReading,
-        expectedBinding: AntigravityWebAccountBinding,
+        expectedAccount: AntigravityAccount,
         at index: Int
     ) {
-        guard reading.normalizedEmail == expectedBinding.normalizedEmail,
-            reading.browser == expectedBinding.browser,
-            webAccounts[index].binding == expectedBinding
+        guard reading.normalizedEmail == expectedAccount.email,
+            let verified = AntigravityWebAccountBinding(
+                email: reading.email, browser: reading.browser, routeURLString: reading.routeURLString),
+            webAccounts[index].account == expectedAccount
         else {
             applyWebRefreshFailure(
-                AntigravityWebQuotaError.accountMismatch.errorDescription ?? "页面实际登录账号与已绑定邮箱不符",
+                AntigravityWebQuotaError.accountMismatch.errorDescription ?? "官网当前登录的邮箱与此账号不符",
                 at: index)
             return
         }
@@ -450,21 +231,17 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         row.freshness = .live
         row.error = nil
 
-        if let updatedBinding = AntigravityWebAccountBinding(
-            email: row.email,
-            browser: reading.browser,
-            routeURLString: reading.routeURLString),
-            updatedBinding != row.binding
-        {
+        let verifiedAccount = AntigravityAccount(source: verified)
+        if verifiedAccount != expectedAccount {
             var nextAccounts = webAccounts
-            row.binding = updatedBinding
+            row.account = verifiedAccount
             nextAccounts[index] = row
-            if (try? persistPreferences(preferences(for: nextAccounts))) != nil {
-                webAccounts = nextAccounts
-                return
+            do {
+                try persistPreferences(preferences(for: nextAccounts))
+            } catch {
+                row.account = expectedAccount
+                webError = "额度已刷新，保存官网位置失败：\(error.localizedDescription)"
             }
-            // 路由更新持久化失败时仍保留本次有效读数与原绑定。
-            row.binding = expectedBinding
         }
         webAccounts[index] = row
     }
@@ -478,41 +255,16 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         webAccounts[index] = row
     }
 
-    private func currentPreferences() -> AntigravityPreferences {
-        preferences(for: webAccounts)
-    }
-
     private func preferences(for rows: [AntigravityWebAccountRowState]) -> AntigravityPreferences {
-        AntigravityPreferences(preferredBrowser: selectedBrowser, accounts: rows.map(\.binding))
-    }
-
-    private func refreshAvailableBrowsers() {
-        let installed = detectInstalledBrowsers()
-        availableBrowsers = installed
-        if !installed.isEmpty, !installed.contains(selectedBrowser) {
-            selectedBrowser = installed[0]
-        }
-    }
-
-    private func clearReadout() {
-        snapshot = nil
-        readAt = nil
-        error = nil
+        AntigravityPreferences(accounts: rows.map(\.account))
     }
 
     private func cancelWebTasks() {
-        bindGeneration &+= 1
-        bindTask?.cancel()
-        bindTask = nil
-        bindingWebAccount = false
-        portalTask?.cancel()
-        portalTask = nil
-        openingPortal = false
         for task in webAccountTasks.values {
             task.cancel()
         }
         webAccountTasks.removeAll()
-        webAccountGenerations.removeAll()
+        webRequestIDs.removeAll()
     }
 
     private func clearTransientWebState() {
@@ -525,26 +277,6 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             webAccounts[index].error = nil
         }
     }
-
-    private func finishRefresh() {
-        task = nil
-        refreshing = false
-    }
-
-    private static let sample = AntigravityQuotaSnapshot(groups: [
-        .init(
-            name: "Gemini",
-            buckets: [
-                .init(name: "5 小时", remainingFraction: 0.64, resetTime: .now.addingTimeInterval(2 * 3_600)),
-                .init(name: "每周", remainingFraction: 0.82, resetTime: .now.addingTimeInterval(4 * 86_400)),
-            ]),
-        .init(
-            name: "Claude 和 GPT",
-            buckets: [
-                .init(name: "5 小时", remainingFraction: 0, resetTime: .now.addingTimeInterval(3 * 3_600)),
-                .init(name: "每周", remainingFraction: nil, remainingCount: 18, resetTime: nil),
-            ]),
-    ])
 
     private static let previewRefreshedGroups: [AntigravityWebQuotaGroup] = [
         .init(
@@ -570,7 +302,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         {
             rows.append(
                 AntigravityWebAccountRowState(
-                    binding: first,
+                    account: AntigravityAccount(source: first),
                     groups: previewRefreshedGroups,
                     readAt: .now.addingTimeInterval(-300),
                     freshness: .recorded))
@@ -580,7 +312,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             browser: .egoLite,
             routeURLString: "https://antigravity.google.com/u/1/")
         {
-            rows.append(AntigravityWebAccountRowState(binding: second))
+            rows.append(AntigravityWebAccountRowState(account: AntigravityAccount(source: second)))
         }
         return rows
     }()
@@ -590,39 +322,36 @@ private struct AntigravitySection: View {
     @ObservedObject var model: AntigravityModel
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
-    @State private var showingLocalQuota = false
-
-    private var showingAccounts: Bool { !showingLocalQuota && !model.webAccounts.isEmpty }
-
-    private var visibleError: String? {
-        if let error = model.webError { return error }
-        if !showingAccounts { return model.error }
-        return model.webAccounts.first(where: { $0.error != nil }).map { "\($0.email) 刷新失败" }
-    }
+    let protectInteraction: (Bool) -> Void
+    @State private var adding = false
+    @State private var draft = ""
+    @State private var addError: String?
+    @FocusState private var emailFocused: Bool
 
     private var summary: String {
-        if let visibleError { return visibleError }
-        if model.bindingWebAccount { return "正在绑定账号…" }
-        if model.openingPortal { return "正在打开官网…" }
-        if showingAccounts {
-            if model.webAccounts.contains(where: \.refreshing) { return "正在刷新账号额度…" }
-            return model.webAccounts.count == 1 ? model.webAccounts[0].email : "\(model.webAccounts.count) 个账号"
-        }
-        if model.refreshing { return "正在读取本机额度…" }
-        if let readAt = model.readAt { return "本机额度 · \(time(readAt))" }
-        return model.snapshot == nil ? "" : "本机额度"
+        if let error = model.webError { return error }
+        if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
+        if let failed = model.webAccounts.first(where: { $0.error != nil }) { return "\(failed.email) 额度暂不可用" }
+        if model.webAccounts.count == 1 { return expanded ? "" : model.webAccounts[0].email }
+        return model.webAccounts.isEmpty ? "" : "\(model.webAccounts.count) 个账号"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: model.id.title, symbol: model.id.symbol, status: summary,
-                statusColor: visibleError == nil ? .secondary : .red,
+                statusColor: model.webError == nil ? .secondary : .red,
                 value: nil, summaryIdentifier: "antigravity.summary",
                 accessibilityValue: "\(summary) \(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                managementMenu
+                Button("添加账号") {
+                    expanded = true
+                    adding = true
+                    emailFocused = true
+                }
+                .buttonStyle(PanelCommandButtonStyle())
+                .accessibilityIdentifier("antigravity.add")
             }
             if expanded {
                 PanelInlineCard {
@@ -630,13 +359,20 @@ private struct AntigravitySection: View {
                         if let error = model.webError {
                             Text(error).font(.callout).foregroundStyle(.red)
                         }
-                        if showingAccounts {
-                            ForEach(model.webAccounts) { account in
-                                if account.id != model.webAccounts.first?.id { Divider() }
-                                accountRow(account)
-                            }
-                        } else {
-                            localQuota
+                        if adding { editor }
+                        if model.webAccounts.isEmpty && !adding {
+                            Text("还没有账号").font(.callout).foregroundStyle(.secondary)
+                        }
+                        ForEach(model.webAccounts) { account in
+                            if account.id != model.webAccounts.first?.id || adding { Divider() }
+                            accountRow(account)
+                                .onAppear {
+                                    if !model.preview, !adding, account.account.quotaSource != nil,
+                                        account.readAt == nil, account.error == nil, !account.refreshing
+                                    {
+                                        model.refreshWebAccount(email: account.email)
+                                    }
+                                }
                         }
                     }
                     .panelDisclosureFirstRow(.antigravity)
@@ -645,56 +381,54 @@ private struct AntigravitySection: View {
                 .padding(.bottom, 12)
             }
         }
+        .onChange(of: expanded) { _, open in if !open { closeEditor() } }
+        .onChange(of: emailFocused) { _, focused in protectInteraction(focused) }
+        .onDisappear {
+            if adding {
+                closeEditor()
+                protectInteraction(false)
+            }
+        }
     }
 
-    private var managementMenu: some View {
-        PanelChoiceMenu(title: "账号管理", current: "管理") {
-            if !showingAccounts && !model.webAccounts.isEmpty {
-                Button("查看绑定账号") {
-                    showingLocalQuota = false
-                    expanded = true
-                }
-            }
-            Button("查看本机额度") {
-                showingLocalQuota = true
-                expanded = true
-                model.refresh()
-            }
-            .disabled(model.refreshing)
-            Divider()
-            Menu("绑定浏览器") {
-                Picker("绑定浏览器", selection: Binding(get: { model.selectedBrowser }, set: model.selectBrowser)) {
-                    ForEach(model.availableBrowsers, id: \.self) { browser in
-                        Text(browser.displayName).tag(browser)
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField("邮箱地址", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($emailFocused)
+                    .onSubmit(saveAccount)
+                    .onExitCommand(perform: closeEditor)
+                    .onChange(of: draft) { _, _ in addError = nil }
+                    .task {
+                        await Task.yield()
+                        emailFocused = true
                     }
-                }
-                .pickerStyle(.inline)
+                    .accessibilityIdentifier("antigravity.email")
+                Button("添加", action: saveAccount)
+                    .buttonStyle(PanelCommandButtonStyle())
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("antigravity.save")
+                Button(action: closeEditor) { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help("取消").accessibilityLabel("取消")
             }
-            .disabled(model.availableBrowsers.isEmpty)
-            Button("打开官网", action: model.openOfficialWebPortal)
-                .disabled(model.openingPortal || model.availableBrowsers.isEmpty)
-                .accessibilityIdentifier("antigravity.web.openPortal")
-            Button("绑定当前页") {
-                showingLocalQuota = false
-                expanded = true
-                model.bindCurrentWebAccount()
-            }
-            .disabled(model.bindingWebAccount || model.availableBrowsers.isEmpty)
-            .accessibilityIdentifier("antigravity.web.bindCurrent")
-            if !model.webAccounts.isEmpty {
-                Menu("移除绑定") {
-                    ForEach(model.webAccounts) { account in
-                        Button(account.email, role: .destructive) { model.removeWebAccount(email: account.email) }
-                            .disabled(account.refreshing)
-                            .accessibilityIdentifier("antigravity.web.remove.\(account.id)")
-                    }
-                }
-            }
-            Divider()
-            Button("打开 Antigravity", action: model.openAntigravity)
-                .disabled(model.preview)
+            if let addError { Text(addError).font(.callout).foregroundStyle(.red) }
         }
-        .accessibilityIdentifier("antigravity.manage")
+    }
+
+    private func saveAccount() {
+        if let message = model.addAccount(email: draft) {
+            addError = message
+        } else {
+            closeEditor()
+        }
+    }
+
+    private func closeEditor() {
+        emailFocused = false
+        adding = false
+        draft = ""
+        addError = nil
     }
 
     private func accountRow(_ account: AntigravityWebAccountRowState) -> some View {
@@ -716,8 +450,17 @@ private struct AntigravitySection: View {
                 refreshButton(account.refreshing, label: "刷新 \(account.email) 的额度") {
                     model.refreshWebAccount(email: account.email)
                 }
-                .disabled(model.bindingWebAccount)
                 .accessibilityIdentifier("antigravity.web.refresh.\(account.id)")
+                Button {
+                    model.removeWebAccount(email: account.email)
+                } label: {
+                    Image(systemName: "minus.circle").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("从 Volair 移除账号")
+                .accessibilityLabel("移除 \(account.email)")
+                .accessibilityIdentifier("antigravity.remove.\(account.id)")
             }
             if let error = account.error {
                 Text(error).font(.callout).foregroundStyle(.red)
@@ -725,42 +468,8 @@ private struct AntigravitySection: View {
             if !account.groups.isEmpty {
                 AntigravityQuotaGrid(webGroups: account.groups)
             } else if account.error == nil {
-                Text(account.refreshing ? "正在刷新…" : "尚未刷新")
+                Text(account.refreshing ? "正在刷新…" : "点刷新查看额度")
                     .font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var localQuota: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("本机当前登录").font(.callout.weight(.semibold))
-                Spacer(minLength: 0)
-                if let readAt = model.readAt {
-                    Text(time(readAt)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                }
-                refreshButton(model.refreshing, label: "刷新本机额度", action: model.refresh)
-                    .accessibilityIdentifier("antigravity.refresh")
-            }
-            if let error = model.error {
-                Text(error).font(.callout).foregroundStyle(.red)
-            } else if let snapshot = model.snapshot,
-                snapshot.groups.contains(where: { $0.buckets.contains { !$0.isDisabled } })
-            {
-                AntigravityQuotaGrid(localGroups: snapshot.groups)
-            } else {
-                Text(model.refreshing ? "正在刷新…" : (model.snapshot == nil ? "尚未刷新" : "暂无额度读数"))
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            if model.webAccounts.isEmpty {
-                Divider()
-                Button("绑定当前页") {
-                    showingLocalQuota = false
-                    model.bindCurrentWebAccount()
-                }
-                .buttonStyle(PanelCommandButtonStyle())
-                .disabled(model.bindingWebAccount || model.availableBrowsers.isEmpty)
-                .help("绑定 \(model.selectedBrowser.displayName) 当前打开的 Antigravity 官网账号")
             }
         }
     }

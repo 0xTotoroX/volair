@@ -165,9 +165,9 @@ func antigravityPreferencesBackwardCompatibilityAndFiltering() throws {
         }
         """
     let decoded = try JSONDecoder().decode(Preferences.self, from: Data(mixedJSON.utf8))
-    #expect(decoded.antigravity.preferredBrowser == .egoLite)
+    #expect(decoded.antigravity.accounts[0].quotaSource?.browser == .egoLite)
     #expect(decoded.antigravity.accounts.count == 1)
     #expect(decoded.antigravity.accounts[0].email == "usera@example.com")
-    #expect(decoded.antigravity.accounts[0].routeURLString == "https://antigravity.google.com/u/1/")
-    #expect(decoded.antigravity.accounts[0].slotIndex == 1)
+    #expect(decoded.antigravity.accounts[0].quotaSource?.routeURLString == "https://antigravity.google.com/u/1/")
+    #expect(decoded.antigravity.accounts[0].quotaSource?.slotIndex == 1)
 }

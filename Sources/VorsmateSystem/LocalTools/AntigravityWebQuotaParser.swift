@@ -163,6 +163,7 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
     case signedOut
     case onboardingRequired
     case accountMismatch
+    case accountSessionUnavailable
     case modelsPanelUnavailable
     case refreshNotConfirmed
     case missingQuotaReadings
@@ -186,7 +187,9 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
         case .onboardingRequired:
             "该账号停留在官网首次设置页，请先在浏览器中手动完成设置"
         case .accountMismatch:
-            "页面实际登录账号与已绑定邮箱不符（槽位可能已变化，请重新绑定当前页）"
+            "官网当前登录的邮箱与此账号不符"
+        case .accountSessionUnavailable:
+            "请用 Chrome 或 ego lite 在 Antigravity 官网登录此邮箱，再刷新额度"
         case .modelsPanelUnavailable:
             "未能打开官网 Settings → Models 额度面板"
         case .refreshNotConfirmed:

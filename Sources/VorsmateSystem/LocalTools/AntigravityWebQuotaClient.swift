@@ -1,5 +1,5 @@
-// [INPUT]: 用户选定的原生 Chromium 浏览器（Google Chrome / ego lite）与精确官方页 https://antigravity.google.com。
-// [OUTPUT]: 独立于 Magpie/Switch 的原生浏览器账号绑定与单行实时额度刷新客户端（Apple Events + 有界 DOM 脚本）。
+// [INPUT]: 已运行的原生 Chromium 浏览器（Google Chrome / ego lite）与精确官方页 https://antigravity.google.com。
+// [OUTPUT]: 独立于 Magpie/Switch 的官网身份核对与逐账号额度刷新客户端（Apple Events + 有界 DOM 脚本）。
 // [POS]: VorsmateSystem/LocalTools 的原生网页适配器；不读凭据/Cookie/私有接口，不扫描非官方标签页，仅操作己方专用标签页。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -39,7 +39,6 @@ package protocol AntigravityBrowserTransport: Sendable {
     func isInstalled(_ browser: AntigravityBrowser) -> Bool
     func isRunning(_ browser: AntigravityBrowser) async -> Bool
     func activeTabURL(in browser: AntigravityBrowser) async throws -> String?
-    func openOfficialURL(_ url: URL, in browser: AntigravityBrowser) async throws
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab
     func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async
     func tabURL(for tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async throws -> String?
@@ -96,19 +95,6 @@ package struct AntigravityWebQuotaClient: Sendable {
         AntigravityBrowser.allCases.filter { transport.isInstalled($0) }
     }
 
-    package func openOfficialPortal(in browser: AntigravityBrowser, url: URL = AntigravityOfficialOrigin.homeURL)
-        async throws
-    {
-        try Task.checkCancellation()
-        guard AntigravityOfficialOrigin.isAllowed(url) else {
-            throw AntigravityWebQuotaError.notOfficialPage
-        }
-        guard transport.isInstalled(browser) else {
-            throw AntigravityWebQuotaError.browserNotInstalled(browser)
-        }
-        try await transport.openOfficialURL(url, in: browser)
-    }
-
     /// 仅检查所选浏览器的当前活动标签页，不扫描任何其他标签或窗口；
     /// 必须同时核验浏览器层活动 URL 与 DOM 层真实 location.href 均为精确 `https://antigravity.google.com`，
     /// 绝不用候选 URL 替代未通过检查的真实 URL。
@@ -159,6 +145,58 @@ package struct AntigravityWebQuotaClient: Sendable {
             throw AntigravityWebQuotaError.unavailable
         }
         return binding
+    }
+
+    /// 优先使用上次核验成功的位置；位置失效时重新寻找该邮箱的官方会话。
+    package func refreshQuota(for account: AntigravityAccount) async throws -> AntigravityWebAccountReading {
+        var attempted = Set<AntigravityWebAccountBinding>()
+        if let source = account.quotaSource {
+            attempted.insert(source)
+            do { return try await refreshAccount(source) } catch let error as AntigravityWebQuotaError {
+                switch error {
+                case .browserNotInstalled, .browserNotRunning, .signedOut, .accountMismatch, .notOfficialPage:
+                    break
+                default: throw error
+                }
+            }
+        }
+
+        var accessError: AntigravityWebQuotaError?
+        var defaultPages: [AntigravityWebAccountBinding] = []
+        // 在尝试默认会话前，优先使用已经显示目标邮箱的官网页（可能在另一个浏览器）。
+        for browser in installedBrowsers() {
+            try Task.checkCancellation()
+            guard await transport.isRunning(browser) else { continue }
+            do {
+                let current = try await bindCurrentPage(in: browser)
+                if current.email == account.email, attempted.insert(current).inserted {
+                    return try await refreshAccount(current)
+                }
+            } catch let error as AntigravityWebQuotaError {
+                switch error {
+                case .automationPermissionDenied, .appleEventsJavaScriptDisabled:
+                    accessError = error
+                    continue
+                case .signedOut, .accountMismatch, .notOfficialPage: break
+                default: accessError = error
+                }
+            }
+            if let home = AntigravityWebAccountBinding(
+                email: account.email, browser: browser, routeURLString: AntigravityOfficialOrigin.homeURL.absoluteString
+            ) {
+                defaultPages.append(home)
+            }
+        }
+        for source in defaultPages where attempted.insert(source).inserted {
+            do { return try await refreshAccount(source) } catch let error as AntigravityWebQuotaError {
+                switch error {
+                case .signedOut, .accountMismatch, .notOfficialPage, .browserNotRunning: continue
+                default: accessError = error
+                }
+            }
+        }
+        try Task.checkCancellation()
+        throw accessError ?? AntigravityWebQuotaError.accountSessionUnavailable
     }
 
     /// 仅操作 Volair 自己新建的专用标签页刷新单个已绑定账号，绝不碰用户已有工作窗口或后来新开的标签页；
@@ -914,18 +952,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    func openOfficialURL(_ url: URL, in browser: AntigravityBrowser) async throws {
-        guard AntigravityOfficialOrigin.isAllowed(url) else {
-            throw AntigravityWebQuotaError.notOfficialPage
-        }
-        let termsBrowser = try resolveTermsBrowser(preferred: browser)
-        let script = Self.openOfficialWindowScript(termsBrowser: termsBrowser)
-        _ = try await executeAppleScript(
-            script,
-            arguments: [browser.bundleIdentifier, url.absoluteString],
-            browser: browser)
-    }
-
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
         guard AntigravityOfficialOrigin.isAllowed(url) else {
             throw AntigravityWebQuotaError.notOfficialPage
@@ -1058,7 +1084,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
         [
             isRunningScript,
             activeTabURLScript(termsBrowser: termsBrowser),
-            openOfficialWindowScript(termsBrowser: termsBrowser),
             createDedicatedTabScript(termsBrowser: termsBrowser),
             closeDedicatedTabScript(termsBrowser: termsBrowser),
             dedicatedTabURLScript(termsBrowser: termsBrowser),
@@ -1082,25 +1107,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                     tell application id bid
                         if (count of windows) is 0 then return ""
                         return URL of active tab of front window
-                    end tell
-                end using terms from
-            end run
-            """
-    }
-
-    static func openOfficialWindowScript(termsBrowser: AntigravityBrowser) -> String {
-        let termsID = termsBrowser.bundleIdentifier
-        return """
-            on run argv
-                set bid to item 1 of argv
-                set targetURL to item 2 of argv
-                using terms from application id "\(termsID)"
-                    tell application id bid
-                        activate
-                        set w to make new window
-                        set t to active tab of w
-                        set URL of t to targetURL
-                        return ((id of w) as text) & linefeed & ((id of t) as text)
                     end tell
                 end using terms from
             end run

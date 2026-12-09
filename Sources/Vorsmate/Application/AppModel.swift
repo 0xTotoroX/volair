@@ -133,7 +133,6 @@ final class AppModel: ObservableObject {
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
     lazy var antigravity = AntigravityModel(
         preview: preview,
-        preloadPreviewSnapshot: previewOptions.antigravity,
         preferences: preferences.antigravity,
         persistPreferences: { [weak self] prefs in
             try self?.save { $0.antigravity = prefs }
