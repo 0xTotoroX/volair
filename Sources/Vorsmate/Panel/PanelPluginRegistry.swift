@@ -213,6 +213,7 @@ extension AppModel {
             coverArchive.registration,
             openList.registration,
             moleCleanup.registration,
+            antigravity.registration,
         ]
     }
 }

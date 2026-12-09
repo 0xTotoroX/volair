@@ -17,11 +17,26 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                    .missionControlClose, .moleCleanup, .githubContributions,
+                    .missionControlClose, .moleCleanup, .githubContributions, .antigravity,
                 ])
             #expect(value.weatherCity == nil)
         }
     }
+
+    @Test("Antigravity 启停和排序往返时保持旧版插件数组可读")
+    func antigravityOrderAndDefault() throws {
+        let legacyJSON = #"{"version":1,"pluginOrder":["openList","remote"]}"#
+        var settings = try JSONDecoder().decode(Preferences.self, from: Data(legacyJSON.utf8))
+        #expect(!settings.antigravityEnabled)
+        settings.disabledAtRuntime.remove(.antigravity)
+        settings.pluginOrder = [.openList, .antigravity, .remote]
+        let encoded = try JSONEncoder().encode(settings)
+        let legacyFields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(legacyFields["pluginOrder"] as? [String] == ["openList", "remote"])
+        #expect((legacyFields["disabledPlugins"] as? [String])?.contains("antigravity") == false)
+        #expect(try JSONDecoder().decode(Preferences.self, from: encoded) == settings)
+    }
+
     @Test("完整新配置原子保存、重新加载且冲突不覆盖")
     func roundtrip() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -84,7 +99,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose, .moleCleanup, .githubContributions,
+                .missionControlClose, .moleCleanup, .githubContributions, .antigravity,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -111,7 +126,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
-            .moleCleanup, .githubContributions,
+            .moleCleanup, .githubContributions, .antigravity,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -146,6 +161,7 @@ struct PluginPreferencesTests {
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
                 .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose, .moleCleanup,
+                .antigravity,
             ])
         #expect(
             PluginCategory.system.orderedPlugins(in: PluginID.allCases) == [

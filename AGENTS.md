@@ -41,6 +41,8 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 
 信息页的天气、行情和 GitHub 贡献分别启停。只有在信息页显示相应模块时才请求外部数据。GitHub 贡献默认关闭，复用本机 GitHub CLI 登录，近一年日历仅在内存缓存，配置单独保存启停与排序。总览按可见分类顺序处理水平滚动，每次手势切换一页，边界停止，纵向滚动沿用原控件。
 
+Antigravity 是「工具」页的可选模块，默认关闭。主动刷新才调用本机 `agy usage --json`，结果以「上次读取」标记。展开看模型组额度和重置时间。官方应用入口供用户管理登录。
+
 ## 地图
 
 整个项目遵循 Map 原则。根 `AGENTS.md` 是 L1 项目地图，记录顶级模块、入口和跨模块约定。各模块的 `AGENTS.md` 是 L2，记录职责、成员、接口和依赖。业务源文件头部的 `INPUT / OUTPUT / POS / PROTOCOL` 是 L3，记录该文件的契约。
