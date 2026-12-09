@@ -95,14 +95,75 @@ func loginAddsAccountWhilePanelIsClosed() async throws {
     model.activate()
     model.beginLogin()
     model.panelDidChangeVisibility(false)
-    #expect(model.waitingForLogin && saved.isEmpty)
+    #expect(model.waitingForLogin && saved.isEmpty && model.loginNotice == nil)
     await gate.open()
     await waitUntil { model.webAccounts.first?.quotaUnavailable == true }
     #expect(saved.last?.accounts == [AntigravityAccount(source: source)])
     #expect(!model.waitingForLogin && model.pendingEmail == nil)
+    #expect(model.loginNotice == "已添加 chosen@example.com")
+    // 面板临时收起再重新打开，添加结果提示仍可见。
+    model.panelDidChangeVisibility(true)
+    #expect(model.loginNotice == "已添加 chosen@example.com")
+
     model.beginLogin()
     await waitUntil { !model.waitingForLogin }
     #expect(saved.count == 1 && model.webAccounts.count == 1)
+    #expect(model.loginNotice == "chosen@example.com 已在列表")
+}
+
+@MainActor
+@Test("添加账号保存失败、登录失败与取消均不显示成功反馈")
+func loginFailureSaveFailureAndCancelDoNotShowSuccessNotice() async throws {
+    struct SaveFailure: LocalizedError {
+        var errorDescription: String? { "磁盘写入失败" }
+    }
+
+    let source = try #require(
+        AntigravityWebAccountBinding(
+            email: "fail@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/"))
+
+    // 1. 持久化失败时不显示已添加或已在列表
+    let saveFailModel = AntigravityModel(
+        preview: false,
+        persistPreferences: { _ in throw SaveFailure() },
+        signIn: { .signedIn(source) },
+        refreshWebAccount: { _ in
+            Issue.record("保存失败时不应触发额度刷新")
+            throw AntigravityWebQuotaError.unavailable
+        })
+    saveFailModel.activate()
+    saveFailModel.beginLogin()
+    await waitUntil { !saveFailModel.waitingForLogin && saveFailModel.webError != nil }
+    #expect(saveFailModel.webAccounts.isEmpty)
+    #expect(saveFailModel.loginNotice == nil)
+    #expect(saveFailModel.webError?.contains("磁盘写入失败") == true)
+
+    // 2. 登录本身失败时不显示成功反馈
+    let loginFailModel = AntigravityModel(
+        preview: false,
+        signIn: { throw AntigravityWebQuotaError.loginTimedOut })
+    loginFailModel.activate()
+    loginFailModel.beginLogin()
+    await waitUntil { !loginFailModel.waitingForLogin && loginFailModel.webError != nil }
+    #expect(loginFailModel.loginNotice == nil)
+    #expect(loginFailModel.webError == AntigravityWebQuotaError.loginTimedOut.errorDescription)
+
+    // 3. 手工保存失败时不显示成功反馈，保存成功才显示已添加
+    let shouldFailManual = SendableBox<Bool>(true)
+    let manualModel = AntigravityModel(
+        preview: false,
+        persistPreferences: { _ in
+            if shouldFailManual.get() { throw SaveFailure() }
+        },
+        signIn: { .manualEntry })
+    manualModel.activate()
+    manualModel.beginLogin()
+    await waitUntil { manualModel.pendingEmail != nil }
+    #expect(manualModel.addAccount(email: "manual@example.com") != nil)
+    #expect(manualModel.loginNotice == nil)
+    shouldFailManual.set(false)
+    #expect(manualModel.addAccount(email: "manual@example.com") == nil)
+    #expect(manualModel.loginNotice == "已添加 manual@example.com")
 }
 
 @MainActor
@@ -123,7 +184,7 @@ func cancelledAndManualSignIn() async throws {
     model.cancelLogin()
     await gate.open()
     await Task.yield()
-    #expect(!model.waitingForLogin && model.webAccounts.isEmpty)
+    #expect(!model.waitingForLogin && model.webAccounts.isEmpty && model.loginNotice == nil)
 
     let manual = AntigravityModel(preview: false, signIn: { .manualEntry })
     manual.activate()
@@ -133,6 +194,7 @@ func cancelledAndManualSignIn() async throws {
     #expect(manual.addAccount(email: manual.pendingEmail ?? "") == nil)
     #expect(manual.webAccounts.first?.email == "manual@example.com")
     #expect(manual.webAccounts.first?.account.quotaSource == nil)
+    #expect(manual.loginNotice == "已添加 manual@example.com")
 }
 
 @MainActor

@@ -50,6 +50,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     @Published private(set) var webAccounts: [AntigravityWebAccountRowState]
     @Published private(set) var webError: String?
+    @Published private(set) var loginNotice: String?
 
     @Published private(set) var waitingForLogin = false
     @Published private(set) var pendingEmail: String?
@@ -108,12 +109,14 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             return row
         }
         webError = nil
+        loginNotice = nil
     }
 
     func beginLogin() {
         guard active, !waitingForLogin else { return }
         cancelLogin()
         webError = nil
+        loginNotice = nil
         if preview {
             pendingEmail = ""
             return
@@ -129,9 +132,11 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 switch result {
                 case .signedIn(let source):
                     do {
-                        try saveAccount(AntigravityAccount(source: source))
-                        refreshWebAccount(email: source.email)
+                        let added = try saveAccount(AntigravityAccount(source: source))
+                        loginNotice = added ? "已添加 \(source.email)" : "\(source.email) 已在列表"
+                        refreshWebAccount(email: source.email, clearLoginNotice: false)
                     } catch {
+                        loginNotice = nil
                         webError = "保存账号失败：\(error.localizedDescription)"
                     }
                 case .manualEntry:
@@ -140,6 +145,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 cancelLogin()
+                loginNotice = nil
                 if !(error is CancellationError) {
                     webError = (error as? AntigravityWebQuotaError)?.errorDescription ?? "无法完成浏览器登录，请重试"
                 }
@@ -158,17 +164,22 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         pendingEmail = nil
     }
 
-    /// 重复登录更新同一行的官网位置，同时保留该账号上次成功的额度。
-    private func saveAccount(_ account: AntigravityAccount) throws {
+    /// 重复登录更新同一行的官网位置，同时保留该账号上次成功的额度；返回是否为新添加账号。
+    @discardableResult
+    private func saveAccount(_ account: AntigravityAccount) throws -> Bool {
         var rows = webAccounts
+        let added: Bool
         if let index = rows.firstIndex(where: { $0.id == account.id }) {
-            guard rows[index].account != account else { return }
+            added = false
+            guard rows[index].account != account else { return false }
             rows[index].account = account
         } else {
+            added = true
             rows.append(AntigravityWebAccountRowState(account: account))
         }
         if !preview { try persistPreferences(preferences(for: rows)) }
         webAccounts = rows
+        return added
     }
 
     func addAccount(email: String) -> String? {
@@ -177,9 +188,11 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         do {
             try saveAccount(account)
             webError = nil
+            loginNotice = "已添加 \(account.email)"
             cancelLogin()
             return nil
         } catch {
+            loginNotice = nil
             return "保存账号失败：\(error.localizedDescription)"
         }
     }
@@ -202,14 +215,18 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         webRequestIDs[key] = nil
         webAccounts = nextAccounts
         webError = nil
+        if let notice = loginNotice, notice.contains(key) {
+            loginNotice = nil
+        }
     }
 
-    func refreshWebAccount(email: String) {
+    func refreshWebAccount(email: String, clearLoginNotice: Bool = true) {
         guard active else { return }
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
         guard let index = webAccounts.firstIndex(where: { $0.id == key }) else { return }
 
         webError = nil
+        if clearLoginNotice { loginNotice = nil }
         let targetAccount = webAccounts[index].account
         webAccountTasks[key]?.cancel()
         let requestID = UUID()
@@ -358,6 +375,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     private func clearTransientWebState() {
         webError = nil
+        loginNotice = nil
         for index in webAccounts.indices {
             webAccounts[index].groups = []
             webAccounts[index].readAt = nil
@@ -422,6 +440,7 @@ private struct AntigravitySection: View {
         if let error = model.webError { return error }
         if model.waitingForLogin { return "等待浏览器登录…" }
         if adding { return "此浏览器需手动填写登录邮箱" }
+        if let notice = model.loginNotice { return notice }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
         if let failed = model.webAccounts.first(where: { $0.error != nil && !$0.quotaUnavailable }) {
             return "\(failed.email) 额度暂不可用"
@@ -452,6 +471,9 @@ private struct AntigravitySection: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if let error = model.webError {
                             Text(error).font(.callout).foregroundStyle(.red)
+                        } else if let notice = model.loginNotice {
+                            PanelInlineNotice(text: notice, symbol: "checkmark.circle")
+                                .accessibilityIdentifier("antigravity.loginNotice")
                         }
                         if adding { editor }
                         if model.webAccounts.isEmpty && !adding && !model.waitingForLogin {
@@ -465,7 +487,7 @@ private struct AntigravitySection: View {
                                         account.account.quotaSource != nil,
                                         account.readAt == nil, account.error == nil, !account.refreshing
                                     {
-                                        model.refreshWebAccount(email: account.email)
+                                        model.refreshWebAccount(email: account.email, clearLoginNotice: false)
                                     }
                                 }
                         }
