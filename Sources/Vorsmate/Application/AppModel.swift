@@ -131,6 +131,7 @@ final class AppModel: ObservableObject {
     lazy var coverArchive = CoverArchiveModel(preview: preview)
     lazy var moleCleanup = MoleCleanupModel(preview: preview, feedback: statusFeedback)
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
+    lazy var antigravity = AntigravityModel(preview: preview, preloadPreviewSnapshot: previewOptions.antigravity)
     private lazy var panelPlugins = Dictionary(
         uniqueKeysWithValues: registerPanelPlugins().map { ($0.plugin.id, $0) })
     lazy var plugins = PluginHost(plugins: panelPlugins.values.map(\.plugin), disabled: preferences.disabledAtRuntime) {

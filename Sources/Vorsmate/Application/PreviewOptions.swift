@@ -31,12 +31,14 @@ struct PreviewOptions {
     private var windowDrag: Bool { flags.contains("--preview-window-drag") }
     private var information: Bool { flags.contains("--preview-information") }
     private var githubContributions: Bool { flags.contains("--preview-github-contributions") }
+    var antigravity: Bool { flags.contains("--preview-antigravity") }
     private var translation: Bool { flags.contains("--preview-translate") }
     private var toolIntegrations: Bool { flags.contains("--preview-tool-integrations") }
     private var tasks: Bool { flags.contains("--preview-tasks") || tasksDetail || offlineTasks }
 
     var initialSection: PluginID? {
         if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
+        if antigravity { return .antigravity }
         return nil
     }
 
@@ -69,6 +71,7 @@ struct PreviewOptions {
             preferences.weatherCity = WeatherCity(name: "示例市", latitude: 0, longitude: 0)
         }
         if githubContributions { preferences.githubContributionsEnabled = true }
+        if antigravity { preferences.antigravityEnabled = true }
         if translation || translationWindow { preferences.translateEnabled = true }
         if tasks { preferences.tasksEnabled = true }
         if flags.contains("--preview-mole") { preferences.moleCleanupEnabled = true }
