@@ -1,5 +1,5 @@
 // [INPUT]: 本机 Antigravity CLI 当前登录额度、原生浏览器官方网页逐账号额度适配器、持久化绑定配置与内存预览。
-// [OUTPUT]: 工具页当前登录额度、独立原生网页多账号绑定与单行实时刷新界面，以及官方桌面入口。
+// [OUTPUT]: 工具页按账号展示剩余额度，提供逐行刷新、本机读数与绑定管理。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -367,14 +367,15 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         guard active, !preview else { return }
         let workspace = NSWorkspace.shared
         guard let appURL = workspace.urlForApplication(withBundleIdentifier: "com.google.antigravity") else {
-            error = "未安装 Antigravity 桌面版"
+            webError = "未安装 Antigravity 桌面版"
             return
         }
         if workspace.open(appURL) {
+            webError = nil
             task?.cancel()
             clearReadout()
         } else {
-            error = "无法打开 Antigravity"
+            webError = "无法打开 Antigravity"
         }
     }
 
@@ -589,53 +590,54 @@ private struct AntigravitySection: View {
     @ObservedObject var model: AntigravityModel
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
+    @State private var showingLocalQuota = false
 
-    private var visibleGroups: [AntigravityQuotaGroup] {
-        model.snapshot?.groups.filter { group in group.buckets.contains { !$0.isDisabled } } ?? []
+    private var showingAccounts: Bool { !showingLocalQuota && !model.webAccounts.isEmpty }
+
+    private var visibleError: String? {
+        if let error = model.webError { return error }
+        if !showingAccounts { return model.error }
+        return model.webAccounts.first(where: { $0.error != nil }).map { "\($0.email) 刷新失败" }
     }
 
     private var summary: String {
-        if let error = model.error { return error }
-        if model.refreshing { return "正在读取额度" }
-        if model.snapshot == nil { return "当前登录额度尚未读取" }
-        if visibleGroups.isEmpty { return "暂无额度读数" }
-        if model.preview { return "预览数据" }
-        guard let readAt = model.readAt else { return "上次读取" }
-        return "上次读取 \(readAt.formatted(date: .omitted, time: .shortened))"
-    }
-
-    private var selectableBrowsers: [AntigravityBrowser] {
-        model.availableBrowsers.isEmpty ? AntigravityBrowser.allCases : model.availableBrowsers
+        if let visibleError { return visibleError }
+        if model.bindingWebAccount { return "正在绑定账号…" }
+        if model.openingPortal { return "正在打开官网…" }
+        if showingAccounts {
+            if model.webAccounts.contains(where: \.refreshing) { return "正在刷新账号额度…" }
+            return model.webAccounts.count == 1 ? model.webAccounts[0].email : "\(model.webAccounts.count) 个账号"
+        }
+        if model.refreshing { return "正在读取本机额度…" }
+        if let readAt = model.readAt { return "本机额度 · \(time(readAt))" }
+        return model.snapshot == nil ? "" : "本机额度"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: model.id.title, symbol: model.id.symbol, status: summary,
-                statusColor: model.error == nil ? .secondary : .red, value: nil, pending: model.refreshing,
-                summaryIdentifier: "antigravity.summary",
-                accessibilityValue: "\(summary)，\(expanded ? "已展开" : "已收起")",
+                statusColor: visibleError == nil ? .secondary : .red,
+                value: nil, summaryIdentifier: "antigravity.summary",
+                accessibilityValue: "\(summary) \(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                Button("刷新", action: model.refresh)
-                    .disabled(model.refreshing)
-                    .accessibilityIdentifier("antigravity.refresh")
+                managementMenu
             }
-
             if expanded {
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(visibleGroups.enumerated()), id: \.offset) { _, group in
-                            quotaGroup(group)
+                        if let error = model.webError {
+                            Text(error).font(.callout).foregroundStyle(.red)
                         }
-                        if !visibleGroups.isEmpty {
-                            Divider()
+                        if showingAccounts {
+                            ForEach(model.webAccounts) { account in
+                                if account.id != model.webAccounts.first?.id { Divider() }
+                                accountRow(account)
+                            }
+                        } else {
+                            localQuota
                         }
-                        webAccountsSection
-                        Divider()
-                        Button("打开 Antigravity", action: model.openAntigravity)
-                            .buttonStyle(PanelCommandButtonStyle())
-                            .disabled(model.preview)
                     }
                     .panelDisclosureFirstRow(.antigravity)
                 }
@@ -645,202 +647,141 @@ private struct AntigravitySection: View {
         }
     }
 
-    private var webAccountsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("账号额度")
-                    .font(.callout.weight(.medium))
-                Spacer(minLength: 0)
-                PanelChoiceMenu(title: "选择浏览器", current: model.selectedBrowser.displayName) {
-                    ForEach(selectableBrowsers, id: \.self) { browser in
-                        Button {
-                            model.selectBrowser(browser)
-                        } label: {
-                            if browser == model.selectedBrowser {
-                                Label(browser.displayName, systemImage: "checkmark")
-                            } else {
-                                Text(browser.displayName)
-                            }
-                        }
+    private var managementMenu: some View {
+        PanelChoiceMenu(title: "账号管理", current: "管理") {
+            if !showingAccounts && !model.webAccounts.isEmpty {
+                Button("查看绑定账号") {
+                    showingLocalQuota = false
+                    expanded = true
+                }
+            }
+            Button("查看本机额度") {
+                showingLocalQuota = true
+                expanded = true
+                model.refresh()
+            }
+            .disabled(model.refreshing)
+            Divider()
+            Menu("绑定浏览器") {
+                Picker("绑定浏览器", selection: Binding(get: { model.selectedBrowser }, set: model.selectBrowser)) {
+                    ForEach(model.availableBrowsers, id: \.self) { browser in
+                        Text(browser.displayName).tag(browser)
                     }
                 }
-                .accessibilityIdentifier("antigravity.web.browser")
+                .pickerStyle(.inline)
             }
-
-            HStack(alignment: .center, spacing: 8) {
-                Button("打开官网", action: model.openOfficialWebPortal)
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .disabled(model.openingPortal || model.bindingWebAccount)
-                    .accessibilityIdentifier("antigravity.web.openPortal")
-                Button(model.bindingWebAccount ? "正在绑定…" : "绑定当前页", action: model.bindCurrentWebAccount)
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .disabled(model.bindingWebAccount || model.openingPortal)
-                    .accessibilityIdentifier("antigravity.web.bindCurrent")
-                Spacer(minLength: 0)
+            .disabled(model.availableBrowsers.isEmpty)
+            Button("打开官网", action: model.openOfficialWebPortal)
+                .disabled(model.openingPortal || model.availableBrowsers.isEmpty)
+                .accessibilityIdentifier("antigravity.web.openPortal")
+            Button("绑定当前页") {
+                showingLocalQuota = false
+                expanded = true
+                model.bindCurrentWebAccount()
             }
-
-            if let webError = model.webError {
-                Text(webError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if model.webAccounts.isEmpty {
-                Text("在所选浏览器打开 antigravity.google.com 登录后点「绑定当前页」")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ForEach(model.webAccounts) { account in
-                    webAccountRow(account)
+            .disabled(model.bindingWebAccount || model.availableBrowsers.isEmpty)
+            .accessibilityIdentifier("antigravity.web.bindCurrent")
+            if !model.webAccounts.isEmpty {
+                Menu("移除绑定") {
+                    ForEach(model.webAccounts) { account in
+                        Button(account.email, role: .destructive) { model.removeWebAccount(email: account.email) }
+                            .disabled(account.refreshing)
+                            .accessibilityIdentifier("antigravity.web.remove.\(account.id)")
+                    }
                 }
             }
+            Divider()
+            Button("打开 Antigravity", action: model.openAntigravity)
+                .disabled(model.preview)
         }
+        .accessibilityIdentifier("antigravity.manage")
     }
 
-    private func webAccountRow(_ account: AntigravityWebAccountRowState) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.email)
-                        .font(.callout.weight(.medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(webAccountStatus(account))
-                        .font(.caption)
-                        .foregroundStyle(account.error == nil ? Color.secondary : Color.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func accountRow(_ account: AntigravityWebAccountRowState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(account.email)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(account.email)
                 Spacer(minLength: 0)
-                Button("刷新") {
+                if let stamp = account.readAt {
+                    Text(account.freshness == .live ? time(stamp) : "上次 \(time(stamp))")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .help("上次读取 \(stamp.formatted())")
+                }
+                refreshButton(account.refreshing, label: "刷新 \(account.email) 的额度") {
                     model.refreshWebAccount(email: account.email)
                 }
+                .disabled(model.bindingWebAccount)
+                .accessibilityIdentifier("antigravity.web.refresh.\(account.id)")
+            }
+            if let error = account.error {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+            if !account.groups.isEmpty {
+                AntigravityQuotaGrid(webGroups: account.groups)
+            } else if account.error == nil {
+                Text(account.refreshing ? "正在刷新…" : "尚未刷新")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var localQuota: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("本机当前登录").font(.callout.weight(.semibold))
+                Spacer(minLength: 0)
+                if let readAt = model.readAt {
+                    Text(time(readAt)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+                refreshButton(model.refreshing, label: "刷新本机额度", action: model.refresh)
+                    .accessibilityIdentifier("antigravity.refresh")
+            }
+            if let error = model.error {
+                Text(error).font(.callout).foregroundStyle(.red)
+            } else if let snapshot = model.snapshot,
+                snapshot.groups.contains(where: { $0.buckets.contains { !$0.isDisabled } })
+            {
+                AntigravityQuotaGrid(localGroups: snapshot.groups)
+            } else {
+                Text(model.refreshing ? "正在刷新…" : (model.snapshot == nil ? "尚未刷新" : "暂无额度读数"))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if model.webAccounts.isEmpty {
+                Divider()
+                Button("绑定当前页") {
+                    showingLocalQuota = false
+                    model.bindCurrentWebAccount()
+                }
                 .buttonStyle(PanelCommandButtonStyle())
-                .disabled(account.refreshing || model.bindingWebAccount)
-                .accessibilityIdentifier("antigravity.web.refresh.\(account.normalizedEmail)")
-
-                Button {
-                    model.removeWebAccount(email: account.email)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(account.refreshing)
-                .accessibilityLabel("移除 \(account.email)")
-                .accessibilityIdentifier("antigravity.web.remove.\(account.normalizedEmail)")
-            }
-
-            if account.groups.isEmpty {
-                if account.error == nil && !account.refreshing {
-                    Text("尚未刷新")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                ForEach(Array(account.groups.enumerated()), id: \.offset) { _, group in
-                    webQuotaGroup(group)
-                }
-            }
-        }
-        .padding(.top, 4)
-    }
-
-    private func webQuotaGroup(_ group: AntigravityWebQuotaGroup) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(group.name)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ForEach(Array(group.windows.enumerated()), id: \.offset) { _, window in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(window.name)
-                        if let resetHint = window.resetHint {
-                            Text(resetHint)
-                                .font(.caption)
-                        }
-                    }
-                    .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    Text(webRemaining(window))
-                        .monospacedDigit()
-                        .foregroundStyle(window.isExhausted ? Color.red : Color.primary)
-                }
-                .font(.callout)
-                .accessibilityElement(children: .combine)
+                .disabled(model.bindingWebAccount || model.availableBrowsers.isEmpty)
+                .help("绑定 \(model.selectedBrowser.displayName) 当前打开的 Antigravity 官网账号")
             }
         }
     }
 
-    private func webAccountStatus(_ account: AntigravityWebAccountRowState) -> String {
-        let routeLabel: String =
-            if let slot = account.slotIndex {
-                "\(account.browser.displayName) · /u/\(slot)/"
-            } else {
-                account.browser.displayName
-            }
-        if account.refreshing {
-            return "\(routeLabel) · 正在刷新…"
-        }
-        if let rowError = account.error {
-            if let readAt = account.readAt {
-                return "\(rowError) · 保留上次读数 \(readAt.formatted(date: .omitted, time: .shortened))"
-            }
-            return rowError
-        }
-        switch account.freshness {
-        case .live:
-            if let readAt = account.readAt {
-                return "\(routeLabel) · 实时 · \(readAt.formatted(date: .omitted, time: .shortened))"
-            }
-            return routeLabel
-        case .recorded:
-            if let readAt = account.readAt {
-                return "\(routeLabel) · 上次读取 \(readAt.formatted(date: .omitted, time: .shortened))"
-            }
-            return routeLabel
-        }
-    }
+    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
-    private func webRemaining(_ window: AntigravityWebQuotaWindow) -> String {
-        window.remainingFraction.formatted(.percent.precision(.fractionLength(0...1)))
-    }
-
-    private func quotaGroup(_ group: AntigravityQuotaGroup) -> some View {
-        let buckets = group.buckets.filter { !$0.isDisabled }
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(group.name.isEmpty ? "模型组" : group.name).font(.callout.weight(.medium))
-            ForEach(Array(buckets.enumerated()), id: \.offset) { _, bucket in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(bucket.name.isEmpty ? "额度窗口" : bucket.name)
-                        if let reset = bucket.resetTime {
-                            Text("重置 \(reset.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.caption)
-                        }
-                    }
-                    .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    Text(remaining(bucket))
-                        .monospacedDigit()
-                        .foregroundStyle(bucket.isExhausted ? Color.red : Color.primary)
+    private func refreshButton(_ busy: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium))
                 }
-                .font(.callout)
-                .accessibilityElement(children: .combine)
             }
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
         }
-    }
-
-    private func remaining(_ bucket: AntigravityQuotaBucket) -> String {
-        if bucket.isExhausted { return "已用尽" }
-        if let fraction = bucket.remainingFraction {
-            return fraction.formatted(.percent.precision(.fractionLength(0...1)))
-        }
-        if let count = bucket.remainingCount { return "剩余 \(count.formatted()) 次" }
-        return "未知"
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .help(busy ? "正在刷新…" : label)
+        .accessibilityLabel(busy ? "\(label)，正在刷新" : label)
     }
 }
