@@ -1,5 +1,5 @@
 // [INPUT]: 本机邮箱清单、官网逐账号额度适配器与内存预览。
-// [OUTPUT]: 工具页按账号展示剩余额度，支持直接添加邮箱、逐行刷新和移除账号。
+// [OUTPUT]: 工具页按账号展示剩余额度，通过系统默认浏览器登录、回到面板确认邮箱，并逐行刷新或移除账号。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -37,6 +37,10 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
+    enum LoginLaunch {
+        case opened(AntigravityBrowser?)
+        case failed
+    }
     typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityWebAccountReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
 
@@ -45,6 +49,14 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     @Published private(set) var webAccounts: [AntigravityWebAccountRowState]
     @Published private(set) var webError: String?
+
+    // 弹层在浏览器登录期间会关闭，保留待确认的邮箱直到保存、取消或停用模块。
+    @Published private(set) var pendingEmail: String?
+    private var loginBrowser: AntigravityBrowser?
+    private var suggestedSource: AntigravityWebAccountBinding?
+    private var lookup: Task<Void, Never>?
+    private let openLogin: (URL) -> LoginLaunch
+    private let readLoginPage: @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding
 
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
@@ -56,11 +68,21 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         preview: Bool,
         preferences: AntigravityPreferences = AntigravityPreferences(),
         persistPreferences: @escaping PersistPreferences = { _ in },
+        openLogin: @escaping (URL) -> LoginLaunch = { url in
+            let app = NSWorkspace.shared.urlForApplication(toOpen: url)
+            let browser = app.flatMap { Bundle(url: $0)?.bundleIdentifier }.flatMap(AntigravityBrowser.init(rawValue:))
+            return NSWorkspace.shared.open(url) ? .opened(browser) : .failed
+        },
+        readLoginPage: @escaping @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding = {
+            try await AntigravityWebQuotaClient().bindCurrentPage(in: $0)
+        },
         refreshWebAccount: @escaping RefreshWebAccount = { account in
             try await AntigravityWebQuotaClient().refreshQuota(for: account)
         }
     ) {
         self.preview = preview
+        self.openLogin = openLogin
+        self.readLoginPage = readLoginPage
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
         self.webAccounts = preview ? Self.previewWebAccounts : preferences.accounts.map { .init(account: $0) }
@@ -70,6 +92,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     func deactivate() {
         active = false
+        cancelLogin()
         cancelWebTasks()
         clearTransientWebState()
     }
@@ -87,15 +110,57 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         webError = nil
     }
 
+    func beginLogin() {
+        guard active else { return }
+        cancelLogin()
+        webError = nil
+        pendingEmail = ""
+        guard !preview else { return }
+        switch openLogin(AntigravityOfficialOrigin.signInURL) {
+        case .opened(let browser): loginBrowser = browser
+        case .failed: webError = "无法打开默认浏览器，可重试或直接输入邮箱"
+        }
+    }
+
+    func panelDidChangeVisibility(_ visible: Bool) {
+        lookup?.cancel()
+        guard visible, active, let browser = loginBrowser, pendingEmail == "" else { return }
+        lookup = Task { [weak self, readLoginPage] in
+            // 官网返回的邮箱只是建议，用户确认后才写入账号清单。
+            guard let source = try? await readLoginPage(browser), !Task.isCancelled,
+                let self, pendingEmail == "", source.browser == browser
+            else { return }
+            suggestedSource = source
+            pendingEmail = source.email
+        }
+    }
+
+    func editPendingEmail(_ value: String) {
+        guard pendingEmail != nil else { return }
+        lookup?.cancel()
+        pendingEmail = value
+    }
+
+    func cancelLogin() {
+        if pendingEmail != nil { webError = nil }
+        lookup?.cancel()
+        lookup = nil
+        loginBrowser = nil
+        suggestedSource = nil
+        pendingEmail = nil
+    }
+
     /// 添加成功即存入本机，登录状态只影响后续额度读取。
     func addAccount(email: String) -> String? {
         guard let account = AntigravityAccount(email: email) else { return "请输入完整邮箱地址" }
         guard !webAccounts.contains(where: { $0.id == account.id }) else { return "这个账号已经添加" }
-        let next = webAccounts + [AntigravityWebAccountRowState(account: account)]
+        let verified = suggestedSource.flatMap { $0.email == account.email ? AntigravityAccount(source: $0) : nil }
+        let next = webAccounts + [AntigravityWebAccountRowState(account: verified ?? account)]
         do {
             if !preview { try persistPreferences(preferences(for: next)) }
             webAccounts = next
             webError = nil
+            cancelLogin()
             return nil
         } catch {
             return "保存账号失败：\(error.localizedDescription)"
@@ -191,7 +256,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             indicator: { self.webError == nil && !self.webAccounts.contains { $0.error != nil } ? .none : .error },
             row: { context in
                 AntigravitySection(
-                    model: self, expanded: context.expanded, protectInteraction: context.protectInteraction
+                    model: self, expanded: context.expanded, panelVisible: context.panelVisible,
+                    protectInteraction: context.protectInteraction
                 )
                 .disabled(!context.configurationAvailable)
             })
@@ -322,14 +388,15 @@ private struct AntigravitySection: View {
     @ObservedObject var model: AntigravityModel
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
+    let panelVisible: Bool
     let protectInteraction: (Bool) -> Void
-    @State private var adding = false
-    @State private var draft = ""
+    private var adding: Bool { model.pendingEmail != nil }
     @State private var addError: String?
     @FocusState private var emailFocused: Bool
 
     private var summary: String {
         if let error = model.webError { return error }
+        if adding { return "登录后确认邮箱" }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
         if let failed = model.webAccounts.first(where: { $0.error != nil }) { return "\(failed.email) 额度暂不可用" }
         if model.webAccounts.count == 1 { return expanded ? "" : model.webAccounts[0].email }
@@ -345,10 +412,10 @@ private struct AntigravitySection: View {
                 accessibilityValue: "\(summary) \(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                Button("添加账号") {
+                Button(adding ? "打开登录页" : "添加账号") {
                     expanded = true
-                    adding = true
-                    emailFocused = true
+                    addError = nil
+                    model.beginLogin()
                 }
                 .buttonStyle(PanelCommandButtonStyle())
                 .accessibilityIdentifier("antigravity.add")
@@ -381,53 +448,46 @@ private struct AntigravitySection: View {
                 .padding(.bottom, 12)
             }
         }
-        .onChange(of: expanded) { _, open in if !open { closeEditor() } }
+        .onChange(of: panelVisible, initial: true) { _, visible in
+            if visible && adding { expanded = true }
+        }
         .onChange(of: emailFocused) { _, focused in protectInteraction(focused) }
         .onDisappear {
-            if adding {
-                closeEditor()
-                protectInteraction(false)
-            }
+            if emailFocused { protectInteraction(false) }
         }
     }
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                TextField("邮箱地址", text: $draft)
+                TextField("登录账号的邮箱", text: Binding(get: { model.pendingEmail ?? "" }, set: model.editPendingEmail))
                     .textFieldStyle(.roundedBorder)
                     .focused($emailFocused)
                     .onSubmit(saveAccount)
                     .onExitCommand(perform: closeEditor)
-                    .onChange(of: draft) { _, _ in addError = nil }
-                    .task {
-                        await Task.yield()
-                        emailFocused = true
-                    }
+                    .onChange(of: model.pendingEmail) { _, _ in addError = nil }
                     .accessibilityIdentifier("antigravity.email")
-                Button("添加", action: saveAccount)
+                Button("确认", action: saveAccount)
                     .buttonStyle(PanelCommandButtonStyle())
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled((model.pendingEmail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("antigravity.save")
                 Button(action: closeEditor) { Image(systemName: "xmark") }
                     .buttonStyle(.plain).help("取消").accessibilityLabel("取消")
+                    .accessibilityIdentifier("antigravity.cancelLogin")
             }
             if let addError { Text(addError).font(.callout).foregroundStyle(.red) }
         }
     }
 
     private func saveAccount() {
-        if let message = model.addAccount(email: draft) {
-            addError = message
-        } else {
-            closeEditor()
-        }
+        guard let email = model.pendingEmail else { return }
+        addError = model.addAccount(email: email)
+        if addError == nil { emailFocused = false }
     }
 
     private func closeEditor() {
         emailFocused = false
-        adding = false
-        draft = ""
+        model.cancelLogin()
         addError = nil
     }
 
