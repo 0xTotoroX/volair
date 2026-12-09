@@ -227,7 +227,7 @@ final class AppModel: ObservableObject {
             }
             unattendedAuth.refresh()
         } else if previewOptions.unattendedActive {
-            unattendedAuth.loadPreviewSampleHistory(now: unattendedAuth.now)
+            unattendedAuth.loadPreviewSampleHistory(now: unattendedAuth.now, longList: previewOptions.longList)
             _ = unattendedAuth.enable(deadlineChoice: previewOptions.unattendedDeadline ? .durationMinutes(25) : .none)
         }
         if !preview { cloudSync.start() }

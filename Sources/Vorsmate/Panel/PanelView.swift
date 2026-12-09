@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 固定分类栏、可拖动的模块列表、单项原地展开，以及当前面板高度与系统缩放动画选择。
+// [OUTPUT]: 固定分类栏、单项原地展开、填满实际弹窗的滚动区，以及原生弹窗的目标高度。
 // [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开、首行定位和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -103,7 +103,7 @@ struct PanelView: View {
             if model.orderedOverviewPlugins.contains(section) {
                 settingsPage = nil
                 selectCategory(section.defaultCategory)
-                expandedSection = section
+                if section != .unattendedAuth { expandedSection = section }
             } else {
                 settingsPage = .modules
             }
@@ -167,8 +167,6 @@ struct PanelView: View {
                 .id(page)
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .modifier(PanelViewport(height: scrollHeight))
-                .animation(tracksRows ? PanelMotion.moduleDisclosure : nil, value: scrollHeight)
                 .onGeometryChange(for: Bool.self) { geometry in
                     geometry.size.height >= viewport - 0.5
                 } action: { atLimit in
@@ -183,10 +181,18 @@ struct PanelView: View {
                 }
             }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            ceil($0.size.height)
-        } action: { height in
-            if height > 0 { onHeightChange(min(height, maximumHeight), !tracksRows && !reduceMotion) }
+        .background(alignment: .top) {
+            // 把期望高度交给 AppKit；滚动区本身始终填满系统实际分配的空间。
+            Color.clear
+                .modifier(PanelHeightRequest(height: headerHeight + scrollHeight))
+                .animation(tracksRows ? PanelMotion.moduleDisclosure : nil, value: scrollHeight)
+                .onGeometryChange(for: CGFloat.self) {
+                    ceil($0.size.height)
+                } action: { height in
+                    if height > 0 { onHeightChange(min(height, maximumHeight), !tracksRows && !reduceMotion) }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -384,8 +390,8 @@ struct PanelView: View {
 
 }
 
-// 内容取最终布局；视口逐帧揭示它，原生外框直接跟随该尺寸。
-private struct PanelViewport: AnimatableModifier {
+// 展开期间逐帧向原生弹窗报告内容所需高度。
+private struct PanelHeightRequest: AnimatableModifier {
     var height: CGFloat
 
     nonisolated var animatableData: CGFloat {

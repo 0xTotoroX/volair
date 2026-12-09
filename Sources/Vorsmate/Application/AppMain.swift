@@ -155,6 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             },
             onHeightChange: { [weak self] height, animate in self?.resizePanel(to: height, animate: animate) })
         let host = NSHostingController(rootView: view)
+        // 面板按可滚动视口定高，宿主不能再按整份活动记录调整弹窗。
+        host.sizingOptions = []
         if preview && !previewOptions.popover {
             let window = NSWindow(contentViewController: host)
             window.title = "Volair 预览"
@@ -197,8 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         updateStatusItem()
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentSize = NSSize(width: 386, height: panelHeight)
         popover.contentViewController = host
+        popover.contentSize = NSSize(width: 386, height: panelHeight)
         panelAutomation.start()
         if CommandLine.arguments.contains("--show") { showPanel() }
     }
