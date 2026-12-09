@@ -31,6 +31,8 @@ public enum AntigravityOfficialOrigin {
     public static let scheme = "https"
     public static let host = "antigravity.google.com"
     public static let homeURL = URL(string: "https://antigravity.google.com/")!
+    public static let signInURL = URL(
+        string: "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fantigravity.google.com%2F")!
 
     public static func isAllowed(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == Self.scheme else { return false }
