@@ -1,6 +1,6 @@
 // [INPUT]: 临时文件目录、两台模拟 Mac 的配置与现有本地凭据设置。
 // [OUTPUT]: 双向回读、离线冲突、历史恢复及便携字段边界的断言。
-// [POS]: 不访问真实云盘和本机配置的配置同步测试。
+// [POS]: 使用临时目录验证实际读写和合并，不依赖 iCloud 文件协调服务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
@@ -10,7 +10,7 @@ import Testing
 @Test func cloudConfigurationSynchronizesBothDirectionsWithoutItselfCreatingVersions() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let journal = ConfigurationJournal<String>(directory: directory)
+    let journal = ConfigurationJournal<String>(localDirectory: directory)
     let initial = try #require(journal.synchronize(local: "A", base: nil).current)
     let adopted = try journal.synchronize(local: "A", base: nil)
     #expect(adopted.current?.id == initial.id)
@@ -27,7 +27,7 @@ import Testing
 @Test func cloudConfigurationPreservesOfflineConflictsAndExplicitRestores() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let journal = ConfigurationJournal<String>(directory: directory)
+    let journal = ConfigurationJournal<String>(localDirectory: directory)
     let baseline = try #require(journal.synchronize(local: "基线", base: nil).current)
     let first = try #require(journal.synchronize(local: "甲", base: baseline.id).current)
     let conflict = try journal.synchronize(local: "乙", base: baseline.id)
