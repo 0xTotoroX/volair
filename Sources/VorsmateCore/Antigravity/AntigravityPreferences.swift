@@ -1,4 +1,4 @@
-// [INPUT]: 用户在原生官网页验证的账号邮箱、受支持浏览器标识与官方槽位地址。
+// [INPUT]: 用户添加的邮箱，以及可选的已核验官网额度来源。
 // [OUTPUT]: 严格限定 https://antigravity.google.com 的官方来源/账号邮箱校验与版本兼容的 AntigravityPreferences。
 // [POS]: VorsmateCore 的 Antigravity 非秘密配置模型，仅存本机，不存凭据且不上云同步。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -184,40 +184,80 @@ public struct AntigravityWebAccountBinding: Codable, Equatable, Hashable, Identi
     }
 }
 
-public struct AntigravityPreferences: Codable, Equatable, Sendable {
-    public var preferredBrowser: AntigravityBrowser
-    public var accounts: [AntigravityWebAccountBinding]
+/// 账号由邮箱标识。最近一次核验成功的官网位置仅用于加快额度刷新。
+public struct AntigravityAccount: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { email }
+    public let email: String
+    public let quotaSource: AntigravityWebAccountBinding?
 
-    public init(preferredBrowser: AntigravityBrowser = .chrome, accounts: [AntigravityWebAccountBinding] = []) {
-        self.preferredBrowser = preferredBrowser
+    public init?(email: String) {
+        let normalized = AntigravityOfficialOrigin.normalizeEmail(email)
+        guard AntigravityOfficialOrigin.isValidEmail(normalized) else { return nil }
+        self.email = normalized
+        self.quotaSource = nil
+    }
+
+    public init(source: AntigravityWebAccountBinding) {
+        email = source.normalizedEmail
+        quotaSource = source
+    }
+
+    private enum CodingKeys: String, CodingKey { case email, browser, routeURLString }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        // 旧版以平铺格式保存已核验来源，继续使用同一套严格校验。
+        if fields.contains(.browser) || fields.contains(.routeURLString) {
+            self.init(source: try AntigravityWebAccountBinding(from: decoder))
+        } else {
+            let email = try fields.decode(String.self, forKey: .email)
+            guard let account = Self(email: email) else {
+                throw DecodingError.dataCorruptedError(forKey: .email, in: fields, debugDescription: "Invalid email")
+            }
+            self = account
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        if let quotaSource {
+            try quotaSource.encode(to: encoder)
+        } else {
+            var fields = encoder.container(keyedBy: CodingKeys.self)
+            try fields.encode(email, forKey: .email)
+        }
+    }
+}
+
+public struct AntigravityPreferences: Codable, Equatable, Sendable {
+    public var accounts: [AntigravityAccount]
+
+    public init(accounts: [AntigravityAccount] = []) {
         self.accounts = Self.deduplicate(accounts)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case preferredBrowser, accounts
+        case accounts
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        preferredBrowser =
-            (try? container.decodeIfPresent(AntigravityBrowser.self, forKey: .preferredBrowser)) ?? .chrome
-        let rawAccounts = try container.decodeIfPresent([LossyBinding].self, forKey: .accounts) ?? []
+        let rawAccounts = try container.decodeIfPresent([LossyAccount].self, forKey: .accounts) ?? []
         accounts = Self.deduplicate(rawAccounts.compactMap(\.value))
     }
 
-    private static func deduplicate(_ items: [AntigravityWebAccountBinding]) -> [AntigravityWebAccountBinding] {
+    private static func deduplicate(_ items: [AntigravityAccount]) -> [AntigravityAccount] {
         var seen: Set<String> = []
-        var result: [AntigravityWebAccountBinding] = []
-        for item in items where seen.insert(item.normalizedEmail).inserted {
+        var result: [AntigravityAccount] = []
+        for item in items where seen.insert(item.id).inserted {
             result.append(item)
         }
         return result
     }
 
-    private struct LossyBinding: Decodable {
-        let value: AntigravityWebAccountBinding?
+    private struct LossyAccount: Decodable {
+        let value: AntigravityAccount?
         init(from decoder: Decoder) {
-            value = try? AntigravityWebAccountBinding(from: decoder)
+            value = try? AntigravityAccount(from: decoder)
         }
     }
 }

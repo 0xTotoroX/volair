@@ -21,8 +21,8 @@
 - Screenshot/TranslationPolicy.swift：截图快捷键与修饰键映射、双引擎、DeepSeek / OpenAI / Ollama 预设、目标语种解析、OpenAI 兼容接口地址校验、文本折行整理与 OCR 同行相邻区块合并。
 - Screenshot/ScreenshotAnnotation.swift：截图矢量标注工具（矩形 / 箭头 / 画笔）、Apple 调色板、线宽规格、归一化标注模型与选区命中 / 缩放 / 微调 / 窗口吸附几何计算。
 - Configuration/CloudConfiguration.swift：可移植设置白名单、去除设备路径的遥控器方案、iCloud 独立版本、冲突与协调读写；临时目录测试复用相同的读取验证和原子写入。
-- Antigravity/AntigravityPreferences.swift：Antigravity 受支持原生 Chromium 浏览器枚举、精确官方来源与 `Google Account:` 邮箱校验，以及仅存本机的账号绑定偏好。
-- Configuration/Preferences.swift：兼容 version 1 的插件禁用、风扇档位、防锁屏开关、关机偏好、翻译偏好、Antigravity 网页账号绑定与 PreferencesStore。新增插件单独存启停或顺序字段，旧版可继续解码旧列表。目录锁内核对预期值并原子写入 JSON，遥控器配置与导入工具沿用同一锁约定。
+- Antigravity/AntigravityPreferences.swift：Antigravity 受支持原生 Chromium 浏览器枚举、精确官方来源与 `Google Account:` 邮箱校验，以及仅存本机的邮箱清单与可选的已核验官网位置。
+- Configuration/Preferences.swift：兼容 version 1 的插件禁用、风扇档位、防锁屏开关、关机偏好、翻译偏好、Antigravity 邮箱清单与 PreferencesStore。新增插件单独存启停或顺序字段，旧版可继续解码旧列表。目录锁内核对预期值并原子写入 JSON，遥控器配置与导入工具沿用同一锁约定。
 - Devices/SwitchBudget.swift：切换间隔与竞争次数上限；由外部单调时钟驱动。
 - Fan/FanPolicy.swift：模式、读数、控制配置、温度与硬件范围校验；旧阈值仍作线性配置读取，保留字段和模式编码。
 - Fan/FanCurvePreset.swift：均衡 / 强冷的分段曲线与响应参数唯一来源；不访问硬件，不替代系统压力保护。

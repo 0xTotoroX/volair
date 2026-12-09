@@ -1,5 +1,5 @@
 // [INPUT]: 内存预览选项、模块生命周期与完全离线的双账号 A/B 替身执行器。
-// [OUTPUT]: 预览隔离、当前 agy 查询保留、账号绑定持久化、单行刷新隔离、错误回退保留原读数与乱序响应丢弃的回归验证。
+// [OUTPUT]: 预览隔离、邮箱管理与官网来源缓存持久化、单行刷新隔离、错误回退保留原读数与乱序响应丢弃的回归验证。
 // [POS]: 测试 Volair AntigravityModel，不启动 CLI、真实浏览器或桌面应用。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -55,61 +55,32 @@ private func waitUntil(
 func antigravityPreviewDoesNotRunCLIOrBrowser() {
     let model = AntigravityModel(
         preview: true,
-        preloadPreviewSnapshot: false,
-        read: {
-            Issue.record("预览调用了真实当前额度入口")
-            return .init(groups: [])
-        },
-        detectInstalledBrowsers: {
-            Issue.record("预览探测了本机浏览器")
-            return []
-        },
-        openOfficialPortal: { _ in
-            Issue.record("预览打开了真实浏览器")
-        },
-        bindCurrentWebPage: { _ in
-            Issue.record("预览绑定了真实浏览器标签页")
-            throw AntigravityWebQuotaError.unavailable
-        },
         refreshWebAccount: { _ in
             Issue.record("预览刷新了真实浏览器账号")
             throw AntigravityWebQuotaError.unavailable
         })
 
-    model.refresh()
-    #expect(model.snapshot == nil)
-
     model.activate()
-    model.refresh()
-    #expect(model.snapshot?.groups.count == 2)
-    #expect(model.readAt == nil)
     #expect(model.webAccounts.count == 2)
 
     model.refreshWebAccount(email: "beta@example.com")
     #expect(model.webAccounts[1].freshness == .live)
     #expect(model.webAccounts[1].groups.count == 2)
 
-    model.openOfficialWebPortal()
-    model.openAntigravity()
     model.deactivate()
-    #expect(model.snapshot == nil)
     #expect(model.webAccounts[1].groups.isEmpty)
-    #expect(!model.refreshing)
 }
 
 @MainActor
-@Test("绑定当前页、切换浏览器与移除账号持久化，双账号单独刷新 B 不影响 A 和当前 agy 读数")
+@Test("仅凭邮箱添加和移除账号，刷新 B 单独核验身份并保存来源")
 func bindPersistAndDualAccountRefreshIsolation() async throws {
     let t1 = Date(timeIntervalSince1970: 1_796_780_000)
     let t2 = Date(timeIntervalSince1970: 1_796_783_600)
-    let t3 = Date(timeIntervalSince1970: 1_796_787_200)
 
     let bindingA = try #require(
         AntigravityWebAccountBinding(
             email: "a@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/u/0/"))
-    let bindingB = try #require(
-        AntigravityWebAccountBinding(
-            email: "b@example.com", browser: .egoLite, routeURLString: "https://antigravity.google.com/u/1/"))
+    let accountA = AntigravityAccount(source: bindingA)
 
     var savedPreferences: [AntigravityPreferences] = []
     let recorder = RefreshRecorder()
@@ -117,20 +88,9 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
 
     let model = AntigravityModel(
         preview: false,
-        preloadPreviewSnapshot: false,
-        preferences: AntigravityPreferences(preferredBrowser: .chrome, accounts: [bindingA]),
+        preferences: AntigravityPreferences(accounts: [accountA]),
         persistPreferences: { prefs in
             savedPreferences.append(prefs)
-        },
-        read: {
-            .init(groups: [
-                .init(name: "Gemini", buckets: [.init(name: "5 小时", remainingFraction: 0.9, resetTime: nil)])
-            ])
-        },
-        detectInstalledBrowsers: { [.chrome, .egoLite] },
-        bindCurrentWebPage: { browser in
-            #expect(browser == .egoLite)
-            return bindingB
         },
         refreshWebAccount: { binding in
             await recorder.record(binding.email)
@@ -171,28 +131,24 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
         })
 
     model.activate()
-    // 1. 保留当前 agy 登录额度刷新
-    model.refresh()
-    await waitUntil { !model.refreshing && model.snapshot != nil }
-    #expect(model.snapshot?.groups.first?.buckets.first?.remainingFraction == 0.9)
-
-    // 2. 切换首选浏览器并绑定第二个账号 B，确认持久化
-    model.selectBrowser(.egoLite)
-    model.bindCurrentWebAccount()
-    await waitUntil { !model.bindingWebAccount && model.webAccounts.count == 2 }
-    #expect(savedPreferences.last?.preferredBrowser == .egoLite)
-    #expect(savedPreferences.last?.accounts == [bindingA, bindingB])
+    #expect(model.addAccount(email: "invalid") != nil)
+    #expect(model.addAccount(email: " B@EXAMPLE.COM ") == nil)
+    #expect(model.addAccount(email: "b@example.com") != nil)
+    let saved = try #require(savedPreferences.last)
+    #expect(saved.accounts.map(\.email) == ["a@example.com", "b@example.com"])
+    #expect(saved.accounts.last?.quotaSource == nil)
+    #expect(try JSONDecoder().decode(AntigravityPreferences.self, from: JSONEncoder().encode(saved)) == saved)
 
     let originalA = model.webAccounts[0]
 
-    // 3. 单独刷新 B：B 更新为实时 55%@t1，A 和顶部 agy 读数完全不变
+    // 3. 单独刷新 B：B 更新为实时 55%@t1，A 保持原样
     model.refreshWebAccount(email: "b@example.com")
     await waitUntil { !model.webAccounts[1].refreshing && model.webAccounts[1].readAt == t1 }
     #expect(await recorder.requestedEmails == ["b@example.com"])
     #expect(model.webAccounts[0] == originalA)
     #expect(model.webAccounts[1].freshness == .live)
     #expect(model.webAccounts[1].groups.first?.windows.first?.remainingFraction == 0.55)
-    #expect(model.snapshot?.groups.first?.buckets.first?.remainingFraction == 0.9)
+    #expect(savedPreferences.last?.accounts.last?.quotaSource?.browser == .egoLite)
 
     // 4. 账号不符：保留 B 原读数 55%@t1，降级为 .recorded，不改 A
     modeBox.set(1)
@@ -227,8 +183,7 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
     model.removeWebAccount(email: "b@example.com")
     #expect(model.webAccounts.count == 1)
     #expect(model.webAccounts[0].email == "a@example.com")
-    #expect(savedPreferences.last?.accounts == [bindingA])
-    _ = t3
+    #expect(savedPreferences.last?.accounts == [accountA])
 }
 
 @MainActor
@@ -250,10 +205,7 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
 
     let model = AntigravityModel(
         preview: false,
-        preloadPreviewSnapshot: false,
-        preferences: AntigravityPreferences(preferredBrowser: .chrome, accounts: [bindingA, bindingB]),
-        read: { .init(groups: []) },
-        detectInstalledBrowsers: { [.chrome] },
+        preferences: AntigravityPreferences(accounts: [bindingA, bindingB].map(AntigravityAccount.init(source:))),
         refreshWebAccount: { binding in
             if binding.email == "a@example.com" {
                 return AntigravityWebAccountReading(
@@ -318,7 +270,7 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
 }
 
 @MainActor
-@Test("移除账号持久化失败时不取消在途刷新，同邮箱更换浏览器先保存再作废旧请求")
+@Test("移除账号持久化失败时不取消在途刷新，重新载入账号作废旧请求")
 func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserRequest() async throws {
     struct SaveFailure: LocalizedError {
         var errorDescription: String? { "磁盘写入失败" }
@@ -340,23 +292,19 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
 
     let model = AntigravityModel(
         preview: false,
-        preloadPreviewSnapshot: false,
-        preferences: AntigravityPreferences(preferredBrowser: .chrome, accounts: [chromeBinding]),
+        preferences: AntigravityPreferences(accounts: [AntigravityAccount(source: chromeBinding)]),
         persistPreferences: { _ in
             if shouldFailSave.get() {
                 throw SaveFailure()
             }
         },
-        read: { .init(groups: []) },
-        detectInstalledBrowsers: { [.chrome, .egoLite] },
-        bindCurrentWebPage: { _ in egoBinding },
         refreshWebAccount: { binding in
             await startedRefresh.open()
             await releaseRefresh.wait()
             return AntigravityWebAccountReading(
                 email: binding.email,
-                browser: binding.browser,
-                routeURLString: binding.routeURLString,
+                browser: chromeBinding.browser,
+                routeURLString: chromeBinding.routeURLString,
                 groups: [
                     .init(
                         name: "Gemini Models",
@@ -381,30 +329,20 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
     await waitUntil { !model.webAccounts[0].refreshing && model.webAccounts[0].readAt == t1 }
     #expect(model.webAccounts[0].groups.first?.windows.first?.remainingFraction == 0.72)
 
-    // 2. 启动旧 Chrome 绑定的慢刷新，中途改绑为 ego lite（先保存失败不改状态，后保存成功取消旧请求）
+    // 重新载入期间，旧来源的迟到响应不可覆盖新的账号记录。
     let startedOldBrowser = AsyncGate()
     let releaseOldBrowser = AsyncGate()
-    let rebindFailSave = SendableBox<Bool>(true)
-    var persistedSnapshots: [AntigravityPreferences] = []
 
     let model2 = AntigravityModel(
         preview: false,
-        preloadPreviewSnapshot: false,
-        preferences: AntigravityPreferences(preferredBrowser: .chrome, accounts: [chromeBinding]),
-        persistPreferences: { prefs in
-            if rebindFailSave.get() { throw SaveFailure() }
-            persistedSnapshots.append(prefs)
-        },
-        read: { .init(groups: []) },
-        detectInstalledBrowsers: { [.chrome, .egoLite] },
-        bindCurrentWebPage: { _ in egoBinding },
+        preferences: AntigravityPreferences(accounts: [AntigravityAccount(source: chromeBinding)]),
         refreshWebAccount: { binding in
             await startedOldBrowser.open()
             await releaseOldBrowser.wait()
             return AntigravityWebAccountReading(
                 email: binding.email,
-                browser: binding.browser,
-                routeURLString: binding.routeURLString,
+                browser: chromeBinding.browser,
+                routeURLString: chromeBinding.routeURLString,
                 groups: [
                     .init(
                         name: "Gemini Models",
@@ -419,23 +357,13 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
     await startedOldBrowser.wait()
     #expect(model2.webAccounts[0].refreshing)
 
-    // 改绑保存失败：原 Chrome 绑定与在途刷新保持完整
-    model2.bindCurrentWebAccount()
-    await waitUntil { !model2.bindingWebAccount && model2.webError != nil }
-    #expect(model2.webAccounts[0].binding == chromeBinding)
-    #expect(model2.webAccounts[0].refreshing)
-
-    // 改绑保存成功：立即切换为 ego lite 绑定并作废旧 Chrome 刷新
-    rebindFailSave.set(false)
-    model2.bindCurrentWebAccount()
-    await waitUntil { !model2.bindingWebAccount && model2.webAccounts[0].binding == egoBinding }
+    model2.reloadPreferences(AntigravityPreferences(accounts: [AntigravityAccount(source: egoBinding)]))
     #expect(!model2.webAccounts[0].refreshing)
-    #expect(persistedSnapshots.last?.accounts == [egoBinding])
 
     // 释放旧 Chrome 绑定的迟到响应，确认不会覆盖新绑定结果
     await releaseOldBrowser.open()
     try? await Task.sleep(nanoseconds: 50_000_000)
-    #expect(model2.webAccounts[0].binding == egoBinding)
+    #expect(model2.webAccounts[0].account.quotaSource == egoBinding)
     #expect(model2.webAccounts[0].groups.isEmpty)
     #expect(model2.webAccounts[0].readAt == nil)
 }

@@ -22,7 +22,6 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
     var clickResult = AntigravityWebClickRefreshResult(clicked: true, disabledNow: false, spinningNow: false)
     var scriptError: Error?
 
-    private(set) var openedURLs: [URL] = []
     private(set) var createdTabURLs: [URL] = []
     private(set) var closedTabs: [AntigravityDedicatedTab] = []
     private(set) var executedScriptCount = 0
@@ -43,10 +42,6 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
 
     func activeTabURL(in browser: AntigravityBrowser) async throws -> String? {
         lock.withLock { activeURL }
-    }
-
-    func openOfficialURL(_ url: URL, in browser: AntigravityBrowser) async throws {
-        lock.withLock { openedURLs.append(url) }
     }
 
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
@@ -310,6 +305,43 @@ func refreshHandlesTransientInnerOriginDelayedControlsAsyncObserverAndCleanup() 
     #expect(transport.refreshClicks == 1)
     #expect(transport.observerCleanups == 1)
     #expect(transport.closedTabs == [AntigravityDedicatedTab(windowID: "win-text-1", tabID: "tab-text-1")])
+}
+
+@Test("邮箱没有已知来源也能刷新，旧来源已关闭时使用另一个已登录会话")
+func quotaWithoutBrowserBindingAndAfterBrowserChange() async throws {
+    let account = try #require(AntigravityAccount(email: "second@example.com"))
+    let old = try #require(
+        AntigravityWebAccountBinding(
+            email: account.email, browser: .chrome, routeURLString: "https://antigravity.google.com/u/0/"))
+    for saved in [account, AntigravityAccount(source: old)] {
+        let transport = FakeBrowserTransport()
+        transport.runningBrowsers = [.egoLite]
+        let route = "https://antigravity.google.com/u/2/"
+        transport.activeURL = route
+        transport.dedicatedTabURLs = [route]
+        let visible = AntigravityWebPageInspection(
+            url: route, accountAriaLabel: "Google Account: Second (second@example.com)",
+            hasDialog: true, hasModelsHeading: true, hasRefreshButton: true,
+            refreshObserverSawBusy: true, refreshObserverSawCleared: true,
+            refreshObserverSawRestored: true, dialogLines: sampleFourBucketLines)
+        transport.inspectSequence = [visible]
+        let result = try await AntigravityWebQuotaClient(transport: transport).refreshQuota(for: saved)
+        #expect(result.email == account.email)
+        #expect(result.browser == .egoLite)
+        #expect(transport.createdTabURLs.map(\.absoluteString) == [route])
+        #expect(transport.closedTabs.count == 1)
+    }
+}
+
+@Test("没有官网会话时返回可恢复的提示")
+func quotaWithoutAvailableBrowserSession() async throws {
+    let transport = FakeBrowserTransport()
+    transport.runningBrowsers = []
+    let account = try #require(AntigravityAccount(email: "second@example.com"))
+    await #expect(throws: AntigravityWebQuotaError.accountSessionUnavailable) {
+        try await AntigravityWebQuotaClient(transport: transport).refreshQuota(for: account)
+    }
+    #expect(transport.createdTabURLs.isEmpty)
 }
 
 @Test("一直 busy 且原百分比仍在直至超时绝不返回 live，必须抛 refreshNotConfirmed")
@@ -629,7 +661,7 @@ func embeddedAppleScriptTemplatesCompileWithOsacompile() throws {
 
     for browser in installedBrowsers {
         let templates = AppleEventsAntigravityBrowserTransport.allScriptTemplates(termsBrowser: browser)
-        #expect(templates.count == 7)
+        #expect(templates.count == 6)
         for (index, source) in templates.enumerated() {
             let outputFile = tempDir.appending(path: "\(browser.rawValue)-\(index).scpt")
             let process = Process()
