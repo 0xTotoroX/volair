@@ -796,7 +796,7 @@ public final class UnattendedAuthController: ObservableObject {
         }
     }
 
-    public func loadPreviewSampleHistory(now reference: Date) {
+    public func loadPreviewSampleHistory(now reference: Date, longList: Bool = false) {
         guard isPreview else { return }
         history = [
             UnattendedAuthSessionRecord(
@@ -804,15 +804,15 @@ public final class UnattendedAuthController: ObservableObject {
                 endedAt: reference.addingTimeInterval(-1800),
                 deadline: reference.addingTimeInterval(-1800),
                 stopReason: .deadlineReached,
-                events: [
+                events: (1...(longList ? 24 : 1)).map { index in
                     UnattendedAuthDialogEvent(
-                        timestamp: reference.addingTimeInterval(-2900),
-                        source: "zsh",
+                        timestamp: reference.addingTimeInterval(-2900 + Double(index - 1)),
+                        source: longList ? "示例应用 \(index)" : "zsh",
                         summary: "zsh 想要进行更改。输入您的密码以允许此操作。",
                         outcome: .blocked,
                         detail: "弹窗未关闭，已保留由本人确认"
                     )
-                ]
+                }
             )
         ]
     }
