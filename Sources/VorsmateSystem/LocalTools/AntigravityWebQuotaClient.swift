@@ -100,19 +100,26 @@ package struct AntigravityWebQuotaClient: Sendable {
         try Task.checkCancellation()
         let tab = try await transport.createDedicatedTab(url: AntigravityOfficialOrigin.signInURL, in: browser)
         let deadline = now().addingTimeInterval(600)
+        var previous: AntigravityWebAccountBinding?
         while now() < deadline {
             try Task.checkCancellation()
             guard let location = try await transport.tabURL(for: tab, in: browser) else { throw CancellationError() }
+            var candidate: AntigravityWebAccountBinding?
             if AntigravityOfficialOrigin.isAllowed(urlString: location) {
                 let page = try await inspect(tab: tab, in: browser)
                 if !page.wrongOrigin, !page.hasOnboardingNext, let email = page.verifiedEmail,
                     let source = AntigravityWebAccountBinding(email: email, browser: browser, routeURLString: page.url)
                 {
-                    try Task.checkCancellation()
-                    await transport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: true)
-                    return source
+                    candidate = source
                 }
             }
+            // 账号选择器跳回官网时可能仍在重定向。两次读取到同一邮箱和官网位置才结束登录。
+            if let candidate, candidate == previous {
+                try Task.checkCancellation()
+                await transport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: true)
+                return candidate
+            }
+            previous = candidate
             try await sleep(1_000_000_000)
         }
         throw AntigravityWebQuotaError.loginTimedOut
@@ -412,6 +419,7 @@ package struct AntigravityWebQuotaClient: Sendable {
         let deadline = now().addingTimeInterval(pageLoadTimeout)
         var clickedSettings = false
         var clickedModels = false
+        var remoteOnlySince: Date?
 
         while true {
             try Task.checkCancellation()
@@ -424,6 +432,13 @@ package struct AntigravityWebQuotaClient: Sendable {
             }
             if current.hasDialog && current.hasModelsHeading && current.hasRefreshButton {
                 return current
+            }
+            if current.remoteControlOnly == true, current.verifiedEmail == expectedEmail {
+                let firstSeen = remoteOnlySince ?? now()
+                remoteOnlySince = firstSeen
+                if now().timeIntervalSince(firstSeen) >= 1 { throw AntigravityWebQuotaError.noWebQuota }
+            } else {
+                remoteOnlySince = nil
             }
             if !current.hasDialog && !clickedSettings {
                 let outcome = try await transport.runBoundedDOMScript(

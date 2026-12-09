@@ -313,14 +313,17 @@ func signInFollowsOnlyOwnedTab() async throws {
     transport.activeURL = "https://antigravity.google.com/u/0/"
     let route = "https://antigravity.google.com/u/2/"
     transport.dedicatedTabURLs = ["about:blank", "https://accounts.google.com/", route]
-    transport.inspectSequence = [.init(url: route, accountAriaLabel: "Google Account: chosen (chosen@example.com)")]
+    transport.inspectSequence = [
+        .init(url: "https://antigravity.google.com/", accountAriaLabel: "Google Account: Previous (other@example.com)"),
+        .init(url: route, accountAriaLabel: "Google Account: chosen (chosen@example.com)"),
+    ]
     let clock = VirtualClock()
     let client = AntigravityWebQuotaClient(
         transport: transport, now: { clock.now() }, sleep: { _ in clock.advance(by: 1) })
     let account = try await client.signIn(in: .egoLite)
     #expect(transport.createdTabURLs == [AntigravityOfficialOrigin.signInURL])
     #expect(account.email == "chosen@example.com" && account.slotIndex == 2)
-    #expect(transport.inspectCount == 1 && transport.closedTabs.count == 1)
+    #expect(transport.inspectCount == 3 && transport.closedTabs.count == 1)
 }
 
 @Test("用户关闭登录页立即结束，不读取其他标签页")
