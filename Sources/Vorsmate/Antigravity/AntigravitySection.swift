@@ -1,5 +1,5 @@
 // [INPUT]: 本机邮箱清单、官网逐账号额度适配器与内存预览。
-// [OUTPUT]: 工具页按账号展示剩余额度，通过系统默认浏览器登录、回到面板确认邮箱，并逐行刷新或移除账号。
+// [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器登录后自动保存官网账号，支持逐行刷新与移除。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -14,6 +14,7 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
     var readAt: Date?
     var freshness: AntigravityWebQuotaFreshness
     var refreshing: Bool
+    var quotaUnavailable = false
     var error: String?
 
     var email: String { account.email }
@@ -37,9 +38,9 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
-    enum LoginLaunch {
-        case opened(AntigravityBrowser?)
-        case failed
+    enum LoginResult {
+        case signedIn(AntigravityWebAccountBinding)
+        case manualEntry
     }
     typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityWebAccountReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
@@ -50,13 +51,10 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     @Published private(set) var webAccounts: [AntigravityWebAccountRowState]
     @Published private(set) var webError: String?
 
-    // 弹层在浏览器登录期间会关闭，保留待确认的邮箱直到保存、取消或停用模块。
+    @Published private(set) var waitingForLogin = false
     @Published private(set) var pendingEmail: String?
-    private var loginBrowser: AntigravityBrowser?
-    private var suggestedSource: AntigravityWebAccountBinding?
-    private var lookup: Task<Void, Never>?
-    private let openLogin: (URL) -> LoginLaunch
-    private let readLoginPage: @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding
+    private var loginTask: Task<Void, Never>?
+    private let signIn: @MainActor () async throws -> LoginResult
 
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
@@ -68,21 +66,23 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         preview: Bool,
         preferences: AntigravityPreferences = AntigravityPreferences(),
         persistPreferences: @escaping PersistPreferences = { _ in },
-        openLogin: @escaping (URL) -> LoginLaunch = { url in
-            let app = NSWorkspace.shared.urlForApplication(toOpen: url)
-            let browser = app.flatMap { Bundle(url: $0)?.bundleIdentifier }.flatMap(AntigravityBrowser.init(rawValue:))
-            return NSWorkspace.shared.open(url) ? .opened(browser) : .failed
-        },
-        readLoginPage: @escaping @Sendable (AntigravityBrowser) async throws -> AntigravityWebAccountBinding = {
-            try await AntigravityWebQuotaClient().bindCurrentPage(in: $0)
+        signIn: @escaping @MainActor () async throws -> LoginResult = {
+            let url = AntigravityOfficialOrigin.signInURL
+            let handler = NSWorkspace.shared.urlForApplication(toOpen: url)
+            if let bundleID = handler.flatMap({ Bundle(url: $0)?.bundleIdentifier }),
+                let browser = AntigravityBrowser(rawValue: bundleID)
+            {
+                return .signedIn(try await AntigravityWebQuotaClient().signIn(in: browser))
+            }
+            guard NSWorkspace.shared.open(url) else { throw URLError(.cannotLoadFromNetwork) }
+            return .manualEntry
         },
         refreshWebAccount: @escaping RefreshWebAccount = { account in
             try await AntigravityWebQuotaClient().refreshQuota(for: account)
         }
     ) {
         self.preview = preview
-        self.openLogin = openLogin
-        self.readLoginPage = readLoginPage
+        self.signIn = signIn
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
         self.webAccounts = preview ? Self.previewWebAccounts : preferences.accounts.map { .init(account: $0) }
@@ -111,54 +111,71 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     }
 
     func beginLogin() {
-        guard active else { return }
+        guard active, !waitingForLogin else { return }
         cancelLogin()
         webError = nil
-        pendingEmail = ""
-        guard !preview else { return }
-        switch openLogin(AntigravityOfficialOrigin.signInURL) {
-        case .opened(let browser): loginBrowser = browser
-        case .failed: webError = "无法打开默认浏览器，可重试或直接输入邮箱"
+        if preview {
+            pendingEmail = ""
+            return
         }
-    }
-
-    func panelDidChangeVisibility(_ visible: Bool) {
-        lookup?.cancel()
-        guard visible, active, let browser = loginBrowser, pendingEmail == "" else { return }
-        lookup = Task { [weak self, readLoginPage] in
-            // 官网返回的邮箱只是建议，用户确认后才写入账号清单。
-            guard let source = try? await readLoginPage(browser), !Task.isCancelled,
-                let self, pendingEmail == "", source.browser == browser
-            else { return }
-            suggestedSource = source
-            pendingEmail = source.email
+        waitingForLogin = true
+        loginTask = Task { [weak self, signIn] in
+            do {
+                try Task.checkCancellation()
+                let result = try await signIn()
+                try Task.checkCancellation()
+                guard let self else { return }
+                cancelLogin()
+                switch result {
+                case .signedIn(let source):
+                    do {
+                        try saveAccount(AntigravityAccount(source: source))
+                        refreshWebAccount(email: source.email)
+                    } catch {
+                        webError = "保存账号失败：\(error.localizedDescription)"
+                    }
+                case .manualEntry:
+                    pendingEmail = ""
+                }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                cancelLogin()
+                if !(error is CancellationError) {
+                    webError = (error as? AntigravityWebQuotaError)?.errorDescription ?? "无法完成浏览器登录，请重试"
+                }
+            }
         }
     }
 
     func editPendingEmail(_ value: String) {
-        guard pendingEmail != nil else { return }
-        lookup?.cancel()
-        pendingEmail = value
+        if pendingEmail != nil { pendingEmail = value }
     }
 
     func cancelLogin() {
-        if pendingEmail != nil { webError = nil }
-        lookup?.cancel()
-        lookup = nil
-        loginBrowser = nil
-        suggestedSource = nil
+        loginTask?.cancel()
+        loginTask = nil
+        waitingForLogin = false
         pendingEmail = nil
     }
 
-    /// 添加成功即存入本机，登录状态只影响后续额度读取。
+    /// 重复登录更新同一行的官网位置，同时保留该账号上次成功的额度。
+    private func saveAccount(_ account: AntigravityAccount) throws {
+        var rows = webAccounts
+        if let index = rows.firstIndex(where: { $0.id == account.id }) {
+            guard rows[index].account != account else { return }
+            rows[index].account = account
+        } else {
+            rows.append(AntigravityWebAccountRowState(account: account))
+        }
+        if !preview { try persistPreferences(preferences(for: rows)) }
+        webAccounts = rows
+    }
+
     func addAccount(email: String) -> String? {
         guard let account = AntigravityAccount(email: email) else { return "请输入完整邮箱地址" }
         guard !webAccounts.contains(where: { $0.id == account.id }) else { return "这个账号已经添加" }
-        let verified = suggestedSource.flatMap { $0.email == account.email ? AntigravityAccount(source: $0) : nil }
-        let next = webAccounts + [AntigravityWebAccountRowState(account: verified ?? account)]
         do {
-            if !preview { try persistPreferences(preferences(for: next)) }
-            webAccounts = next
+            try saveAccount(account)
             webError = nil
             cancelLogin()
             return nil
@@ -245,7 +262,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     (error as? AntigravityWebQuotaError)?.errorDescription
                     ?? AntigravityWebQuotaError.unavailable.errorDescription
                     ?? "账号额度刷新失败"
-                applyWebRefreshFailure(message, at: currentIndex)
+                applyWebRefreshFailure(
+                    message, at: currentIndex, quotaUnavailable: (error as? AntigravityWebQuotaError) == .noWebQuota)
             }
         }
     }
@@ -253,7 +271,10 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     var registration: PanelPluginRegistration {
         PanelPluginRegistration(
             plugin: self, changes: objectWillChange,
-            indicator: { self.webError == nil && !self.webAccounts.contains { $0.error != nil } ? .none : .error },
+            indicator: {
+                self.webError == nil && !self.webAccounts.contains { $0.error != nil && !$0.quotaUnavailable }
+                    ? .none : .error
+            },
             row: { context in
                 AntigravitySection(
                     model: self, expanded: context.expanded, panelVisible: context.panelVisible,
@@ -295,6 +316,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         row.groups = validGroups
         row.readAt = reading.readAt
         row.freshness = .live
+        row.quotaUnavailable = false
         row.error = nil
 
         let verifiedAccount = AntigravityAccount(source: verified)
@@ -312,11 +334,12 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         webAccounts[index] = row
     }
 
-    private func applyWebRefreshFailure(_ message: String, at index: Int) {
+    private func applyWebRefreshFailure(_ message: String, at index: Int, quotaUnavailable: Bool = false) {
         var row = webAccounts[index]
         if row.freshness == .live {
             row.freshness = .recorded
         }
+        row.quotaUnavailable = quotaUnavailable
         row.error = message
         webAccounts[index] = row
     }
@@ -340,6 +363,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             webAccounts[index].readAt = nil
             webAccounts[index].freshness = .recorded
             webAccounts[index].refreshing = false
+            webAccounts[index].quotaUnavailable = false
             webAccounts[index].error = nil
         }
     }
@@ -396,9 +420,12 @@ private struct AntigravitySection: View {
 
     private var summary: String {
         if let error = model.webError { return error }
-        if adding { return "登录后确认邮箱" }
+        if model.waitingForLogin { return "等待浏览器登录…" }
+        if adding { return "此浏览器需手动填写登录邮箱" }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
-        if let failed = model.webAccounts.first(where: { $0.error != nil }) { return "\(failed.email) 额度暂不可用" }
+        if let failed = model.webAccounts.first(where: { $0.error != nil && !$0.quotaUnavailable }) {
+            return "\(failed.email) 额度暂不可用"
+        }
         if model.webAccounts.count == 1 { return expanded ? "" : model.webAccounts[0].email }
         return model.webAccounts.isEmpty ? "" : "\(model.webAccounts.count) 个账号"
     }
@@ -412,10 +439,10 @@ private struct AntigravitySection: View {
                 accessibilityValue: "\(summary) \(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                Button(adding ? "打开登录页" : "添加账号") {
+                Button(model.waitingForLogin ? "取消" : "添加账号") {
                     expanded = true
                     addError = nil
-                    model.beginLogin()
+                    if model.waitingForLogin { model.cancelLogin() } else { model.beginLogin() }
                 }
                 .buttonStyle(PanelCommandButtonStyle())
                 .accessibilityIdentifier("antigravity.add")
@@ -427,14 +454,15 @@ private struct AntigravitySection: View {
                             Text(error).font(.callout).foregroundStyle(.red)
                         }
                         if adding { editor }
-                        if model.webAccounts.isEmpty && !adding {
+                        if model.webAccounts.isEmpty && !adding && !model.waitingForLogin {
                             Text("还没有账号").font(.callout).foregroundStyle(.secondary)
                         }
                         ForEach(model.webAccounts) { account in
                             if account.id != model.webAccounts.first?.id || adding { Divider() }
                             accountRow(account)
                                 .onAppear {
-                                    if !model.preview, !adding, account.account.quotaSource != nil,
+                                    if !model.preview, !adding, !model.waitingForLogin,
+                                        account.account.quotaSource != nil,
                                         account.readAt == nil, account.error == nil, !account.refreshing
                                     {
                                         model.refreshWebAccount(email: account.email)
@@ -523,7 +551,7 @@ private struct AntigravitySection: View {
                 .accessibilityIdentifier("antigravity.remove.\(account.id)")
             }
             if let error = account.error {
-                Text(error).font(.callout).foregroundStyle(.red)
+                Text(error).font(.callout).foregroundStyle(account.quotaUnavailable ? Color.secondary : Color.red)
             }
             if !account.groups.isEmpty {
                 AntigravityQuotaGrid(webGroups: account.groups)
