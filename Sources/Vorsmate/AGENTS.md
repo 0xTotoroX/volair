@@ -38,7 +38,7 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：默认清理、重复提交拦截、面板与菜单栏进度和回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Antigravity/AntigravitySection.swift 负责当前登录额度、Magpie 账号列表与逐行刷新。每行保留上次读数与时间，预览使用内存样例。
+- Antigravity/AntigravitySection.swift 负责当前 `agy` 登录额度、原生浏览器官方网页账号绑定持久化与逐行刷新。失败保留上次读数与时间，预览使用内存样例。
 - Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突、连接和显式升级。停用时取消轮询与在途请求。
 - Tasks/TasksConnectorSetup.swift 核验内置与共享安装应用，选择可用且构建号合适的应用交由 macOS 打开。
 - Tasks/TasksView.swift 在一级待办分类内直接显示项目清单。可写清单提供行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。

@@ -41,7 +41,7 @@ Swift 6 + Swift Package Manager + SwiftUI / AppKit + Sparkle + TIS + CoreAudio +
 
 信息页的天气、行情和 GitHub 贡献分别启停。只有在信息页显示相应模块时才请求外部数据。GitHub 贡献默认关闭，复用本机 GitHub CLI 登录，近一年日历仅在内存缓存，配置单独保存启停与排序。总览按可见分类顺序处理水平滚动，每次手势切换一页，边界停止，纵向滚动沿用原控件。
 
-Antigravity 默认关闭，位于「工具」页。点「刷新」读取当前登录的额度。安装 Magpie 后可加载已登记账号，并在各行单独刷新。仅显示与所选账号匹配的结果，缓存附读取时间。
+Antigravity 默认关闭，位于「工具」页。点「刷新」通过本机 `agy usage --json` 读取当前登录的额度。展开后可通过所选原生 Chromium 浏览器（Google Chrome / ego lite）绑定已登录的官方网页（`https://antigravity.google.com`）账号，并在各行使用专用标签页独立刷新完整两组四项额度，刷新前后重新校验官方邮箱，不依赖 Magpie/Switch，不读取凭据/Cookie，不修改浏览器默认账号。
 
 ## 地图
 

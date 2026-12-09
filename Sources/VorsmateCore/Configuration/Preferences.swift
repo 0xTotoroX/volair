@@ -106,6 +106,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var shutdownPolicy = ShutdownPolicy()
     public var translation = TranslationPreferences()
     public var unattendedAuth = UnattendedAuthPreferences()
+    public var antigravity = AntigravityPreferences()
     private var legacyPluginOrder: [PluginID] = []
     private var keepAwakeOrderIndex: Int?
     private var missionControlCloseOrderIndex: Int?
@@ -143,7 +144,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         case legacyPluginOrder = "pluginOrder"
         case missionControlCloseOrderIndex
         case weatherEnabled, marketsEnabled, weatherCity, githubContributionsEnabled, githubContributionsOrderIndex
-        case antigravityEnabled, antigravityOrderIndex
+        case antigravityEnabled, antigravityOrderIndex, antigravity
         case moleCleanupEnabled, moleCleanupOrderIndex, moleKeepTrash, moleProjectRoots
         case coverArchiveEnabled, openListEnabled
     }
@@ -179,6 +180,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         unattendedAuth =
             try values.decodeIfPresent(UnattendedAuthPreferences.self, forKey: .unattendedAuth)
             ?? UnattendedAuthPreferences()
+        antigravity =
+            try values.decodeIfPresent(AntigravityPreferences.self, forKey: .antigravity)
+            ?? AntigravityPreferences()
         var order = try values.decodeIfPresent([PluginID].self, forKey: .legacyPluginOrder) ?? []
         for (id, key): (PluginID, CodingKeys) in [
             (.keepAwake, .keepAwakeOrderIndex), (.missionControlClose, .missionControlCloseOrderIndex),
