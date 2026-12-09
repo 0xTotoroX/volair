@@ -29,7 +29,7 @@
 
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
 - `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
-- `AntigravityQuotaClientTests.swift` 验证当前 `agy` 额度解析与 CLI 定位。`AntigravityWebQuotaParserTests.swift` 与 `AntigravityWebQuotaClientTests.swift` 用离线替身与 `osacompile` 验证官方来源与邮箱校验、四项百分比解析、专用标签页隔离刷新、瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、运行态回退与脚本编译安全。
+- `AntigravityQuotaClientTests.swift` 验证当前 `agy` 额度解析与 CLI 定位。`AntigravityWebQuotaParserTests.swift` 与 `AntigravityWebQuotaClientTests.swift` 用离线替身与 `osacompile` 验证官方来源与邮箱校验、四项百分比解析、专用标签页隔离刷新、瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、运行态回退与脚本编译安全。`AntigravityDualIdentityVerification.swift` 与 `AntigravityDualIdentityVerificationTests.swift` 提供仅限测试 target 的只读桌面 Settings 身份提取与无缓存三步双端核验回归，以及由 `VOLAIR_VERIFY_ANTIGRAVITY_EMAIL` 触发的 opt-in 实机集成测试。
 
 - CloudConfigurationTests.swift：用真实临时文件模拟两台 Mac，校验并发冲突、恢复旧快照及本机数据保留。测试不需要系统 iCloud 文件协调服务。
 
