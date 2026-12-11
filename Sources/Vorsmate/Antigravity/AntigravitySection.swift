@@ -1,4 +1,4 @@
-// [INPUT]: 本机邮箱清单、官网逐账号额度适配器与内存预览。
+// [INPUT]: 本机邮箱清单、逐账号额度、上次成功的读数与内存预览。
 // [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器登录后自动保存官网账号，支持逐行刷新与移除。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -14,7 +14,7 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
     var readAt: Date?
     var freshness: AntigravityQuotaFreshness
     var refreshing: Bool
-    var readingSource: AntigravityAccountQuotaReading.Source?
+    var readingSource: AntigravityQuotaHistory.Origin?
     var quotaUnavailable = false
     var error: String?
 
@@ -60,6 +60,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
+    private let history: AntigravityQuotaHistory?
 
     private var active = false
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
@@ -67,6 +68,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     init(
         preview: Bool,
         preferences: AntigravityPreferences = AntigravityPreferences(),
+        history: AntigravityQuotaHistory? = nil,
         persistPreferences: @escaping PersistPreferences = { _ in },
         signIn: @escaping @MainActor () async throws -> LoginResult = {
             let url = AntigravityOfficialOrigin.signInURL
@@ -82,10 +84,12 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:)
     ) {
         self.preview = preview
+        self.history = preview ? nil : history
         self.signIn = signIn
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
-        self.webAccounts = preview ? Self.previewWebAccounts : preferences.accounts.map { .init(account: $0) }
+        self.webAccounts =
+            preview ? Self.previewWebAccounts : preferences.accounts.map { history?.restore($0) ?? .init(account: $0) }
     }
 
     func activate() { active = true }
@@ -101,8 +105,9 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         guard !preview else { return }
         cancelWebTasks()
         let previous = Dictionary(uniqueKeysWithValues: webAccounts.map { ($0.id, $0) })
+        for id in Set(previous.keys).subtracting(preferences.accounts.map(\.id)) { history?.remove(id) }
         webAccounts = preferences.accounts.map { account in
-            guard var row = previous[account.id] else { return .init(account: account) }
+            guard var row = previous[account.id] else { return history?.restore(account) ?? .init(account: account) }
             row.account = account
             row.refreshing = false
             return row
@@ -209,6 +214,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 return
             }
         }
+        history?.remove(key)
         webAccountTasks[key]?.cancel()
         webAccountTasks[key] = nil
         webRequestIDs[key] = nil
@@ -342,7 +348,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
 
         row.groups = validGroups
-        row.readingSource = reading.source
+        row.readingSource = reading.source == .cli ? .cli : .web
         row.readAt = reading.readAt
         row.freshness = .live
         row.quotaUnavailable = false
@@ -359,6 +365,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 webError = "额度已刷新，保存官网位置失败：\(error.localizedDescription)"
             }
         }
+        history?.save(reading)
         webAccounts[index] = row
     }
 
@@ -387,15 +394,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     private func clearTransientWebState() {
         webError = nil
         loginNotice = nil
-        for index in webAccounts.indices {
-            webAccounts[index].groups = []
-            webAccounts[index].readingSource = nil
-            webAccounts[index].readAt = nil
-            webAccounts[index].freshness = .recorded
-            webAccounts[index].refreshing = false
-            webAccounts[index].quotaUnavailable = false
-            webAccounts[index].error = nil
-        }
+        webAccounts = webAccounts.map { history?.restore($0.account) ?? .init(account: $0.account) }
     }
 
     private static let previewRefreshedGroups: [AntigravityQuotaGroupReading] = [
@@ -496,8 +495,8 @@ private struct AntigravitySection: View {
                             accountRow(account)
                                 .onAppear {
                                     if !model.preview, !adding, !model.waitingForLogin,
-                                        account.account.quotaSource != nil,
-                                        account.readAt == nil, account.error == nil, !account.refreshing
+                                        account.account.quotaSource != nil || account.readAt != nil,
+                                        account.freshness == .recorded, account.error == nil, !account.refreshing
                                     {
                                         model.refreshWebAccount(email: account.email, clearLoginNotice: false)
                                     }
@@ -600,7 +599,9 @@ private struct AntigravitySection: View {
         }
     }
 
-    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func time(_ date: Date) -> String {
+        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .numeric, time: .shortened)
+    }
 
     private func refreshButton(_ busy: Bool, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

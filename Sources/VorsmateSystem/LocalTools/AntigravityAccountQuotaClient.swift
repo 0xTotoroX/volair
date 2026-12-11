@@ -109,7 +109,7 @@ package enum AntigravityQuotaFreshness: Equatable, Sendable {
     case recorded
 }
 
-package struct AntigravityQuotaWindowReading: Equatable, Sendable {
+package struct AntigravityQuotaWindowReading: Codable, Equatable, Sendable {
     package let name: String
     package let remainingFraction: Double
     package let resetHint: String?
@@ -126,7 +126,7 @@ package struct AntigravityQuotaWindowReading: Equatable, Sendable {
     }
 }
 
-package struct AntigravityQuotaGroupReading: Equatable, Sendable {
+package struct AntigravityQuotaGroupReading: Codable, Equatable, Sendable {
     package let name: String
     package let windows: [AntigravityQuotaWindowReading]
 

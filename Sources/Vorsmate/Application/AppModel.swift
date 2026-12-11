@@ -134,6 +134,7 @@ final class AppModel: ObservableObject {
     lazy var antigravity = AntigravityModel(
         preview: preview,
         preferences: preferences.antigravity,
+        history: preview ? nil : AntigravityQuotaHistory(defaults: .standard),
         persistPreferences: { [weak self] prefs in
             try self?.save { $0.antigravity = prefs }
         })
