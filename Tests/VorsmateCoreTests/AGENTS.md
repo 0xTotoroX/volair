@@ -36,3 +36,5 @@
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 
 - Remote/RemoteVoiceTests.swift：协议、解码、语音首包及断流、原输入优先级以及左右修饰键的回归。
+
+- Authorization/VolairGoogleLoginTests.swift 覆盖本机回环回调、两份 Volair 登录的隔离、刷新和身份归属。

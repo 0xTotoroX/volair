@@ -38,3 +38,5 @@
 - `InformationFeeds/GitHubContributionsClient.swift` 通过本机 GitHub CLI 当前登录的账号读取 GitHub GraphQL 贡献日历，样例与错误可脱离网络验证。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+
+- Authorization/VolairGoogleAccount.swift 与 VolairGoogleSessionStore.swift 负责 Volair 专属 Google 登录、身份复核与本机钥匙串。

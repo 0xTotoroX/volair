@@ -79,6 +79,10 @@ cp "$PROJECT_ROOT/LICENSE" "$PROJECT_ROOT/THIRD_PARTY_NOTICES.md" "$STAGED_APP/C
 cp "$PROJECT_ROOT/LICENSES/macos-fan-control-MIT.txt" "$STAGED_APP/Contents/Resources/License/LICENSES/"
 cp "$PROJECT_ROOT/LICENSES/Sparkle-LICENSE.txt" "$STAGED_APP/Contents/Resources/License/LICENSES/"
 cp "$PROJECT_ROOT/LICENSES/Octicons-MIT.txt" "$STAGED_APP/Contents/Resources/License/LICENSES/"
+cp "$PROJECT_ROOT/LICENSES/AppAuth-LICENSE.txt" "$STAGED_APP/Contents/Resources/License/LICENSES/"
+for bundle in AppAuth_AppAuth AppAuth_AppAuthCore; do
+    ditto "$BIN_PATH/$bundle.bundle" "$STAGED_APP/Contents/Resources/$bundle.bundle"
+done
 SPARKLE="$STAGED_APP/Contents/Frameworks/Sparkle.framework"
 ditto "$PROJECT_ROOT/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$SPARKLE"
 # SwiftPM 会写入本机 Framework 搜索路径，发行包只从自己的 Frameworks 目录加载。
