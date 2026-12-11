@@ -1,5 +1,5 @@
 // [INPUT]: Antigravity CLI 登录、邮箱清单、各账号已保存的官方登录、逐账号额度与上次成功的读数。
-// [OUTPUT]: 工具页提供添加账号按钮，显示分组额度与切换图标。邮箱右键提供刷新和移除，悬停查看读取时间与来源。
+// [OUTPUT]: 工具页打开时显示已保存的分组额度。邮箱右键提供刷新和移除，悬停查看读取时间与来源。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，只复用各账号已完成的一次官方登录。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -40,7 +40,8 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
-    typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
+    typealias RefreshWebAccount =
+        @Sendable (AntigravityAccount, AntigravityQuotaRefreshMode) async throws -> AntigravityAccountQuotaReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
     typealias SwitchAccount = @Sendable (String) async throws -> AntigravityAccountSwitchOutcome
     typealias CaptureLogin = @Sendable (String) async throws -> Void
@@ -93,7 +94,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         signIn: @escaping @MainActor () async throws -> AntigravityAccount = {
             try await AntigravityCLILogin().signIn()
         },
-        refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:),
+        refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:mode:),
         switchAccount: @escaping SwitchAccount = { _ in throw AntigravityAccountSwitchError.unavailable },
         captureLogin: @escaping CaptureLogin = { _ in },
         captureCurrentLogin: @escaping CaptureCurrentLogin = { _ in nil },
@@ -205,7 +206,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     } catch {
                         loginNotice = "已登录 \(account.email)，但切换凭据未保存：" + error.localizedDescription
                     }
-                    refreshWebAccount(email: account.email, clearLoginNotice: false)
+                    refreshWebAccount(email: account.email, clearLoginNotice: false, mode: .nativeOnly)
                 } catch { webError = "保存账号失败：" + error.localizedDescription }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -275,7 +276,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         switchWarning = nil
 
         if currentAccountEmail == key {
-            refreshWebAccount(email: key, clearLoginNotice: false)
+            refreshWebAccount(email: key, clearLoginNotice: false, mode: .nativeOnly)
             return
         }
 
@@ -287,7 +288,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 guard let self, !Task.isCancelled else { return }
                 self.currentCLIEmail = key
                 self.currentDesktopEmail = key
-                self.refreshWebAccount(email: key, clearLoginNotice: false)
+                self.refreshWebAccount(email: key, clearLoginNotice: false, mode: .nativeOnly)
                 self.switchingEmail = nil
                 self.switchTask = nil
             }
@@ -310,7 +311,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     self.currentDesktopEmail = nil
                     self.switchWarning = reason
                 }
-                self.refreshWebAccount(email: key, clearLoginNotice: false)
+                self.refreshWebAccount(email: key, clearLoginNotice: false, mode: .nativeOnly)
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.webError =
@@ -322,7 +323,9 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-    func refreshWebAccount(email: String, clearLoginNotice: Bool = true) {
+    func refreshWebAccount(
+        email: String, clearLoginNotice: Bool = true, mode: AntigravityQuotaRefreshMode = .nativeOrWeb
+    ) {
         guard active else { return }
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
         guard let index = webAccounts.firstIndex(where: { $0.id == key }) else { return }
@@ -359,7 +362,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 }
             }
             do {
-                let reading = try await refreshAction(targetAccount)
+                let reading = try await refreshAction(targetAccount, mode)
                 guard !Task.isCancelled,
                     let self,
                     active,
@@ -384,7 +387,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     ?? AntigravityWebQuotaError.unavailable.errorDescription
                     ?? "账号额度刷新失败"
                 applyWebRefreshFailure(
-                    message, at: currentIndex, quotaUnavailable: (error as? AntigravityWebQuotaError) == .noWebQuota)
+                    message, at: currentIndex,
+                    quotaUnavailable: mode == .nativeOnly || (error as? AntigravityWebQuotaError) == .noWebQuota)
             }
         }
     }
@@ -602,14 +606,6 @@ private struct AntigravitySection: View {
                         } else {
                             AntigravityQuotaGrid(accounts: model.webAccounts) { account in
                                 accountControls(account)
-                                    .onAppear {
-                                        if !model.preview, !model.waitingForLogin,
-                                            account.account.quotaSource != nil || account.readAt != nil,
-                                            account.freshness == .recorded, account.error == nil, !account.refreshing
-                                        {
-                                            model.refreshWebAccount(email: account.email, clearLoginNotice: false)
-                                        }
-                                    }
                             }
                         }
                     }

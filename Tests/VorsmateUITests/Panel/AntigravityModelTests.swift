@@ -59,7 +59,7 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
             Issue.record("预览打开了浏览器")
             throw AntigravityCLILoginError.loginFailed
         },
-        refreshWebAccount: { _ in
+        refreshWebAccount: { _, _ in
             Issue.record("预览刷新了真实浏览器账号")
             throw AntigravityWebQuotaError.unavailable
         })
@@ -103,7 +103,11 @@ func antigravitySwitchMarkFollowsVerification(_ desktopConfirmed: Bool) async th
         preferences: .init(accounts: [first, second]),
         readCLIAccount: { first },
         readDesktopAccount: { first.email },
-        refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota },
+        refreshWebAccount: { account, mode in
+            #expect(account == second)
+            #expect(mode == .nativeOnly)
+            throw AntigravityQuotaError.unavailable
+        },
         switchAccount: { email in
             await gate.wait()
             return AntigravityAccountSwitchOutcome(
@@ -120,6 +124,8 @@ func antigravitySwitchMarkFollowsVerification(_ desktopConfirmed: Bool) async th
     #expect(model.currentAccountEmail == first.email)
     await gate.open()
     await waitUntil { model.switchingEmail == nil }
+    await waitUntil { model.webAccounts.last?.quotaUnavailable == true }
+    #expect(model.webAccounts.last?.quotaUnavailable == true)
     #expect(model.currentCLIEmail == second.email)
     #expect(model.currentAccountEmail == (desktopConfirmed ? second.email : nil))
     #expect(model.loginNotice == nil)
@@ -138,7 +144,10 @@ func loginAddsAccountWhilePanelIsClosed() async throws {
             await gate.wait()
             return account
         },
-        refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
+        refreshWebAccount: { _, mode in
+            #expect(mode == .nativeOnly)
+            throw AntigravityQuotaError.unavailable
+        })
     model.activate()
     model.beginLogin()
     model.panelDidChangeVisibility(false)
@@ -163,7 +172,7 @@ func loginFailureSaveFailureAndCancelDoNotShowSuccessNotice() async throws {
     let account = try #require(AntigravityAccount(email: "fail@example.com"))
     let model = AntigravityModel(
         preview: false, persistPreferences: { _ in throw SaveFailure() }, signIn: { account },
-        refreshWebAccount: { _ in
+        refreshWebAccount: { _, _ in
             Issue.record("保存失败时不应触发额度刷新")
             throw AntigravityWebQuotaError.unavailable
         })
@@ -199,7 +208,7 @@ func cancelledSignInCannotReplaceNewLogin() async throws {
                 return first
             }
             return second
-        }, refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
+        }, refreshWebAccount: { _, _ in throw AntigravityQuotaError.unavailable })
     model.activate()
     model.beginLogin()
     await waitUntil { started == 1 }
@@ -235,7 +244,8 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
         persistPreferences: { prefs in
             savedPreferences.append(prefs)
         },
-        refreshWebAccount: { binding in
+        refreshWebAccount: { binding, mode in
+            #expect(mode == .nativeOrWeb)
             await recorder.record(binding.email)
             switch modeBox.get() {
             case 0:
@@ -333,7 +343,7 @@ func nativeQuotaPreservesWebSource() async throws {
     let model = AntigravityModel(
         preview: false, preferences: .init(accounts: [account]),
         persistPreferences: { _ in Issue.record("本机额度刷新不应改写账号的官网位置") },
-        refreshWebAccount: { account in
+        refreshWebAccount: { account, _ in
             .init(
                 email: account.email, source: .cli,
                 groups: [
@@ -371,7 +381,7 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
     let model = AntigravityModel(
         preview: false,
         preferences: AntigravityPreferences(accounts: [bindingA, bindingB].map(AntigravityAccount.init(source:))),
-        refreshWebAccount: { binding in
+        refreshWebAccount: { binding, _ in
             if binding.email == "a@example.com" {
                 return AntigravityAccountQuotaReading(
                     email: "a@example.com",
@@ -460,7 +470,7 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
                 throw SaveFailure()
             }
         },
-        refreshWebAccount: { binding in
+        refreshWebAccount: { binding, _ in
             await startedRefresh.open()
             await releaseRefresh.wait()
             return AntigravityAccountQuotaReading(
@@ -497,7 +507,7 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
     let model2 = AntigravityModel(
         preview: false,
         preferences: AntigravityPreferences(accounts: [AntigravityAccount(source: chromeBinding)]),
-        refreshWebAccount: { binding in
+        refreshWebAccount: { binding, _ in
             await startedOldBrowser.open()
             await releaseOldBrowser.wait()
             return AntigravityAccountQuotaReading(
@@ -575,7 +585,7 @@ func restoreLastVerifiedAccountQuota() async throws {
     let prefs = AntigravityPreferences(accounts: [a, b])
     let first = AntigravityModel(
         preview: false, preferences: prefs, history: history,
-        refreshWebAccount: { _ in
+        refreshWebAccount: { _, _ in
             .init(email: a.email, source: .cli, groups: groups, readAt: date, freshness: .live)
         })
     first.activate()
@@ -588,7 +598,8 @@ func restoreLastVerifiedAccountQuota() async throws {
     history.save(.init(email: a.email, source: .cli, groups: [groups[0], groups[0]], readAt: .now, freshness: .live))
     let next = AntigravityModel(
         preview: false, preferences: prefs, history: history,
-        refreshWebAccount: { _ in
+        refreshWebAccount: { _, mode in
+            #expect(mode == .nativeOrWeb)
             throw AntigravityWebQuotaError.noWebQuota
         })
     let row = try #require(next.webAccounts.first)
@@ -597,6 +608,11 @@ func restoreLastVerifiedAccountQuota() async throws {
     #expect(row.groups.flatMap(\.windows).allSatisfy { $0.resetHint == nil })
     #expect(next.webAccounts.last?.groups.isEmpty == true)
     next.activate()
+    next.panelDidChangeVisibility(true)
+    next.panelDidChangeVisibility(false)
+    next.panelDidChangeVisibility(true)
+    #expect(next.webAccounts.first == row)
+    #expect(next.webAccounts.allSatisfy { !$0.refreshing })
     next.refreshWebAccount(email: a.email)
     await waitUntil { next.webAccounts[0].error != nil }
     #expect(next.webAccounts[0].readAt == date && next.webAccounts[0].freshness == .recorded)

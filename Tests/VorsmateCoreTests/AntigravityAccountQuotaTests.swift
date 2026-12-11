@@ -94,6 +94,11 @@ func nativeQuotaRoutesByEmail() async throws {
         })
     let native = try await client.refresh(for: current)
     #expect(native == localReading)
+    let nativeOnly = try await client.refresh(for: current, mode: .nativeOnly)
+    #expect(nativeOnly == localReading)
+    await #expect(throws: AntigravityQuotaError.unavailable) {
+        try await client.refresh(for: other, mode: .nativeOnly)
+    }
     await #expect(throws: AntigravityWebQuotaError.noWebQuota) { try await client.refresh(for: other) }
 }
 

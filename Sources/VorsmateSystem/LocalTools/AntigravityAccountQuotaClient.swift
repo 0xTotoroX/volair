@@ -1,9 +1,14 @@
 // [INPUT]: 普通 agy 的 usage 读数、官方状态栏的账号与额度，以及已保存的官网位置。
-// [OUTPUT]: 已核对到所请求邮箱、由 CLI 或官网实际返回的额度。当前 CLI 以外的账号通过各自的官网会话刷新。
-// [POS]: Volair 账号行刷新入口；同批请求共享一次正在运行的本机查询。
+// [OUTPUT]: 已核对到所请求邮箱、由 CLI 或官网实际返回的额度。官网读取仅供主动刷新。
+// [POS]: Volair 账号行刷新入口；切号后发起新的本机查询，手动刷新可共用在途查询。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import VorsmateCore
+
+package enum AntigravityQuotaRefreshMode: Equatable, Sendable {
+    case nativeOnly
+    case nativeOrWeb
+}
 
 package actor AntigravityAccountQuotaClient {
     typealias NativeRead = @Sendable () async throws -> AntigravityAccountQuotaReading
@@ -33,20 +38,33 @@ package actor AntigravityAccountQuotaClient {
         self.web = web
     }
 
-    package func refresh(for account: AntigravityAccount) async throws -> AntigravityAccountQuotaReading {
+    package func refresh(
+        for account: AntigravityAccount, mode: AntigravityQuotaRefreshMode = .nativeOrWeb
+    ) async throws -> AntigravityAccountQuotaReading {
         try Task.checkCancellation()
+        let current =
+            if mode == .nativeOnly {
+                await Self.queryNative(local: local, currentEmail: currentEmail)
+            } else {
+                await sharedNativeResult()
+            }
+        try Task.checkCancellation()
+        switch current {
+        case .reading(let reading) where reading.normalizedEmail == account.email: return reading
+        case .failure(let email, let reason) where email == account.email: throw reason
+        default:
+            guard mode == .nativeOrWeb else { throw AntigravityQuotaError.unavailable }
+            return try await web(account)
+        }
+    }
+
+    private func sharedNativeResult() async -> NativeResult {
         let waiter = UUID()
         waiters.insert(waiter)
         let query =
             flight
             ?? Task { [local, currentEmail] in
-                let before = await currentEmail()
-                do { return NativeResult.reading(try await local()) } catch {
-                    let reason = (error as? AntigravityQuotaError) ?? .unavailable
-                    guard !Task.isCancelled, let before, await currentEmail() == before
-                    else { return .failure(email: nil, reason: reason) }
-                    return .failure(email: before, reason: reason)
-                }
+                await Self.queryNative(local: local, currentEmail: currentEmail)
             }
         flight = query
         let current = await withTaskCancellationHandler {
@@ -55,11 +73,18 @@ package actor AntigravityAccountQuotaClient {
             Task { await self.release(waiter) }
         }
         release(waiter)
-        try Task.checkCancellation()
-        switch current {
-        case .reading(let reading) where reading.normalizedEmail == account.email: return reading
-        case .failure(let email, let reason) where email == account.email: throw reason
-        default: return try await web(account)
+        return current
+    }
+
+    private static func queryNative(
+        local: NativeRead, currentEmail: @Sendable () async -> String?
+    ) async -> NativeResult {
+        let before = await currentEmail()
+        do { return .reading(try await local()) } catch {
+            let reason = (error as? AntigravityQuotaError) ?? .unavailable
+            guard !Task.isCancelled, let before, await currentEmail() == before
+            else { return .failure(email: nil, reason: reason) }
+            return .failure(email: before, reason: reason)
         }
     }
 
