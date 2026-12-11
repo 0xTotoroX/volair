@@ -40,6 +40,7 @@
 | 天气 | 选择城市后查看当前气温与天气状况，点开可看当天温度范围和数据时间。数据来自 Open-Meteo。 |
 | 行情 | 点开查看纳斯达克 100、SOL 美元价格和美元兑人民币参考汇率，每项标注来源及报价时间。再点收起。 |
 | GitHub 贡献 | 在信息页查看近一年的贡献次数和热力图。通过本机 GitHub CLI 当前登录的账号读取，登录后在「功能模块…」开启。 |
+| Antigravity | 点「添加」为每个账号完成一次官方 `agy` 登录。之后点邮箱可切换桌面端和新开的 `agy`，并查看 Gemini 与 Claude / GPT 的 5 小时和每周额度。桌面邮箱核对需要辅助功能权限。 |
 | 待办 | 查看 Apple 提醒事项中 Project 分组的清单。点清单旁的「＋」新增，点标题改名，点圆圈完成。首次从待办页点「打开连接器」，按提示设置随包提供的连接器。 |
 | 截图与翻译 | 快捷键触发全屏窗口吸附框选，支持矩形、箭头与画笔标注，离线 OCR 复制、系统离线翻译或自定义 OpenAI 兼容接口原场景回填，以及可缩放调透明度的桌面贴图。 |
 | 窗口拖动 | 授予 Volair 辅助功能权限后，按住 ⌥ Option，用左键拖动可移动窗口。可在「更多 → 快捷键…」更换触发键。 |
@@ -61,7 +62,7 @@ macOS 14 及以上，支持 Apple Silicon 与 Intel（Universal 通用安装包�
 
 ### 下载安装包
 
-1. 从 [GitHub Releases](https://github.com/0xTotoroX/volair/releases/tag/v1.0.0) 下载 `Volair-1.0.0.dmg`。
+1. 从 [最新版发布页](https://github.com/0xTotoroX/volair/releases/latest) 下载 `Volair-<版本号>.dmg`。
 2. 打开磁盘镜像，将 `Volair.app` 拖入 `Applications`。
 3. 从“应用程序”启动，点击菜单栏图标打开面板。
 
