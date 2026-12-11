@@ -208,14 +208,17 @@ public struct AntigravityAccount: Codable, Equatable, Identifiable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
-        // 旧版以平铺格式保存已核验来源，继续使用同一套严格校验。
-        if fields.contains(.browser) || fields.contains(.routeURLString) {
-            self.init(source: try AntigravityWebAccountBinding(from: decoder))
+        let rawEmail = try fields.decode(String.self, forKey: .email)
+        guard let account = Self(email: rawEmail) else {
+            throw DecodingError.dataCorruptedError(forKey: .email, in: fields, debugDescription: "Invalid email")
+        }
+        // 浏览器或网页位置失效时只丢弃额度来源，账号本身仍然保留。
+        if let browser = try? fields.decode(AntigravityBrowser.self, forKey: .browser),
+            let route = try? fields.decode(String.self, forKey: .routeURLString),
+            let source = AntigravityWebAccountBinding(email: account.email, browser: browser, routeURLString: route)
+        {
+            self.init(source: source)
         } else {
-            let email = try fields.decode(String.self, forKey: .email)
-            guard let account = Self(email: email) else {
-                throw DecodingError.dataCorruptedError(forKey: .email, in: fields, debugDescription: "Invalid email")
-            }
             self = account
         }
     }
@@ -248,10 +251,17 @@ public struct AntigravityPreferences: Codable, Equatable, Sendable {
     }
 
     private static func deduplicate(_ items: [AntigravityAccount]) -> [AntigravityAccount] {
-        var seen: Set<String> = []
+        var positions: [String: Int] = [:]
         var result: [AntigravityAccount] = []
-        for item in items where seen.insert(item.id).inserted {
-            result.append(item)
+        for item in items {
+            if let index = positions[item.id] {
+                if result[index].quotaSource == nil, item.quotaSource != nil {
+                    result[index] = item
+                }
+            } else {
+                positions[item.id] = result.count
+                result.append(item)
+            }
         }
         return result
     }
