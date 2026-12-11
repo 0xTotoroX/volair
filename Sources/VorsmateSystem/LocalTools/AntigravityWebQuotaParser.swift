@@ -5,68 +5,6 @@
 import Foundation
 import VorsmateCore
 
-package enum AntigravityWebQuotaFreshness: Equatable, Sendable {
-    /// 本次刷新明确观测到点击刷新控件 -> 进入加载/清空过渡 -> 恢复并回读到完整有效百分比，且刷新前后邮箱一致。
-    case live
-    /// 上次保留读数或非本次实时刷新确认的读数。
-    case recorded
-}
-
-package struct AntigravityWebQuotaWindow: Equatable, Sendable {
-    package let name: String
-    package let remainingFraction: Double
-    package let resetHint: String?
-
-    package var isExhausted: Bool {
-        remainingFraction == 0
-    }
-
-    package init(name: String, remainingFraction: Double, resetHint: String? = nil) {
-        self.name = name
-        self.remainingFraction = min(max(remainingFraction, 0), 1)
-        self.resetHint = resetHint?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-    }
-}
-
-package struct AntigravityWebQuotaGroup: Equatable, Sendable {
-    package let name: String
-    package let windows: [AntigravityWebQuotaWindow]
-
-    package init(name: String, windows: [AntigravityWebQuotaWindow]) {
-        self.name = name
-        self.windows = windows
-    }
-}
-
-package struct AntigravityWebAccountReading: Equatable, Sendable {
-    package let email: String
-    package let browser: AntigravityBrowser
-    package let routeURLString: String
-    package let groups: [AntigravityWebQuotaGroup]
-    package let readAt: Date
-    package let freshness: AntigravityWebQuotaFreshness
-
-    package var normalizedEmail: String {
-        AntigravityOfficialOrigin.normalizeEmail(email)
-    }
-
-    package init(
-        email: String,
-        browser: AntigravityBrowser,
-        routeURLString: String,
-        groups: [AntigravityWebQuotaGroup],
-        readAt: Date,
-        freshness: AntigravityWebQuotaFreshness
-    ) {
-        self.email = AntigravityOfficialOrigin.normalizeEmail(email)
-        self.browser = browser
-        self.routeURLString = routeURLString
-        self.groups = groups
-        self.readAt = readAt
-        self.freshness = freshness
-    }
-}
-
 package struct AntigravityWebPageInspection: Codable, Equatable, Sendable {
     package let url: String
     package let wrongOrigin: Bool
@@ -132,7 +70,7 @@ package struct AntigravityWebPageInspection: Codable, Equatable, Sendable {
 }
 
 package struct AntigravityWebQuotaParseResult: Equatable, Sendable {
-    package let groups: [AntigravityWebQuotaGroup]
+    package let groups: [AntigravityQuotaGroupReading]
     package let matchedWindowCount: Int
     package let unresolvedWindowCount: Int
 
@@ -261,7 +199,7 @@ package enum AntigravityWebQuotaParser {
     package static func parseQuotaGroups(from rawLines: [String]) -> AntigravityWebQuotaParseResult {
         let lines = sanitize(rawLines)
         var groupOrder: [String] = []
-        var windowsByGroup: [String: [AntigravityWebQuotaWindow]] = [:]
+        var windowsByGroup: [String: [AntigravityQuotaWindowReading]] = [:]
         var seenWindowKeysByGroup: [String: Set<String>] = [:]
         var currentGroup: String?
         var matchedWindowCount = 0
@@ -329,7 +267,7 @@ package enum AntigravityWebQuotaParser {
                 if let fraction {
                     if seenWindowKeysByGroup[group]?.insert(windowName.lowercased()).inserted == true {
                         windowsByGroup[group, default: []].append(
-                            AntigravityWebQuotaWindow(
+                            AntigravityQuotaWindowReading(
                                 name: windowName, remainingFraction: fraction, resetHint: resetHint))
                         matchedWindowCount += 1
                     }
@@ -343,9 +281,9 @@ package enum AntigravityWebQuotaParser {
             index += 1
         }
 
-        let groups = groupOrder.compactMap { name -> AntigravityWebQuotaGroup? in
+        let groups = groupOrder.compactMap { name -> AntigravityQuotaGroupReading? in
             guard let windows = windowsByGroup[name], !windows.isEmpty else { return nil }
-            return AntigravityWebQuotaGroup(name: name, windows: windows)
+            return AntigravityQuotaGroupReading(name: name, windows: windows)
         }
         return AntigravityWebQuotaParseResult(
             groups: groups,
@@ -409,20 +347,20 @@ package enum AntigravityWebQuotaParser {
         canonicalWindowNames[line.lowercased()]
     }
 
-    private static func matchInlineWindowLine(_ line: String) -> AntigravityWebQuotaWindow? {
+    private static func matchInlineWindowLine(_ line: String) -> AntigravityQuotaWindowReading? {
         let lowered = line.lowercased()
         for (key, canonicalName) in canonicalWindowNames {
             guard lowered.hasPrefix(key), line.count > key.count else { continue }
             let remainder = String(line.dropFirst(key.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !remainder.isEmpty else { continue }
             if let pct = parseExactPercentage(remainder) {
-                return AntigravityWebQuotaWindow(name: canonicalName, remainingFraction: pct, resetHint: nil)
+                return AntigravityQuotaWindowReading(name: canonicalName, remainingFraction: pct, resetHint: nil)
             }
             let parts = remainder.split(separator: " ", omittingEmptySubsequences: true)
             if let last = parts.last, let pct = parseExactPercentage(String(last)) {
                 let middle = parts.dropLast().joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                 let resetHint = isResetHintLine(middle) ? middle : nil
-                return AntigravityWebQuotaWindow(name: canonicalName, remainingFraction: pct, resetHint: resetHint)
+                return AntigravityQuotaWindowReading(name: canonicalName, remainingFraction: pct, resetHint: resetHint)
             }
         }
         return nil

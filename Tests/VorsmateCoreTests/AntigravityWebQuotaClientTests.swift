@@ -255,7 +255,7 @@ func refreshHandlesTransientInnerOriginDelayedControlsAsyncObserverAndCleanup() 
 
     let reading = try await client.refreshAccount(binding)
     #expect(reading.email == "second@example.com")
-    #expect(reading.browser == .egoLite)
+    #expect(reading.source == .web(browser: .egoLite, route: binding.routeURLString))
     #expect(reading.freshness == .live)
     #expect(reading.groups.count == 2)
     #expect(reading.groups[0].windows[0].remainingFraction == 1.0)
@@ -337,7 +337,7 @@ func quotaWithoutBrowserBindingAndAfterBrowserChange() async throws {
         transport.inspectSequence = [visible]
         let result = try await AntigravityWebQuotaClient(transport: transport).refreshQuota(for: saved)
         #expect(result.email == account.email)
-        #expect(result.browser == .egoLite)
+        #expect(result.source == .web(browser: .egoLite, route: route))
         #expect(transport.createdTabURLs.map(\.absoluteString) == [route])
         #expect(transport.closedTabs.count == 1)
     }

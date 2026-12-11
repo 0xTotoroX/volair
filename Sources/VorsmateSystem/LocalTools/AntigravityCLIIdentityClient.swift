@@ -1,5 +1,5 @@
 // [INPUT]: 本机受信 `agy` 可执行文件，以及官方会话级 `--settings` + `statusLine` JSON 回调契约。
-// [OUTPUT]: 仅通过新开普通 `agy` 官方回调读取实际认证邮箱的只读适配器（不改配置、不发对话、不读私有凭据）。
+// [OUTPUT]: 从新开普通 `agy` 官方回调读取实际认证邮箱和该账号同帧额度的只读适配器（不改配置、不发对话、不读私有凭据）。
 // [POS]: VorsmateSystem/LocalTools 的 CLI 身份核验器，用于在切换后独立验证新开普通 `agy` 返回的真实邮箱。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Darwin
@@ -27,9 +27,22 @@ package enum AntigravityCLIIdentityError: LocalizedError, Equatable, Sendable {
 }
 
 package struct AntigravityStatusLinePayload: Equatable, Sendable {
+    struct Bucket: Decodable, Equatable, Sendable {
+        let remainingFraction: Double?
+        let resetTime: String?
+        let disabled: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case remainingFraction = "remaining_fraction"
+            case resetTime = "reset_time"
+            case disabled
+        }
+    }
+
     package let email: String?
     package let agentState: String?
     package let product: String?
+    var quota: [String: Bucket] = [:]
 
     package var verifiedEmail: String? {
         guard let email else { return nil }
@@ -40,7 +53,8 @@ package struct AntigravityStatusLinePayload: Equatable, Sendable {
 
 package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Sendable {
     typealias LocateExecutable = @Sendable () -> URL?
-    typealias CaptureStatusLine = @Sendable (URL, TimeInterval) async throws -> AntigravityStatusLinePayload?
+    typealias CaptureStatusLine =
+        @Sendable (URL, TimeInterval, Set<String>) async throws -> AntigravityStatusLinePayload?
 
     package static let defaultTimeout: TimeInterval = 14
 
@@ -66,19 +80,22 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
     }
 
     package func readAuthenticatedEmail() async throws -> String {
+        let status = try await readStatus(requiredBuckets: [])
+        guard let email = status.verifiedEmail else { throw AntigravityCLIIdentityError.notAuthenticated }
+        return email
+    }
+
+    func readStatus(requiredBuckets: Set<String>) async throws -> AntigravityStatusLinePayload {
         try Task.checkCancellation()
         guard let executable = locateExecutable() else {
             throw AntigravityCLIIdentityError.missingCLI
         }
-        let payload = try await captureStatusLine(executable, timeout)
+        let payload = try await captureStatusLine(executable, timeout, requiredBuckets)
         try Task.checkCancellation()
         guard let payload else {
             throw AntigravityCLIIdentityError.timedOut
         }
-        guard let email = payload.verifiedEmail else {
-            throw AntigravityCLIIdentityError.notAuthenticated
-        }
-        return email
+        return payload
     }
 
     static func parseStatusLinePayload(_ data: Data) -> AntigravityStatusLinePayload? {
@@ -88,7 +105,8 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
         return AntigravityStatusLinePayload(
             email: raw.email?.trimmingCharacters(in: .whitespacesAndNewlines),
             agentState: raw.agentState?.trimmingCharacters(in: .whitespacesAndNewlines),
-            product: raw.product?.trimmingCharacters(in: .whitespacesAndNewlines))
+            product: raw.product?.trimmingCharacters(in: .whitespacesAndNewlines),
+            quota: (try? JSONDecoder().decode(QuotaFields.self, from: data).quota) ?? [:])
     }
 
     static let statusCaptureScript = """
@@ -114,7 +132,8 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
     /// 不发送任何对话，收到包含合法邮箱的 `statusLine` 回调后仅终止本次创建的子进程 PID 并清理全部临时文件。
     private static func captureViaEphemeralPTY(
         executable: URL,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        requiredBuckets: Set<String>
     ) async throws -> AntigravityStatusLinePayload? {
         let cancelled = CancellationFlag()
         return try await withTaskCancellationHandler {
@@ -123,7 +142,8 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
                     continuation.resume(
                         with: Result {
                             try runEphemeralStatusLineProbe(
-                                executable: executable, timeout: timeout, cancelled: cancelled)
+                                executable: executable, timeout: timeout, requiredBuckets: requiredBuckets,
+                                cancelled: cancelled)
                         })
                 }
             }
@@ -135,6 +155,7 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
     private static func runEphemeralStatusLineProbe(
         executable: URL,
         timeout: TimeInterval,
+        requiredBuckets: Set<String>,
         cancelled: CancellationFlag
     ) throws -> AntigravityStatusLinePayload? {
         if cancelled.isCancelled { throw CancellationError() }
@@ -211,7 +232,7 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
                 let payload = parseStatusLinePayload(data)
             {
                 lastPayload = payload
-                if payload.verifiedEmail != nil {
+                if payload.verifiedEmail != nil, requiredBuckets.isSubset(of: payload.quota.keys) {
                     return payload
                 }
                 if payload.agentState?.lowercased() == "error" {
@@ -249,6 +270,10 @@ package struct AntigravityCLIIdentityClient: AntigravityCLIIdentityDriver, Senda
             process.waitUntilExit()
         }
     }
+}
+
+private struct QuotaFields: Decodable {
+    let quota: [String: AntigravityStatusLinePayload.Bucket]?
 }
 
 private struct RawStatusLinePayload: Decodable {

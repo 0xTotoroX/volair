@@ -125,7 +125,7 @@ package struct AntigravityWebQuotaClient: Sendable {
     }
 
     /// 优先使用上次核验成功的位置；位置失效时重新寻找该邮箱的官方会话。
-    package func refreshQuota(for account: AntigravityAccount) async throws -> AntigravityWebAccountReading {
+    package func refreshQuota(for account: AntigravityAccount) async throws -> AntigravityAccountQuotaReading {
         var attempted = Set<AntigravityWebAccountBinding>()
         if let source = account.quotaSource {
             attempted.insert(source)
@@ -175,7 +175,8 @@ package struct AntigravityWebQuotaClient: Sendable {
 
     /// 仅操作 Volair 自己新建的专用标签页刷新单个已绑定账号，绝不碰用户已有工作窗口或后来新开的标签页；
     /// 刷新前后均重新验证精确官方 origin 与完整 email，并通过 scoped MutationObserver 确认异步刷新过渡。
-    package func refreshAccount(_ binding: AntigravityWebAccountBinding) async throws -> AntigravityWebAccountReading {
+    package func refreshAccount(_ binding: AntigravityWebAccountBinding) async throws -> AntigravityAccountQuotaReading
+    {
         try Task.checkCancellation()
         guard let targetURL = binding.routeURL, AntigravityOfficialOrigin.isAllowed(targetURL) else {
             throw AntigravityWebQuotaError.notOfficialPage
@@ -215,7 +216,7 @@ package struct AntigravityWebQuotaClient: Sendable {
     private func performRefresh(
         binding: AntigravityWebAccountBinding,
         tab: AntigravityDedicatedTab
-    ) async throws -> AntigravityWebAccountReading {
+    ) async throws -> AntigravityAccountQuotaReading {
         let browser = binding.browser
 
         // 阶段 1：等待专用标签页从初始 about:blank 过渡到精确官方页并核验刷新前完整邮箱。
@@ -272,10 +273,9 @@ package struct AntigravityWebQuotaClient: Sendable {
             throw AntigravityWebQuotaError.missingQuotaReadings
         }
 
-        return AntigravityWebAccountReading(
+        return AntigravityAccountQuotaReading(
             email: finalEmail,
-            browser: browser,
-            routeURLString: finalRoute.absoluteString,
+            source: .web(browser: browser, route: finalRoute.absoluteString),
             groups: finalParsed.groups,
             readAt: now(),
             freshness: .live)

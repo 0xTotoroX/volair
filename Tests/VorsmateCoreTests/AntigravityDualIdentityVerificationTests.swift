@@ -546,21 +546,21 @@ func cliIdentityClientParsesStatusLineAndClassifiesErrors() async throws {
 
     let missingClient = AntigravityCLIIdentityClient(
         locateExecutable: { nil },
-        captureStatusLine: { _, _ in nil })
+        captureStatusLine: { _, _, _ in nil })
     await #expect(throws: AntigravityCLIIdentityError.missingCLI) {
         _ = try await missingClient.readAuthenticatedEmail()
     }
 
     let timedOutClient = AntigravityCLIIdentityClient(
         locateExecutable: { URL(fileURLWithPath: "/usr/local/bin/agy") },
-        captureStatusLine: { _, _ in nil })
+        captureStatusLine: { _, _, _ in nil })
     await #expect(throws: AntigravityCLIIdentityError.timedOut) {
         _ = try await timedOutClient.readAuthenticatedEmail()
     }
 
     let unauthenticatedClient = AntigravityCLIIdentityClient(
         locateExecutable: { URL(fileURLWithPath: "/usr/local/bin/agy") },
-        captureStatusLine: { _, _ in AntigravityStatusLinePayload(email: "", agentState: "idle", product: "agy") })
+        captureStatusLine: { _, _, _ in AntigravityStatusLinePayload(email: "", agentState: "idle", product: "agy") })
     await #expect(throws: AntigravityCLIIdentityError.notAuthenticated) {
         _ = try await unauthenticatedClient.readAuthenticatedEmail()
     }

@@ -1,0 +1,84 @@
+// [INPUT]: 官方 usage 与状态栏的合成载荷，或显式指定的本机验收账号。
+// [OUTPUT]: 核对邮箱、四项额度、读数冲突和其它账号回退行为。
+// [POS]: Volair 逐账号额度回归；真机查询需显式启用。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Foundation
+import Testing
+import VorsmateCore
+
+@testable import VorsmateSystem
+
+private func sampleQuota() -> AntigravityQuotaSnapshot {
+    let groups = [("Gemini Models", "gemini"), ("Claude and GPT models", "3p")].map { name, prefix in
+        AntigravityQuotaGroup(
+            name: name,
+            buckets: [
+                .init(id: "\(prefix)-weekly", name: "Weekly Limit Remaining", remainingFraction: 0, resetTime: nil),
+                .init(id: "\(prefix)-5h", name: "Five Hour Limit Remaining", remainingFraction: 1, resetTime: nil),
+            ])
+    }
+    return .init(groups: groups)
+}
+
+private func sampleStatus() throws -> AntigravityStatusLinePayload {
+    let json = """
+        {"product":"antigravity","email":"current@example.com","quota":{
+          "gemini-weekly":{"remaining_fraction":0}, "gemini-5h":{"remaining_fraction":1},
+          "3p-weekly":{"remaining_fraction":0},"3p-5h":{"remaining_fraction":1}
+        }}
+        """
+    return try #require(AntigravityCLIIdentityClient.parseStatusLinePayload(Data(json.utf8)))
+}
+
+@Test("原生额度使用同一状态栏消息里的邮箱和四项读数，拒绝缺项、禁用、变更和重置时间不符")
+func nativeQuotaRequiresAgreement() throws {
+    let quota = sampleQuota()
+    let status = try sampleStatus()
+    let reading = try AntigravityAccountQuotaClient.verifiedReading(usage: quota, status: status)
+    #expect(reading.source == .cli && reading.email == "current@example.com")
+    #expect(reading.groups.flatMap(\.windows).map(\.remainingFraction) == [0, 1, 0, 1])
+    let overrides: [AntigravityStatusLinePayload.Bucket?] = [
+        nil, .init(remainingFraction: 0.5, resetTime: nil, disabled: false),
+        .init(remainingFraction: 1, resetTime: nil, disabled: true),
+        .init(remainingFraction: 1, resetTime: "2026-12-13T00:00:00Z", disabled: nil),
+    ]
+    for override in overrides {
+        var changed = status
+        changed.quota["gemini-5h"] = override
+        #expect(throws: AntigravityQuotaError.unavailable) {
+            try AntigravityAccountQuotaClient.verifiedReading(usage: quota, status: changed)
+        }
+    }
+}
+
+@Test("刷新当前账号直接用 CLI，其他账号只能使用自己的网页读数")
+func nativeQuotaRoutesByEmail() async throws {
+    let current = try #require(AntigravityAccount(email: "current@example.com"))
+    let other = try #require(AntigravityAccount(email: "other@example.com"))
+    let localReading = try AntigravityAccountQuotaClient.verifiedReading(usage: sampleQuota(), status: sampleStatus())
+    let client = AntigravityAccountQuotaClient(
+        local: { localReading },
+        web: { account in
+            #expect(account == other)
+            throw AntigravityWebQuotaError.noWebQuota
+        })
+    let native = try await client.refresh(for: current)
+    #expect(native == localReading)
+    await #expect(throws: AntigravityWebQuotaError.noWebQuota) { try await client.refresh(for: other) }
+}
+
+@Test(
+    "实机核对当前账号走原生额度且返回完整四项", .enabled(if: ProcessInfo.processInfo.environment["VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL"] != nil)
+)
+func verifyAntigravityNativeQuotaLive() async throws {
+    let email = try #require(ProcessInfo.processInfo.environment["VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL"])
+    let account = try #require(AntigravityAccount(email: email))
+    let client = AntigravityAccountQuotaClient(
+        local: AntigravityAccountQuotaClient.readCurrentCLI,
+        web: { _ in
+            throw AntigravityQuotaError.unavailable
+        })
+    let reading = try await client.refresh(for: account)
+    #expect(reading.source == .cli && reading.email == account.email)
+    #expect(reading.groups.flatMap(\.windows).count == 4)
+}
