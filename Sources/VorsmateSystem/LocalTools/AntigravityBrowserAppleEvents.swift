@@ -71,14 +71,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
         await checkRunning(browser.bundleIdentifier)
     }
 
-    func activeTabURL(in browser: AntigravityBrowser) async throws -> String? {
-        let termsBrowser = try resolveTermsBrowser(preferred: browser)
-        let script = Self.activeTabURLScript(termsBrowser: termsBrowser)
-        let output = try await executeAppleScript(script, arguments: [browser.bundleIdentifier], browser: browser)
-        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
         guard AntigravityOfficialOrigin.isAllowed(url) else {
             throw AntigravityWebQuotaError.notOfficialPage
@@ -209,7 +201,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
     static func allScriptTemplates(termsBrowser: AntigravityBrowser) -> [String] {
         [
             isRunningScript,
-            activeTabURLScript(termsBrowser: termsBrowser),
             createDedicatedTabScript(termsBrowser: termsBrowser),
             closeDedicatedTabScript(termsBrowser: termsBrowser),
             dedicatedTabURLScript(termsBrowser: termsBrowser),
@@ -223,27 +214,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
             return (application id bid is running) as text
         end run
         """
-
-    static func activeTabURLScript(termsBrowser: AntigravityBrowser) -> String {
-        let termsID = termsBrowser.bundleIdentifier
-        return """
-            on run argv
-                set bid to item 1 of argv
-                using terms from application id "\(termsID)"
-                    tell application id bid
-                        if (count of windows) is 0 then return ""
-                        set address to URL of active tab of front window
-                        if address does not start with "https://antigravity.google.com/u/" then return ""
-                        repeat with marker in {"?", "#"}
-                            set boundary to offset of (contents of marker) in address
-                            if boundary > 0 then set address to text 1 thru (boundary - 1) of address
-                        end repeat
-                        return address
-                    end tell
-                end using terms from
-            end run
-            """
-    }
 
     static func createDedicatedTabScript(termsBrowser: AntigravityBrowser) -> String {
         let termsID = termsBrowser.bundleIdentifier

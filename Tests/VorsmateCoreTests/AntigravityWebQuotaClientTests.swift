@@ -13,7 +13,6 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
     private let lock = NSLock()
     var installedBrowsers: Set<AntigravityBrowser> = [.chrome, .egoLite]
     var runningBrowsers: Set<AntigravityBrowser> = [.chrome, .egoLite]
-    var activeURL: String?
     var dedicatedTabURLs: [String?] = []
     var originProbeResponses: [String] = ["OFFICIAL"]
     var inspectSequence: [AntigravityWebPageInspection] = []
@@ -38,10 +37,6 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
 
     func isRunning(_ browser: AntigravityBrowser) async -> Bool {
         lock.withLock { runningBrowsers.contains(browser) }
-    }
-
-    func activeTabURL(in browser: AntigravityBrowser) async throws -> String? {
-        lock.withLock { activeURL }
     }
 
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
@@ -152,25 +147,25 @@ private let sampleFourBucketLines: [String] = [
     "71%",
 ]
 
-@Test("从前台标签只取官网位置，不访问外域；新标签邮箱不符时绝不刷新")
-func discoveryUsesOnlyOfficialRoutesAndVerifiesDedicatedIdentity() async throws {
-    let account = try #require(AntigravityAccount(email: "second@example.com"))
-    for visible in ["https://example.com/u/9/", "https://antigravity.google.com/u/4/?old=1#fragment"] {
-        let transport = FakeBrowserTransport()
-        transport.runningBrowsers = [.egoLite]
-        transport.activeURL = visible
-        let home = AntigravityOfficialOrigin.homeURL.absoluteString
-        transport.dedicatedTabURLs = [home]
-        transport.inspectSequence = [.init(url: home, accountAriaLabel: "Google Account: Other (other@example.com)")]
-        let client = AntigravityWebQuotaClient(transport: transport)
-        await #expect(throws: AntigravityWebQuotaError.accountSessionUnavailable) {
-            try await client.refreshQuota(for: account)
-        }
-        let expected = visible.contains("example.com/u/9") ? [home] : ["https://antigravity.google.com/u/4/", home]
-        #expect(transport.createdTabURLs.map(\.absoluteString) == expected)
-        #expect(transport.closedTabs.count == expected.count)
-        #expect(transport.refreshClicks == 0)
+@Test("按目标邮箱打开官网，账号别名保留加号，身份不符时不刷新")
+func websiteAccountHintDoesNotOverrideVerifiedIdentity() async throws {
+    let account = try #require(AntigravityAccount(email: "second+work@example.com"))
+    let transport = FakeBrowserTransport()
+    transport.runningBrowsers = [.egoLite]
+    let home = AntigravityOfficialOrigin.homeURL.absoluteString
+    transport.dedicatedTabURLs = [home]
+    transport.inspectSequence = [.init(url: home, accountAriaLabel: "Google Account: Other (other@example.com)")]
+    let client = AntigravityWebQuotaClient(transport: transport)
+    await #expect(throws: AntigravityWebQuotaError.accountSessionUnavailable) {
+        try await client.refreshQuota(for: account)
     }
+    #expect(transport.createdTabURLs.count == 1)
+    let url = try #require(transport.createdTabURLs.first)
+    let location = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    #expect(AntigravityOfficialOrigin.isAllowed(url))
+    #expect(location.queryItems == [URLQueryItem(name: "authuser", value: account.email)])
+    #expect(location.percentEncodedQuery?.contains("%2B") == true)
+    #expect(transport.closedTabs.count == 1 && transport.refreshClicks == 0)
 }
 
 @Test("单行刷新等待外层 official 但内层仍为瞬态新标签页的过渡，再走 Settings/Models 延迟出现与 Observer 异步刷新")
@@ -293,23 +288,34 @@ func quotaWithoutBrowserBindingAndAfterBrowserChange() async throws {
     let old = try #require(
         AntigravityWebAccountBinding(
             email: account.email, browser: .chrome, routeURLString: "https://antigravity.google.com/u/0/"))
-    for saved in [account, AntigravityAccount(source: old)] {
+    let reassigned = try #require(
+        AntigravityWebAccountBinding(
+            email: account.email, browser: .egoLite, routeURLString: "https://antigravity.google.com/u/0/"))
+    for saved in [account, AntigravityAccount(source: old), AntigravityAccount(source: reassigned)] {
         let transport = FakeBrowserTransport()
         transport.runningBrowsers = [.egoLite]
         let route = "https://antigravity.google.com/u/2/"
-        transport.activeURL = route
         transport.dedicatedTabURLs = [route]
         let visible = AntigravityWebPageInspection(
             url: route, accountAriaLabel: "Google Account: Second (second@example.com)",
             hasDialog: true, hasModelsHeading: true, hasRefreshButton: true,
             refreshObserverSawBusy: true, refreshObserverSawCleared: true,
             refreshObserverSawRestored: true, dialogLines: sampleFourBucketLines)
-        transport.inspectSequence = [visible]
+        let staleSlot = saved.quotaSource == reassigned
+        let other = AntigravityWebPageInspection(
+            url: reassigned.routeURLString, accountAriaLabel: "Google Account: Other (other@example.com)")
+        transport.inspectSequence = staleSlot ? [other, visible] : [visible]
         let result = try await AntigravityWebQuotaClient(transport: transport).refreshQuota(for: saved)
         #expect(result.email == account.email)
         #expect(result.source == .web(browser: .egoLite, route: route))
-        #expect(transport.createdTabURLs.map(\.absoluteString) == [route])
-        #expect(transport.closedTabs.count == 1)
+        #expect(transport.createdTabURLs.count == (staleSlot ? 2 : 1))
+        #expect(transport.refreshClicks == 1)
+        let target = try #require(transport.createdTabURLs.last)
+        #expect(
+            URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems == [
+                URLQueryItem(name: "authuser", value: account.email)
+            ])
+        #expect(transport.closedTabs.count == transport.createdTabURLs.count)
     }
 }
 
@@ -641,7 +647,7 @@ func embeddedAppleScriptTemplatesCompileWithOsacompile() throws {
 
     for browser in installedBrowsers {
         let templates = AppleEventsAntigravityBrowserTransport.allScriptTemplates(termsBrowser: browser)
-        #expect(templates.count == 6)
+        #expect(templates.count == 5)
         for (index, source) in templates.enumerated() {
             let outputFile = tempDir.appending(path: "\(browser.rawValue)-\(index).scpt")
             let process = Process()

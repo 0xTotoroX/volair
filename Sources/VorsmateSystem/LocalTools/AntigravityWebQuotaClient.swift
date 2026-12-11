@@ -37,7 +37,6 @@ package struct AntigravityWebClickRefreshResult: Codable, Equatable, Sendable {
 package protocol AntigravityBrowserTransport: Sendable {
     func isInstalled(_ browser: AntigravityBrowser) -> Bool
     func isRunning(_ browser: AntigravityBrowser) async -> Bool
-    func activeTabURL(in browser: AntigravityBrowser) async throws -> String?
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab
     func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async
     func tabURL(for tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async throws -> String?
@@ -96,9 +95,7 @@ package struct AntigravityWebQuotaClient: Sendable {
 
     /// 优先使用上次核验成功的位置；位置失效时重新寻找该邮箱的官方会话。
     package func refreshQuota(for account: AntigravityAccount) async throws -> AntigravityAccountQuotaReading {
-        var attempted = Set<AntigravityWebAccountBinding>()
         if let source = account.quotaSource {
-            attempted.insert(source)
             do { return try await refreshAccount(source) } catch let error as AntigravityWebQuotaError {
                 switch error {
                 case .browserNotInstalled, .browserNotRunning, .signedOut, .accountMismatch, .notOfficialPage:
@@ -108,34 +105,24 @@ package struct AntigravityWebQuotaClient: Sendable {
             }
         }
 
+        // Google 按 authuser 选择网页账号；额度的归属仍由页面实际显示的邮箱决定。
+        var location = URLComponents(url: AntigravityOfficialOrigin.homeURL, resolvingAgainstBaseURL: false)
+        location?.queryItems = [URLQueryItem(name: "authuser", value: account.email)]
+        if let query = location?.percentEncodedQuery {
+            location?.percentEncodedQuery = query.replacingOccurrences(of: "+", with: "%2B")
+        }
+        guard let target = location?.url else { throw AntigravityWebQuotaError.notOfficialPage }
+
         var accessError: AntigravityWebQuotaError?
         for browser in installedBrowsers() {
             try Task.checkCancellation()
-            guard await transport.isRunning(browser) else { continue }
-            let visibleRoute: URL?
             do {
-                visibleRoute = try await transport.activeTabURL(in: browser)
-                    .flatMap { AntigravityOfficialOrigin.canonicalAccountURL(from: $0) }
+                return try await refresh(email: account.email, at: target, in: browser)
             } catch let error as AntigravityWebQuotaError {
-                accessError = error
-                visibleRoute = nil
-            }
-            // 旧位置和可见官网地址只用于定位。身份和四项额度一律在新开的专用标签页内读取。
-            for route in [visibleRoute, account.quotaSource?.routeURL, AntigravityOfficialOrigin.homeURL].compactMap({
-                $0
-            }) {
-                guard
-                    let source = AntigravityWebAccountBinding(
-                        email: account.email, browser: browser, routeURLString: route.absoluteString
-                    ), attempted.insert(source).inserted
-                else { continue }
-                do {
-                    return try await refreshAccount(source)
-                } catch let error as AntigravityWebQuotaError {
-                    switch error {
-                    case .signedOut, .accountMismatch, .notOfficialPage, .browserNotRunning: continue
-                    default: accessError = error
-                    }
+                switch error {
+                case .signedOut, .accountMismatch, .notOfficialPage, .browserNotRunning: continue
+                case .noWebQuota: accessError = error
+                default: if accessError == nil { accessError = error }
                 }
             }
         }
@@ -147,11 +134,15 @@ package struct AntigravityWebQuotaClient: Sendable {
     /// 刷新前后均重新验证精确官方 origin 与完整 email，并通过 scoped MutationObserver 确认异步刷新过渡。
     package func refreshAccount(_ binding: AntigravityWebAccountBinding) async throws -> AntigravityAccountQuotaReading
     {
+        guard let target = binding.routeURL else { throw AntigravityWebQuotaError.notOfficialPage }
+        return try await refresh(email: binding.normalizedEmail, at: target, in: binding.browser)
+    }
+
+    private func refresh(email: String, at targetURL: URL, in browser: AntigravityBrowser) async throws
+        -> AntigravityAccountQuotaReading
+    {
         try Task.checkCancellation()
-        guard let targetURL = binding.routeURL, AntigravityOfficialOrigin.isAllowed(targetURL) else {
-            throw AntigravityWebQuotaError.notOfficialPage
-        }
-        let browser = binding.browser
+        guard AntigravityOfficialOrigin.isAllowed(targetURL) else { throw AntigravityWebQuotaError.notOfficialPage }
         guard transport.isInstalled(browser) else {
             throw AntigravityWebQuotaError.browserNotInstalled(browser)
         }
@@ -161,7 +152,7 @@ package struct AntigravityWebQuotaClient: Sendable {
 
         let dedicatedTab = try await transport.createDedicatedTab(url: targetURL, in: browser)
         do {
-            let reading = try await performRefresh(binding: binding, tab: dedicatedTab)
+            let reading = try await performRefresh(email: email, tab: dedicatedTab, in: browser)
             await cleanupAndCloseDedicatedTab(dedicatedTab, in: browser)
             return reading
         } catch {
@@ -184,18 +175,16 @@ package struct AntigravityWebQuotaClient: Sendable {
     }
 
     private func performRefresh(
-        binding: AntigravityWebAccountBinding,
-        tab: AntigravityDedicatedTab
+        email: String, tab: AntigravityDedicatedTab, in browser: AntigravityBrowser
     ) async throws -> AntigravityAccountQuotaReading {
-        let browser = binding.browser
 
         // 阶段 1：等待专用标签页从初始 about:blank 过渡到精确官方页并核验刷新前完整邮箱。
         var inspection = try await waitForAuthenticatedOfficialPage(
-            tab: tab, expectedEmail: binding.normalizedEmail, in: browser)
+            tab: tab, expectedEmail: email, in: browser)
 
         // 阶段 2：按 [role="dialog"] 语义打开 Settings -> Models（返回 CLICKED 才标记已触发，不猜 URL 参数）。
         inspection = try await ensureModelsPanelOpen(
-            initial: inspection, tab: tab, expectedEmail: binding.normalizedEmail, in: browser)
+            initial: inspection, tab: tab, expectedEmail: email, in: browser)
 
         let baselineParsed = AntigravityWebQuotaParser.parseQuotaGroups(from: inspection.dialogLines)
         let baselineGroupNames = Set(baselineParsed.groups.map(\.name))
@@ -211,7 +200,7 @@ package struct AntigravityWebQuotaClient: Sendable {
 
         let finalInspection = try await waitForRefreshCompletion(
             tab: tab,
-            expectedEmail: binding.normalizedEmail,
+            expectedEmail: email,
             baselineGroupNames: baselineGroupNames,
             baselineWindowCount: baselineParsed.matchedWindowCount,
             initiallyBusy: clickResult.disabledNow || clickResult.spinningNow,
@@ -220,7 +209,7 @@ package struct AntigravityWebQuotaClient: Sendable {
         guard let finalEmail = finalInspection.verifiedEmail else {
             throw AntigravityWebQuotaError.signedOut
         }
-        guard finalEmail == binding.normalizedEmail else {
+        guard finalEmail == email else {
             throw AntigravityWebQuotaError.accountMismatch
         }
         guard let finalRoute = AntigravityOfficialOrigin.canonicalAccountURL(from: finalInspection.url) else {
