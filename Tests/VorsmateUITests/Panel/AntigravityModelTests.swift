@@ -536,7 +536,7 @@ func restoreLastVerifiedAccountQuota() async throws {
     first.refreshWebAccount(email: b.email)
     await waitUntil { first.webAccounts.last?.error != nil }
     first.deactivate()
-    history.save(.init(email: a.email, source: .cli, groups: [groups[0]], readAt: .now, freshness: .live))
+    history.save(.init(email: a.email, source: .cli, groups: [groups[0], groups[0]], readAt: .now, freshness: .live))
     let next = AntigravityModel(
         preview: false, preferences: prefs, history: history,
         refreshWebAccount: { _ in
@@ -553,4 +553,22 @@ func restoreLastVerifiedAccountQuota() async throws {
     #expect(next.webAccounts[0].readAt == date && next.webAccounts[0].freshness == .recorded)
     next.removeWebAccount(email: a.email)
     #expect(history.restore(a).readAt == nil)
+}
+
+@Test("重开后保留已核实的单项原生额度，不把其他窗口补为零")
+func singleCLIWindowSurvivesReopen() throws {
+    let suite = "volair.weekly-history." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let history = AntigravityQuotaHistory(defaults: defaults)
+    let account = try #require(AntigravityAccount(email: "weekly@example.com"))
+    let groups = [
+        AntigravityQuotaGroupReading(
+            name: "Gemini Models", windows: [.init(name: "Weekly Limit Remaining", remainingFraction: 0)])
+    ]
+    history.save(
+        .init(
+            email: account.email, source: .cli, groups: groups, readAt: Date().addingTimeInterval(-1), freshness: .live)
+    )
+    #expect(history.restore(account).groups == groups)
 }

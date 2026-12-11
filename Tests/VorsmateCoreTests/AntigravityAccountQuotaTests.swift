@@ -68,7 +68,7 @@ func nativeQuotaRoutesByEmail() async throws {
 }
 
 @Test(
-    "实机核对当前账号走原生额度且返回完整四项", .enabled(if: ProcessInfo.processInfo.environment["VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL"] != nil)
+    "实机核对当前账号及其预期的原生额度窗口", .enabled(if: ProcessInfo.processInfo.environment["VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL"] != nil)
 )
 func verifyAntigravityNativeQuotaLive() async throws {
     let email = try #require(ProcessInfo.processInfo.environment["VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL"])
@@ -80,7 +80,12 @@ func verifyAntigravityNativeQuotaLive() async throws {
         })
     let reading = try await client.refresh(for: account)
     #expect(reading.source == .cli && reading.email == account.email)
-    #expect(reading.groups.flatMap(\.windows).count == 4)
+    if ProcessInfo.processInfo.environment["VOLAIR_VERIFY_WEEKLY_ONLY"] == "1" {
+        #expect(reading.groups.map(\.name) == ["Gemini Models"])
+        #expect(reading.groups.flatMap(\.windows).map(\.name) == ["Weekly Limit Remaining"])
+    } else {
+        #expect(reading.groups.flatMap(\.windows).count == 4)
+    }
 }
 
 @Test("CLI 额度验证失败归属已核实的当前账号，其他账号独立查询")
@@ -108,4 +113,23 @@ func nativeVerificationErrorKeepsItsAccount() async throws {
         })
     await #expect(throws: AntigravityQuotaError.accountVerificationRequired) { try await client.refresh(for: current) }
     await #expect(throws: AntigravityWebQuotaError.noWebQuota) { try await client.refresh(for: other) }
+}
+
+@Test("原生 CLI 只返回每周 Gemini 时保留真实零值，仍拒绝未经身份复核的窗口")
+func verifiesWeeklyOnlyCLIQuota() throws {
+    let only = AntigravityQuotaGroup(
+        name: "Gemini Models",
+        buckets: [
+            .init(id: "gemini-weekly", name: "Weekly Limit Remaining", remainingFraction: 0, resetTime: nil)
+        ])
+    var status = try sampleStatus()
+    status.quota = ["gemini-weekly": .init(remainingFraction: 0, resetTime: nil, disabled: false)]
+    let reading = try AntigravityAccountQuotaClient.verifiedReading(usage: .init(groups: [only]), status: status)
+    #expect(reading.groups.map(\.name) == ["Gemini Models"])
+    #expect(reading.groups.flatMap(\.windows).map(\.name) == ["Weekly Limit Remaining"])
+    #expect(reading.groups.flatMap(\.windows).map(\.remainingFraction) == [0])
+    status.quota.removeAll()
+    #expect(throws: AntigravityQuotaError.unavailable) {
+        try AntigravityAccountQuotaClient.verifiedReading(usage: .init(groups: [only]), status: status)
+    }
 }
