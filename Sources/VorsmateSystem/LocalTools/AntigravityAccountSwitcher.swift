@@ -644,6 +644,8 @@ package struct AntigravityAccountSwitcher: Sendable {
         var wroteToken = false
         var wroteAppStorage = false
         var wroteKeychain = false
+        var writesComplete = false
+        let reload: AntigravityDesktopReloadOutcome
         do {
             try writeFile(cliTokenURL, AntigravitySwitchFiles.tokenFileData(from: stored))
             wroteToken = true
@@ -654,7 +656,13 @@ package struct AntigravityAccountSwitcher: Sendable {
             }
             wroteKeychain = true
             try await shared.write(stored)
+            writesComplete = true
+            reload = try await reloader.reload()
         } catch {
+            // The reload preflight may observe a new cooldown after the initial check and before killing the service.
+            if writesComplete {
+                guard case .desktopReloadCoolingDown? = error as? AntigravityAccountSwitchError else { throw error }
+            }
             if wroteKeychain {
                 if let previousShared {
                     try? await shared.write(previousShared)
@@ -662,12 +670,8 @@ package struct AntigravityAccountSwitcher: Sendable {
                     try? await shared.remove()
                 }
             }
-            if wroteAppStorage {
-                if let previousAppStorage {
-                    try? writeFile(appStorageURL, previousAppStorage)
-                } else {
-                    AntigravitySwitchFiles.remove(appStorageURL)
-                }
+            if wroteAppStorage, let previousAppStorage {
+                try? writeFile(appStorageURL, previousAppStorage)
             }
             if wroteToken {
                 if let previousToken {
@@ -679,7 +683,6 @@ package struct AntigravityAccountSwitcher: Sendable {
             throw error
         }
 
-        let reload = try await reloader.reload()
         let cliEmail: String
         do {
             cliEmail = AntigravityOfficialOrigin.normalizeEmail(try await cliRead())
