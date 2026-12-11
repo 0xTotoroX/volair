@@ -28,7 +28,7 @@
 - OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。
 - MoleCleanup/MoleCleanup.swift：调用本机 Mole 默认系统清理、跨进程互斥与空间回执。
 - LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程与回环 HTTP 边界。
-- LocalTools/AntigravityAccountQuotaClient.swift 核对 CLI 状态栏的邮箱、四项额度与本次 usage 的读数。同一批刷新共用一次查询，仅匹配邮箱的账号行采用本机读数，其他账号查询各自的官网。LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。LocalTools/AntigravityCLIIdentityClient.swift 通过会话级 `--settings` 与 `statusLine` 回调只读获取新开普通 `agy` 的实际登录邮箱，结束时仅终止自身创建的子进程 PID。LocalTools/AntigravityWebQuotaClient.swift 在需要使用官网额度时查询对应账号。AntigravityBrowserAppleEvents.swift 创建与清理专用标签页，AntigravityQuotaPageScripts.swift 操作该标签页上的官网界面，AntigravityWebQuotaParser.swift 校验邮箱及两组四项额度。前台标签只提供可选的官网路径，不在用户标签内执行脚本。
+- LocalTools/AntigravityAccountQuotaClient.swift 核对 CLI 状态栏的邮箱、四项额度与本次 usage 的读数。同一批刷新共用一次查询，仅匹配邮箱的账号行采用本机读数，其他账号查询各自的官网。LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。LocalTools/AntigravityCLIIdentityClient.swift 通过会话级 `--settings` 与 `statusLine` 回调只读获取新开普通 `agy` 的实际登录邮箱，结束时仅终止自身创建的子进程 PID。LocalTools/AntigravityWebQuotaClient.swift 在需要使用官网额度时查询对应账号。AntigravityBrowserAppleEvents.swift 创建与清理专用标签页，AntigravityQuotaPageScripts.swift 操作该标签页上的官网界面，AntigravityWebQuotaParser.swift 校验邮箱及两组四项额度。缺少已核验的官网位置或位置过期时，按目标邮箱打开专用标签页，核对页面实际邮箱后才采用读数。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
 - Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；提供简明诊断摘要、保存完整快照并提供 Typeless 的正常退出和打开操作。
 
