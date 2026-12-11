@@ -38,7 +38,7 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：默认清理、重复提交拦截、面板与菜单栏进度和回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Antigravity/AntigravitySection.swift 管理本机邮箱列表与逐行额度。「添加账号」通过系统默认浏览器打开登录页，登录期间可关闭面板。Google 回调核实邮箱后自动入列并刷新。当前 CLI 账号优先显示原生额度；其他账号经各自官网刷新，仅提供远程控制的页面显示暂无额度。悬停时间可见读数来源。旧账号沿用已核验的官网位置，失败保留上次读数与时间，预览使用内存样例。Volair 在钥匙串保存各账号的授权，启动时逐个核验身份。Antigravity/AntigravityQuotaHistory.swift 按邮箱保留本机最近一次完整成功读数，重开标为上次，移除账号时一并清理。Antigravity/AntigravityQuotaGrid.swift 展示模型分组、额度环和重置提示。
+- Antigravity/AntigravitySection.swift 管理本机邮箱列表与逐行额度。「添加账号」通过系统默认浏览器打开登录页，登录期间可关闭面板。由官方 CLI 接收回调，查询 CLI 实际邮箱后自动入列并刷新。当前 CLI 账号优先显示原生额度；其他账号经各自官网刷新，仅提供远程控制的页面显示暂无额度。悬停时间可见读数来源。旧账号沿用已核验的官网位置，失败保留上次读数与时间，预览使用内存样例。打开面板时核对 CLI 当前邮箱，旧账号与额度记录保留。Antigravity/AntigravityQuotaHistory.swift 按邮箱保留本机最近一次完整成功读数，重开标为上次，移除账号时一并清理。Antigravity/AntigravityQuotaGrid.swift 展示模型分组、额度环和重置提示。
 - Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突、连接和显式升级。停用时取消轮询与在途请求。
 - Tasks/TasksConnectorSetup.swift 核验内置与共享安装应用，选择可用且构建号合适的应用交由 macOS 打开。
 - Tasks/TasksView.swift 在一级待办分类内直接显示项目清单。可写清单提供行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。

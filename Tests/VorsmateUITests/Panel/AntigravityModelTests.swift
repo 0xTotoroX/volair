@@ -57,7 +57,7 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
         preview: true,
         signIn: {
             Issue.record("预览打开了浏览器")
-            throw VolairLoginError.authorization
+            throw AntigravityCLILoginError.loginFailed
         },
         refreshWebAccount: { _ in
             Issue.record("预览刷新了真实浏览器账号")
@@ -77,89 +77,71 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
     #expect(model.webAccounts[1].groups.isEmpty)
 }
 
-private func sampleSession(_ email: String) -> VolairGoogleSession {
-    VolairGoogleSession(email: email, subject: "subject", clientID: "test-client", refreshToken: "test-session")
-}
-
 @MainActor
-@Test("从默认浏览器返回后保存 Volair 登录并刷新该行，重复授权保留已有账号")
+@Test("CLI 登录在面板关闭后仍能入列，重复登录保留原账号")
 func loginAddsAccountWhilePanelIsClosed() async throws {
-    let session = sampleSession("chosen@example.com")
-    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
-    defer { try? store.remove(session.email) }
+    let account = try #require(AntigravityAccount(email: "chosen@example.com"))
     let gate = AsyncGate()
     var saved: [AntigravityPreferences] = []
     let model = AntigravityModel(
-        preview: false, sessionStore: store, persistPreferences: { saved.append($0) },
+        preview: false, persistPreferences: { saved.append($0) },
         signIn: {
             await gate.wait()
-            return session
+            return account
         },
         refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
     model.activate()
     model.beginLogin()
     model.panelDidChangeVisibility(false)
-    #expect(model.waitingForLogin && saved.isEmpty && model.loginNotice == nil)
+    #expect(model.waitingForLogin && saved.isEmpty)
     await gate.open()
     await waitUntil { model.webAccounts.first?.quotaUnavailable == true }
-    let account = try #require(AntigravityAccount(email: session.email))
     #expect(saved.last?.accounts == [account])
-    #expect(try store.read(session.email) == session)
-    #expect(!model.waitingForLogin && model.loginStatus[session.email] == .verified)
+    #expect(!model.waitingForLogin && model.currentCLIEmail == account.email)
     model.panelDidChangeVisibility(true)
-    #expect(model.loginNotice == "已登录 chosen@example.com")
-
+    #expect(model.loginNotice == "CLI 已登录 chosen@example.com")
     model.beginLogin()
     await waitUntil { !model.waitingForLogin }
     #expect(saved.count == 1 && model.webAccounts.count == 1)
-    model.removeWebAccount(email: session.email)
-    #expect(try store.read(session.email) == nil && model.webAccounts.isEmpty)
+    model.removeWebAccount(email: account.email)
+    #expect(model.webAccounts.isEmpty)
 }
 
 @MainActor
-@Test("保存失败回滚钥匙串；缺少客户端配置时显示错误")
+@Test("CLI 登录与 Volair 名单保存失败时分别反馈")
 func loginFailureSaveFailureAndCancelDoNotShowSuccessNotice() async throws {
     struct SaveFailure: LocalizedError { var errorDescription: String? { "磁盘写入失败" } }
-    let session = sampleSession("fail@example.com")
-    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
-    defer { try? store.remove(session.email) }
+    let account = try #require(AntigravityAccount(email: "fail@example.com"))
     let model = AntigravityModel(
-        preview: false, sessionStore: store, persistPreferences: { _ in throw SaveFailure() },
-        signIn: { session },
+        preview: false, persistPreferences: { _ in throw SaveFailure() }, signIn: { account },
         refreshWebAccount: { _ in
             Issue.record("保存失败时不应触发额度刷新")
             throw AntigravityWebQuotaError.unavailable
         })
     model.activate()
     model.beginLogin()
-    await waitUntil { !model.waitingForLogin && model.webError != nil }
-    #expect(try store.read(session.email) == nil)
+    await waitUntil { !model.waitingForLogin }
     #expect(model.webAccounts.isEmpty && model.loginNotice == nil)
-    #expect(model.webError?.contains("磁盘写入失败") == true)
+    #expect(model.currentCLIEmail == account.email && model.webError?.contains("磁盘写入失败") == true)
 
-    let unconfigured = AntigravityModel(preview: false, signIn: { throw VolairLoginError.configuration })
-    unconfigured.activate()
-    unconfigured.beginLogin()
-    await waitUntil { !unconfigured.waitingForLogin }
-    #expect(unconfigured.webAccounts.isEmpty && unconfigured.loginNotice == nil)
-    #expect(unconfigured.webError == VolairLoginError.configuration.errorDescription)
+    let missing = AntigravityModel(preview: false, signIn: { throw AntigravityCLILoginError.missingCLI })
+    missing.activate()
+    missing.beginLogin()
+    await waitUntil { !missing.waitingForLogin }
+    #expect(missing.webAccounts.isEmpty && missing.loginNotice == nil)
+    #expect(missing.webError == AntigravityCLILoginError.missingCLI.errorDescription)
 }
 
 @MainActor
-@Test("取消后重新登录，只接受本次身份")
+@Test("取消后重新登录，只接受本次 CLI 身份")
 func cancelledSignInCannotReplaceNewLogin() async throws {
-    let first = sampleSession("cancelled@example.com")
-    let second = sampleSession("current@example.com")
+    let first = try #require(AntigravityAccount(email: "cancelled@example.com"))
+    let second = try #require(AntigravityAccount(email: "current@example.com"))
     let gate = AsyncGate()
-    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
-    defer {
-        try? store.remove(first.email)
-        try? store.remove(second.email)
-    }
     var started = 0
     var finishedFirst = false
     let model = AntigravityModel(
-        preview: false, sessionStore: store,
+        preview: false,
         signIn: {
             started += 1
             if started == 1 {
@@ -174,12 +156,11 @@ func cancelledSignInCannotReplaceNewLogin() async throws {
     await waitUntil { started == 1 }
     model.cancelLogin()
     model.beginLogin()
-    await waitUntil { model.loginStatus[second.email] == .verified }
+    await waitUntil { model.currentCLIEmail == second.email }
     await gate.open()
     await waitUntil { finishedFirst }
-    #expect(try store.read(first.email) == nil)
-    #expect(try store.read(second.email) == second)
     #expect(model.webAccounts.map(\.email) == [second.email])
+    #expect(model.currentCLIEmail == second.email)
 }
 
 @MainActor

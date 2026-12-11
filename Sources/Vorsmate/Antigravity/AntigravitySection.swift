@@ -1,5 +1,5 @@
-// [INPUT]: Volair 本机登录、邮箱清单、逐账号额度与上次成功的读数。
-// [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器授权后保存 Volair 登录，支持逐行刷新与移除。
+// [INPUT]: Antigravity CLI 登录、邮箱清单、逐账号额度与上次成功的读数。
+// [OUTPUT]: 工具页按账号展示剩余额度，官方 CLI 登录后保存已核实邮箱，支持逐行刷新与移除。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -50,23 +50,16 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     @Published private(set) var waitingForLogin = false
     private var loginTask: Task<Void, Never>?
-    private let signIn: @MainActor () async throws -> VolairGoogleSession
+    private let signIn: @MainActor () async throws -> AntigravityAccount
 
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
     private let history: AntigravityQuotaHistory?
 
-    enum LoginStatus: String {
-        case saved = "已保存 Volair 登录"
-        case verified = "已登录 Volair"
-        case expired = "请重新添加账号以登录 Volair"
-        case offline = "已保存 Volair 登录，暂未核验"
-        case locked = "无法读取 Volair 钥匙串"
-    }
-
     private let sessionStore: VolairGoogleSessionStore?
-    @Published private(set) var loginStatus: [String: LoginStatus] = [:]
-    private var restoreTask: Task<Void, Never>?
+    private let readCLIAccount: (@Sendable () async throws -> AntigravityAccount)?
+    @Published private(set) var currentCLIEmail: String?
+    private var identityTask: Task<Void, Never>?
     private var active = false
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
     private var webRequestIDs: [String: UUID] = [:]
@@ -75,15 +68,17 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         preferences: AntigravityPreferences = AntigravityPreferences(),
         history: AntigravityQuotaHistory? = nil,
         sessionStore: VolairGoogleSessionStore? = nil,
+        readCLIAccount: (@Sendable () async throws -> AntigravityAccount)? = nil,
         persistPreferences: @escaping PersistPreferences = { _ in },
-        signIn: @escaping @MainActor () async throws -> VolairGoogleSession = {
-            try await VolairGoogleLogin().signIn()
+        signIn: @escaping @MainActor () async throws -> AntigravityAccount = {
+            try await AntigravityCLILogin().signIn()
         },
         refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:)
     ) {
         self.preview = preview
         self.history = preview ? nil : history
         self.sessionStore = preview ? nil : sessionStore
+        self.readCLIAccount = preview ? nil : readCLIAccount
         self.signIn = signIn
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
@@ -94,42 +89,27 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     func activate() {
         guard !active else { return }
         active = true
-        restoreGoogleSessions()
+        updateCLIIdentity()
     }
 
-    private func restoreGoogleSessions() {
-        restoreTask?.cancel()
-        guard active, let sessionStore else { return }
-        let emails = webAccounts.map(\.id)
-        restoreTask = Task {
-            for email in emails {
-                guard !Task.isCancelled else { return }
-                do {
-                    guard let saved = try sessionStore.read(email) else { continue }
-                    loginStatus[email] = .saved
-                    do {
-                        let current = try await VolairGoogleLogin().restore(saved)
-                        guard !Task.isCancelled, try sessionStore.read(email) == saved else { continue }
-                        if current != saved { try sessionStore.save(current) }
-                        loginStatus[email] = .verified
-                    } catch {
-                        guard !Task.isCancelled, try sessionStore.read(email) == saved else { continue }
-                        switch error as? VolairLoginError {
-                        case .expired, .identity: loginStatus[email] = .expired
-                        default: loginStatus[email] = .offline
-                        }
-                    }
-                } catch {
-                    if !Task.isCancelled { loginStatus[email] = .locked }
-                }
-            }
+    func panelDidChangeVisibility(_ visible: Bool) {
+        if active && visible && !waitingForLogin { updateCLIIdentity() }
+    }
+
+    private func updateCLIIdentity() {
+        identityTask?.cancel()
+        guard let readCLIAccount else { return }
+        identityTask = Task {
+            let account = try? await readCLIAccount()
+            guard !Task.isCancelled else { return }
+            currentCLIEmail = account?.email
         }
     }
 
     func deactivate() {
         active = false
-        restoreTask?.cancel()
-        loginStatus.removeAll()
+        identityTask?.cancel()
+        currentCLIEmail = nil
         cancelLogin()
         cancelWebTasks()
         clearTransientWebState()
@@ -146,8 +126,6 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             row.refreshing = false
             return row
         }
-        loginStatus = loginStatus.filter { previousKey, _ in webAccounts.contains { $0.id == previousKey } }
-        restoreGoogleSessions()
         webError = nil
         loginNotice = nil
     }
@@ -160,23 +138,25 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             loginNotice = "测试模式使用示例账号"
             return
         }
+        identityTask?.cancel()
         waitingForLogin = true
         loginTask = Task { [weak self, signIn] in
             do {
                 try Task.checkCancellation()
-                let session = try await signIn()
+                let account = try await signIn()
                 try Task.checkCancellation()
                 guard let self else { return }
                 do {
-                    try remember(session)
-                    loginStatus[session.email] = .verified
-                    loginNotice = "已登录 " + session.email
-                    refreshWebAccount(email: session.email, clearLoginNotice: false)
+                    currentCLIEmail = account.email
+                    try remember(account)
+                    loginNotice = "CLI 已登录 " + account.email
+                    refreshWebAccount(email: account.email, clearLoginNotice: false)
                 } catch { webError = "保存账号失败：" + error.localizedDescription }
             } catch {
                 guard !Task.isCancelled else { return }
                 if !(error is CancellationError) {
-                    self?.webError = (error as? VolairLoginError)?.errorDescription ?? "无法完成 Google 登录，请重试"
+                    self?.webError =
+                        (error as? AntigravityCLILoginError)?.errorDescription ?? "无法完成 Antigravity CLI 登录，请重试"
                 }
             }
             self?.waitingForLogin = false
@@ -190,20 +170,10 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         waitingForLogin = false
     }
 
-    private func remember(_ session: VolairGoogleSession) throws {
-        guard let sessionStore, let account = AntigravityAccount(email: session.email), account.email == session.email
-        else { throw VolairLoginError.identity }
-        if webAccounts.contains(where: { $0.id == account.id }) {
-            try sessionStore.save(session)
-            return
-        }
-        let previous = try sessionStore.read(account.email)
-        try sessionStore.save(session)
+    private func remember(_ account: AntigravityAccount) throws {
+        guard !webAccounts.contains(where: { $0.id == account.id }) else { return }
         let rows = webAccounts + [.init(account: account)]
-        do { try persistPreferences(preferences(for: rows)) } catch {
-            if let previous { try sessionStore.save(previous) } else { try sessionStore.remove(account.email) }
-            throw error
-        }
+        try persistPreferences(preferences(for: rows))
         webAccounts = rows
     }
 
@@ -225,7 +195,6 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 return
             }
         }
-        loginStatus[key] = nil
         history?.remove(key)
         webAccountTasks[key]?.cancel()
         webAccountTasks[key] = nil
@@ -452,7 +421,7 @@ private struct AntigravitySection: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     private var summary: String {
         if let error = model.webError { return error }
-        if model.waitingForLogin { return "等待浏览器登录…" }
+        if model.waitingForLogin { return "等待 Antigravity CLI 登录…" }
         if let notice = model.loginNotice { return notice }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
         if let failed = model.webAccounts.first(where: { $0.error != nil && !$0.quotaUnavailable }) {
@@ -519,16 +488,13 @@ private struct AntigravitySection: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(account.email)
-                if let status = model.loginStatus[account.email] {
-                    Image(
-                        systemName: status == .verified
-                            ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.clock"
-                    )
-                    .foregroundStyle(.secondary)
-                    .help(status.rawValue)
-                    .accessibilityHidden(false)
-                    .accessibilityLabel(account.email + "，" + status.rawValue)
-                    .accessibilityIdentifier("antigravity.login." + account.email)
+                if model.currentCLIEmail == account.email {
+                    Text("CLI 当前")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help("Antigravity CLI 当前登录的账号")
+                        .accessibilityLabel(account.email + "，CLI 当前账号")
+                        .accessibilityIdentifier("antigravity.login." + account.email)
                 }
                 Spacer(minLength: 0)
                 if let stamp = account.readAt {
