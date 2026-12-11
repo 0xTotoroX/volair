@@ -137,9 +137,16 @@ final class AppModel: ObservableObject {
         history: preview ? nil : AntigravityQuotaHistory(defaults: .standard),
         sessionStore: preview ? nil : VolairGoogleSessionStore(),
         readCLIAccount: { try await AntigravityCLILogin().currentAccount() },
+        readDesktopAccount: { try await LiveAntigravityDesktopIdentityReader().readAuthenticatedEmail() },
         persistPreferences: { [weak self] prefs in
             try self?.save { $0.antigravity = prefs }
-        })
+        },
+        switchAccount: { email in try await AntigravityAccountSwitcher().switchAccount(to: email) },
+        captureLogin: { email in try await AntigravityAccountSwitcher().capture(email: email) },
+        captureCurrentLogin: { emails in
+            await AntigravityAccountSwitcher().captureCurrent(knownEmails: emails)
+        },
+        forgetLogin: { email in await AntigravityAccountSwitcher().forget(email: email) })
     private lazy var panelPlugins = Dictionary(
         uniqueKeysWithValues: registerPanelPlugins().map { ($0.plugin.id, $0) })
     lazy var plugins = PluginHost(plugins: panelPlugins.values.map(\.plugin), disabled: preferences.disabledAtRuntime) {

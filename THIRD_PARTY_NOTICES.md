@@ -8,10 +8,6 @@
 
 信息页用于标识 GitHub 集成的图标来自 [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)。完整 MIT 许可见 [LICENSES/Octicons-MIT.txt](LICENSES/Octicons-MIT.txt)，随应用分发。
 
-## Google 登录
-
-Volair 的浏览器授权和本机回调使用 OpenID AppAuth 3.1.0，采用 Apache License 2.0。[AppAuth](https://github.com/openid/AppAuth-iOS) · [完整许可](LICENSES/AppAuth-LICENSE.txt)
-
 ## 随应用分发的框架
 
 [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle) 提供更新包验证、下载、安装和重启，采用 MIT 及所列第三方许可。完整版权及许可见 [LICENSES/Sparkle-LICENSE.txt](LICENSES/Sparkle-LICENSE.txt)，框架及该通知随应用分发。

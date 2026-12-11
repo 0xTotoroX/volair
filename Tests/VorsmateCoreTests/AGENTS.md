@@ -29,7 +29,8 @@
 
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气和行情解码、来源日期以及缺价行为。
 - `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
-- `AntigravityQuotaClientTests.swift` 验证当前 `agy` 额度解析与 CLI 定位。`AntigravityAccountQuotaTests.swift` 核对原生读数归属、交叉校验失败与另一账号回退，可用 `VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL` 逐项验本机额度。`AntigravityWebQuotaParserTests.swift` 与 `AntigravityWebQuotaClientTests.swift` 用离线替身与 `osacompile` 验证官方来源与邮箱校验、四项百分比解析、专用标签页隔离刷新、瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、运行态回退与脚本编译安全。`AntigravityDualIdentityVerification.swift` 与 `AntigravityDualIdentityVerificationTests.swift` 提供仅限测试 target 的只读桌面 Settings 身份提取与无缓存三步双端核验回归，以及由 `VOLAIR_VERIFY_ANTIGRAVITY_EMAIL` 触发的 opt-in 实机集成测试。
+- `AntigravityQuotaClientTests.swift` 验证当前 `agy` 额度解析与 CLI 定位。`AntigravityAccountQuotaTests.swift` 核对原生读数归属、交叉校验失败与另一账号回退，可用 `VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL` 逐项验本机额度。`AntigravityWebQuotaParserTests.swift` 与 `AntigravityWebQuotaClientTests.swift` 用离线替身与 `osacompile` 验证官方来源与邮箱校验、四项百分比解析、专用标签页隔离刷新、瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、运行态回退与脚本编译安全。
+- `AntigravityAccountSwitchTests.swift` 用虚构账号覆盖共享钥匙串写入、桌面缓存合并、原子替换、重载冷却和失败回滚。`AntigravityDualIdentityVerification.swift` 与 `AntigravityDualIdentityVerificationTests.swift` 复用正式桌面身份读取器核对 Settings 与新开 CLI，并提供由 `VOLAIR_VERIFY_ANTIGRAVITY_EMAIL` 触发的只读实机检查。
 
 - CloudConfigurationTests.swift：用真实临时文件模拟两台 Mac，校验并发冲突、恢复旧快照及本机数据保留。测试不需要系统 iCloud 文件协调服务。
 
@@ -37,4 +38,4 @@
 
 - Remote/RemoteVoiceTests.swift：协议、解码、语音首包及断流、原输入优先级以及左右修饰键的回归。
 
-- Authorization/VolairGoogleLoginTests.swift 覆盖本机回环回调、两份 Volair 登录的隔离、刷新和身份归属。
+- Authorization/VolairGoogleSessionStoreTests.swift 覆盖两份旧版 Volair 会话按邮箱隔离和单独移除。

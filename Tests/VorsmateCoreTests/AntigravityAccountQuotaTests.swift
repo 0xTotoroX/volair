@@ -51,6 +51,36 @@ func nativeQuotaRequiresAgreement() throws {
     }
 }
 
+@Test("五小时重置时间随请求滚动时仍采用同账号读数，过大偏差仍拒绝")
+func nativeQuotaAcceptsRollingFiveHourReset() throws {
+    let expected = Date(timeIntervalSince1970: 1_800_000_000)
+    let formatter = ISO8601DateFormatter()
+    let quota = AntigravityQuotaSnapshot(groups: [
+        AntigravityQuotaGroup(
+            name: "Gemini Models",
+            buckets: [
+                .init(id: "gemini-weekly", name: "Weekly Limit Remaining", remainingFraction: 0, resetTime: nil),
+                .init(
+                    id: "gemini-5h", name: "Five Hour Limit Remaining", remainingFraction: 1, resetTime: expected),
+            ]),
+        AntigravityQuotaGroup(
+            name: "Claude and GPT models",
+            buckets: [
+                .init(id: "3p-weekly", name: "Weekly Limit Remaining", remainingFraction: 0, resetTime: nil),
+                .init(id: "3p-5h", name: "Five Hour Limit Remaining", remainingFraction: 1, resetTime: nil),
+            ]),
+    ])
+    var status = try sampleStatus()
+    status.quota["gemini-5h"] = .init(
+        remainingFraction: 1, resetTime: formatter.string(from: expected.addingTimeInterval(60)), disabled: false)
+    _ = try AntigravityAccountQuotaClient.verifiedReading(usage: quota, status: status)
+    status.quota["gemini-5h"] = .init(
+        remainingFraction: 1, resetTime: formatter.string(from: expected.addingTimeInterval(600)), disabled: false)
+    #expect(throws: AntigravityQuotaError.unavailable) {
+        try AntigravityAccountQuotaClient.verifiedReading(usage: quota, status: status)
+    }
+}
+
 @Test("刷新当前账号直接用 CLI，其他账号只能使用自己的网页读数")
 func nativeQuotaRoutesByEmail() async throws {
     let current = try #require(AntigravityAccount(email: "current@example.com"))

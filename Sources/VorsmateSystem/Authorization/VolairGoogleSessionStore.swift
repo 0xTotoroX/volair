@@ -1,8 +1,16 @@
-// [INPUT]: 本应用经 Google 核验的账号与授权。
-// [OUTPUT]: 按账号保存、读取和移除 Volair 在本机的登录。
-// [POS]: macOS 钥匙串的 Volair 专用服务。
+// [INPUT]: 旧版 Volair 保存的 Google 会话和账号邮箱。
+// [OUTPUT]: 按邮箱读取、移除和恢复旧钥匙串记录。
+// [POS]: 兼容已有账号数据，新增登录由官方 Antigravity CLI 处理。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Security
+
+public struct VolairGoogleSession: Codable, Equatable, Sendable {
+    public let email: String
+    let subject: String
+    let clientID: String
+    let refreshToken: String
+}
 
 public struct VolairGoogleSessionStore: Sendable {
     let service: String
@@ -26,7 +34,7 @@ public struct VolairGoogleSessionStore: Sendable {
         try check(status)
         guard let data = item as? Data else { throw CocoaError(.fileReadCorruptFile) }
         let session = try JSONDecoder().decode(VolairGoogleSession.self, from: data)
-        guard session.email == email else { throw VolairLoginError.identity }
+        guard session.email == email else { throw CocoaError(.fileReadCorruptFile) }
         return session
     }
 

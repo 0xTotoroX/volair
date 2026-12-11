@@ -1,5 +1,5 @@
 // [INPUT]: 内存预览选项、模块生命周期与完全离线的双账号 A/B 替身执行器。
-// [OUTPUT]: 默认浏览器登录后自动入列、预览隔离、邮箱管理与官网来源缓存持久化、单行刷新隔离、错误回退保留原读数与乱序响应丢弃的回归验证。
+// [OUTPUT]: 登录、账号切换勾选、额度内外圈归属、预览隔离、单行刷新、历史读数和乱序响应的回归验证。
 // [POS]: 测试 Volair AntigravityModel，不启动 CLI、真实浏览器或桌面应用。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -77,6 +77,55 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
     #expect(model.webAccounts[1].groups.isEmpty)
 }
 
+@Test("只返回一个额度窗口时，实际零值显示在对应的内圈或外圈", arguments: [true, false])
+func antigravitySingleWindowKeepsItsRing(_ weekly: Bool) {
+    let window = weekly ? "Weekly Limit Remaining" : "Five Hour Limit Remaining"
+    let groups: [AntigravityQuotaGroupReading] = [
+        .init(
+            name: "Gemini Models",
+            windows: [.init(name: window, remainingFraction: 0)])
+    ]
+    let gemini = AntigravityQuotaPool.gemini.readings(in: groups)
+    let claude = AntigravityQuotaPool.claudeAndGPT.readings(in: groups)
+    #expect(gemini.inner?.remainingFraction == (weekly ? nil : 0))
+    #expect(gemini.outer?.remainingFraction == (weekly ? 0 : nil))
+    #expect(claude.inner == nil && claude.outer == nil)
+}
+
+@MainActor
+@Test("当前勾等切换完成后回读一致才移到目标账号", arguments: [true, false])
+func antigravitySwitchMarkFollowsVerification(_ desktopConfirmed: Bool) async throws {
+    let first = try #require(AntigravityAccount(email: "first@example.com"))
+    let second = try #require(AntigravityAccount(email: "second@example.com"))
+    let gate = AsyncGate()
+    let model = AntigravityModel(
+        preview: false,
+        preferences: .init(accounts: [first, second]),
+        readCLIAccount: { first },
+        readDesktopAccount: { first.email },
+        refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota },
+        switchAccount: { email in
+            await gate.wait()
+            return AntigravityAccountSwitchOutcome(
+                email: email, cliEmail: email,
+                desktop: desktopConfirmed ? .verified(email: email) : .unverified(reason: "账号仍在加载"))
+        })
+    model.activate()
+    defer { model.deactivate() }
+    await waitUntil { model.currentAccountEmail == first.email }
+    try #require(model.currentAccountEmail == first.email)
+
+    model.switchAccount(email: second.email)
+    #expect(model.switchingEmail == second.email)
+    #expect(model.currentAccountEmail == first.email)
+    await gate.open()
+    await waitUntil { model.switchingEmail == nil }
+    #expect(model.currentCLIEmail == second.email)
+    #expect(model.currentAccountEmail == (desktopConfirmed ? second.email : nil))
+    #expect(model.loginNotice == nil)
+    #expect((model.switchWarning == nil) == desktopConfirmed)
+}
+
 @MainActor
 @Test("CLI 登录在面板关闭后仍能入列，重复登录保留原账号")
 func loginAddsAccountWhilePanelIsClosed() async throws {
@@ -99,7 +148,7 @@ func loginAddsAccountWhilePanelIsClosed() async throws {
     #expect(saved.last?.accounts == [account])
     #expect(!model.waitingForLogin && model.currentCLIEmail == account.email)
     model.panelDidChangeVisibility(true)
-    #expect(model.loginNotice == "CLI 已登录 chosen@example.com")
+    #expect(model.loginNotice == "已登录 chosen@example.com")
     model.beginLogin()
     await waitUntil { !model.waitingForLogin }
     #expect(saved.count == 1 && model.webAccounts.count == 1)
