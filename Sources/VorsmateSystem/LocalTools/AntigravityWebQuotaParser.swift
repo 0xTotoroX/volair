@@ -133,7 +133,7 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
         case .accountSessionUnavailable:
             "请用 Chrome 或 ego lite 在 Antigravity 官网登录此邮箱，再刷新额度"
         case .noWebQuota:
-            "官网当前仅显示远程控制，暂无额度读数"
+            "此账号的 Antigravity 网页未提供额度"
         case .modelsPanelUnavailable:
             "未能打开官网 Settings → Models 额度面板"
         case .refreshNotConfirmed:

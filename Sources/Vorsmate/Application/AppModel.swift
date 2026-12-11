@@ -136,6 +136,7 @@ final class AppModel: ObservableObject {
         preferences: preferences.antigravity,
         history: preview ? nil : AntigravityQuotaHistory(defaults: .standard),
         sessionStore: preview ? nil : VolairGoogleSessionStore(),
+        readCLIAccount: { try await AntigravityCLILogin().currentAccount() },
         persistPreferences: { [weak self] prefs in
             try self?.save { $0.antigravity = prefs }
         })
