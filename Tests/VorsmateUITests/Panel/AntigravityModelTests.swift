@@ -540,3 +540,53 @@ extension SendableBox where Value == Int {
         }
     }
 }
+
+@MainActor
+@Test("重开显示对应邮箱的上次额度，部分读数或失败不能覆盖，移除后清空")
+func restoreLastVerifiedAccountQuota() async throws {
+    let suite = "volair-quota-test-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let history = AntigravityQuotaHistory(defaults: defaults)
+    let a = try #require(AntigravityAccount(email: "alpha@example.com"))
+    let b = try #require(AntigravityAccount(email: "beta@example.com"))
+    let date = Date(timeIntervalSince1970: 1_750_000_000)
+    let groups = ["Gemini Models", "Claude and GPT models"].map { name in
+        AntigravityQuotaGroupReading(
+            name: name,
+            windows: [
+                .init(name: "Weekly Limit Remaining", remainingFraction: 0, resetHint: "In 3 days"),
+                .init(name: "Five Hour Limit Remaining", remainingFraction: 1),
+            ])
+    }
+    let prefs = AntigravityPreferences(accounts: [a, b])
+    let first = AntigravityModel(
+        preview: false, preferences: prefs, history: history,
+        refreshWebAccount: { _ in
+            .init(email: a.email, source: .cli, groups: groups, readAt: date, freshness: .live)
+        })
+    first.activate()
+    first.refreshWebAccount(email: a.email)
+    await waitUntil { first.webAccounts.first?.freshness == .live }
+    // 身份不符的实时结果不能进入 B 的记录。
+    first.refreshWebAccount(email: b.email)
+    await waitUntil { first.webAccounts.last?.error != nil }
+    first.deactivate()
+    history.save(.init(email: a.email, source: .cli, groups: [groups[0]], readAt: .now, freshness: .live))
+    let next = AntigravityModel(
+        preview: false, preferences: prefs, history: history,
+        refreshWebAccount: { _ in
+            throw AntigravityWebQuotaError.noWebQuota
+        })
+    let row = try #require(next.webAccounts.first)
+    #expect(row.readAt == date && row.freshness == .recorded && row.readingSource == .cli)
+    #expect(row.groups.flatMap(\.windows).map(\.remainingFraction) == [0, 1, 0, 1])
+    #expect(row.groups.flatMap(\.windows).allSatisfy { $0.resetHint == nil })
+    #expect(next.webAccounts.last?.groups.isEmpty == true)
+    next.activate()
+    next.refreshWebAccount(email: a.email)
+    await waitUntil { next.webAccounts[0].error != nil }
+    #expect(next.webAccounts[0].readAt == date && next.webAccounts[0].freshness == .recorded)
+    next.removeWebAccount(email: a.email)
+    #expect(history.restore(a).readAt == nil)
+}
