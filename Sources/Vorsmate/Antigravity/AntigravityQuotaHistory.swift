@@ -1,4 +1,4 @@
-// [INPUT]: Volair 已核验邮箱和来源的完整四项额度。
+// [INPUT]: Volair 已核验邮箱、来源及可用窗口的额度。
 // [OUTPUT]: 当前设备上逐账号的最近成功读数，只包含邮箱、百分比、来源类别和读取时间。
 // [POS]: Antigravity 面板的本机历史读数，独立于官网位置、登录和云同步。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -15,13 +15,17 @@ struct AntigravityQuotaHistory {
         let date: Date
         let groups: [AntigravityQuotaGroupReading]
 
-        var isComplete: Bool {
-            let expectedGroups = AntigravityWebQuotaParser.requiredGroupNames
-            let expectedWindows = AntigravityWebQuotaParser.requiredWindowNames
-            return groups.count == expectedGroups.count && Set(groups.map(\.name)) == Set(expectedGroups)
+        var isValid: Bool {
+            func validNames(_ names: [String], in expected: [String]) -> Bool {
+                let actual = Set(names)
+                guard !actual.isEmpty, actual.count == names.count, actual.isSubset(of: Set(expected)) else {
+                    return false
+                }
+                return origin == .cli || actual.count == expected.count
+            }
+            return validNames(groups.map(\.name), in: AntigravityWebQuotaParser.requiredGroupNames)
                 && groups.allSatisfy { group in
-                    group.windows.count == expectedWindows.count
-                        && Set(group.windows.map(\.name)) == Set(expectedWindows)
+                    validNames(group.windows.map(\.name), in: AntigravityWebQuotaParser.requiredWindowNames)
                         && group.windows.allSatisfy { (0...1).contains($0.remainingFraction) }
                 }
         }
@@ -35,7 +39,7 @@ struct AntigravityQuotaHistory {
         var row = AntigravityWebAccountRowState(account: account)
         guard let data = defaults.data(forKey: key(account.email)),
             let entry = try? JSONDecoder().decode(Entry.self, from: data),
-            entry.email == account.email, entry.isComplete, entry.date <= Date()
+            entry.email == account.email, entry.isValid, entry.date <= Date()
         else { return row }
         row.groups = entry.groups
         row.readAt = entry.date
@@ -55,7 +59,7 @@ struct AntigravityQuotaHistory {
         let entry = Entry(
             email: reading.normalizedEmail, origin: reading.source == .cli ? .cli : .web,
             date: reading.readAt, groups: groups)
-        guard reading.freshness == .live, entry.isComplete, let data = try? JSONEncoder().encode(entry)
+        guard reading.freshness == .live, entry.isValid, let data = try? JSONEncoder().encode(entry)
         else { return }
         defaults.set(data, forKey: key(entry.email))
     }

@@ -1,5 +1,5 @@
 // [INPUT]: 普通 agy 的 usage 读数、官方状态栏的账号与额度，以及已保存的官网位置。
-// [OUTPUT]: 已核对到所请求邮箱的四项额度。当前 CLI 以外的账号通过各自的官网会话刷新。
+// [OUTPUT]: 已核对到所请求邮箱、由 CLI 或官网实际返回的额度。当前 CLI 以外的账号通过各自的官网会话刷新。
 // [POS]: Volair 账号行刷新入口；同批请求共享一次正在运行的本机查询。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -77,10 +77,7 @@ package actor AntigravityAccountQuotaClient {
                     !$0.isDisabled && AntigravityWebQuotaParser.requiredWindowNames.contains($0.name)
                 }
                 .compactMap(\.id))
-        guard
-            ids.count == AntigravityWebQuotaParser.requiredGroupNames.count
-                * AntigravityWebQuotaParser.requiredWindowNames.count
-        else { throw AntigravityQuotaError.unavailable }
+        guard !ids.isEmpty else { throw AntigravityQuotaError.unavailable }
         let status = try await AntigravityCLIIdentityClient().readStatus(requiredBuckets: ids)
         return try verifiedReading(usage: usage, status: status)
     }
@@ -92,11 +89,15 @@ package actor AntigravityAccountQuotaClient {
             !["error", "authenticating"].contains(status.agentState?.lowercased() ?? "")
         else { throw AntigravityCLIIdentityError.notAuthenticated }
         var seenIDs: Set<String> = []
-        let groups = try AntigravityWebQuotaParser.requiredGroupNames.map { name in
+        let groups = try AntigravityWebQuotaParser.requiredGroupNames.compactMap {
+            name -> AntigravityQuotaGroupReading? in
             let groups = usage.groups.filter { $0.name == name }
+            guard !groups.isEmpty else { return nil }
             guard groups.count == 1, let group = groups.first else { throw AntigravityQuotaError.unavailable }
-            let windows = try AntigravityWebQuotaParser.requiredWindowNames.map { windowName in
+            let windows = try AntigravityWebQuotaParser.requiredWindowNames.compactMap {
+                windowName -> AntigravityQuotaWindowReading? in
                 let matches = group.buckets.filter { $0.name == windowName }
+                guard !matches.isEmpty else { return nil }
                 guard matches.count == 1, let bucket = matches.first, !bucket.isDisabled,
                     let id = bucket.id, seenIDs.insert(id).inserted, let current = status.quota[id],
                     current.disabled != true, let value = current.remainingFraction, (0...1).contains(value),
@@ -116,8 +117,10 @@ package actor AntigravityAccountQuotaClient {
                 let hint = reset.map { "重置时间 \($0.formatted(date: .abbreviated, time: .shortened))" }
                 return AntigravityQuotaWindowReading(name: windowName, remainingFraction: value, resetHint: hint)
             }
+            guard !windows.isEmpty else { return nil }
             return AntigravityQuotaGroupReading(name: name, windows: windows)
         }
+        guard !groups.isEmpty else { throw AntigravityQuotaError.unavailable }
         return AntigravityAccountQuotaReading(
             email: email, source: .cli, groups: groups, readAt: .now, freshness: .live)
     }

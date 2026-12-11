@@ -1,4 +1,4 @@
-// [INPUT]: 已核验邮箱的两组四项额度及重置提示。
+// [INPUT]: 已核验的额度及重置提示，CLI 按账号返回可用窗口。
 // [OUTPUT]: 紧凑模型分组、剩余比例环，以及可悬停和朗读的重置详情。
 // [POS]: Antigravity 面板的只读显示层。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -30,6 +30,13 @@ struct AntigravityQuotaGrid: View {
             }
         }
         .padding(.vertical, 2)
+        if groups.flatMap(\.windows).count < AntigravityWebQuotaParser.requiredGroupNames.count
+            * AntigravityWebQuotaParser.requiredWindowNames.count
+        {
+            Text("仅显示已返回的额度，其他窗口暂无读数")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func meter(_ window: AntigravityQuotaWindowReading, group: String) -> some View {
