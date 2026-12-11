@@ -80,14 +80,13 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
     }
 
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab {
-        let signingIn = url == AntigravityOfficialOrigin.signInURL
-        guard signingIn || AntigravityOfficialOrigin.isAllowed(url) else {
+        guard AntigravityOfficialOrigin.isAllowed(url) else {
             throw AntigravityWebQuotaError.notOfficialPage
         }
         let termsBrowser = try resolveTermsBrowser(preferred: browser)
         let script = Self.createDedicatedTabScript(termsBrowser: termsBrowser)
         let output = try await executeAppleScript(
-            script, arguments: [browser.bundleIdentifier, url.absoluteString, signingIn ? "login" : "quota"],
+            script, arguments: [browser.bundleIdentifier, url.absoluteString],
             browser: browser)
         guard let tab = Self.parseDedicatedTabOutput(output) else {
             throw AntigravityWebQuotaError.unavailable
@@ -95,12 +94,12 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
         return tab
     }
 
-    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser, onlyIfOfficial: Bool) async {
+    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async {
         guard let termsBrowser = try? resolveTermsBrowser(preferred: browser) else { return }
         let script = Self.closeDedicatedTabScript(termsBrowser: termsBrowser)
         _ = try? await executeAppleScript(
             script,
-            arguments: [browser.bundleIdentifier, tab.windowID, tab.tabID, onlyIfOfficial ? "official" : "any"],
+            arguments: [browser.bundleIdentifier, tab.windowID, tab.tabID],
             browser: browser)
     }
 
@@ -254,7 +253,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                 set targetURL to item 2 of argv
                 using terms from application id "\(termsID)"
                     tell application id bid
-                        if (item 3 of argv) is "login" then activate
                         set w to make new window
                         set t to active tab of w
                         set URL of t to targetURL
@@ -278,10 +276,6 @@ struct AppleEventsAntigravityBrowserTransport: AntigravityBrowserTransport {
                             if ((id of w) as text) is wid then
                                 repeat with t in tabs of w
                                     if ((id of t) as text) is tid then
-                                        if (item 4 of argv) is "official" then
-                                            set addressText to URL of t
-                                            if addressText does not start with "https://antigravity.google.com/" and addressText does not start with "https://antigravity.google.com:443/" then return ""
-                                        end if
                                         close t
                                         return "CLOSED"
                                     end if

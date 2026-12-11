@@ -73,11 +73,6 @@ public struct VolairGoogleLogin {
 
     public init() {}
 
-    public static var isConfigured: Bool {
-        FileManager.default.fileExists(
-            atPath: VolairGoogleClient.file.path)
-    }
-
     public func signIn() async throws -> VolairGoogleSession {
         let client = try VolairGoogleClient.configured()
         return try await signIn(client: client, open: NSWorkspace.shared.open(_:))

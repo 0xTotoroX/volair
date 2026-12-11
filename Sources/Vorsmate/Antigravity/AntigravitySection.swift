@@ -2,7 +2,6 @@
 // [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器授权后保存 Volair 登录，支持逐行刷新与移除。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
-import AppKit
 import SwiftUI
 import VorsmateCore
 import VorsmateSystem
@@ -39,11 +38,6 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
-    enum LoginResult {
-        case google(VolairGoogleSession)
-        case signedIn(AntigravityWebAccountBinding)
-        case manualEntry
-    }
     typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
 
@@ -55,9 +49,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     @Published private(set) var loginNotice: String?
 
     @Published private(set) var waitingForLogin = false
-    @Published private(set) var pendingEmail: String?
     private var loginTask: Task<Void, Never>?
-    private let signIn: @MainActor () async throws -> LoginResult
+    private let signIn: @MainActor () async throws -> VolairGoogleSession
 
     private let refreshWebAccountAction: RefreshWebAccount
     private let persistPreferences: PersistPreferences
@@ -83,19 +76,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         history: AntigravityQuotaHistory? = nil,
         sessionStore: VolairGoogleSessionStore? = nil,
         persistPreferences: @escaping PersistPreferences = { _ in },
-        signIn: @escaping @MainActor () async throws -> LoginResult = {
-            if VolairGoogleLogin.isConfigured {
-                return .google(try await VolairGoogleLogin().signIn())
-            }
-            let url = AntigravityOfficialOrigin.signInURL
-            let handler = NSWorkspace.shared.urlForApplication(toOpen: url)
-            if let bundleID = handler.flatMap({ Bundle(url: $0)?.bundleIdentifier }),
-                let browser = AntigravityBrowser(rawValue: bundleID)
-            {
-                return .signedIn(try await AntigravityWebQuotaClient().signIn(in: browser))
-            }
-            guard NSWorkspace.shared.open(url) else { throw URLError(.cannotLoadFromNetwork) }
-            return .manualEntry
+        signIn: @escaping @MainActor () async throws -> VolairGoogleSession = {
+            try await VolairGoogleLogin().signIn()
         },
         refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:)
     ) {
@@ -172,111 +154,57 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     func beginLogin() {
         guard active, !waitingForLogin else { return }
-        cancelLogin()
         webError = nil
         loginNotice = nil
-        if preview {
-            pendingEmail = ""
+        guard !preview else {
+            loginNotice = "测试模式使用示例账号"
             return
         }
         waitingForLogin = true
         loginTask = Task { [weak self, signIn] in
             do {
                 try Task.checkCancellation()
-                let result = try await signIn()
+                let session = try await signIn()
                 try Task.checkCancellation()
                 guard let self else { return }
-                cancelLogin()
-                switch result {
-                case .google(let session):
-                    guard let sessionStore, let account = AntigravityAccount(email: session.email) else {
-                        webError = "无法保存 Volair 登录"
-                        return
-                    }
-                    do {
-                        let previous = try sessionStore.read(account.email)
-                        try sessionStore.save(session)
-                        do {
-                            if !webAccounts.contains(where: { $0.id == account.id }) { try saveAccount(account) }
-                        } catch {
-                            if let previous {
-                                try sessionStore.save(previous)
-                            } else {
-                                try sessionStore.remove(account.email)
-                            }
-                            throw error
-                        }
-                        loginStatus[account.email] = .verified
-                        loginNotice = "已登录 " + account.email
-                        refreshWebAccount(email: account.email, clearLoginNotice: false)
-                    } catch { webError = "保存账号失败：" + error.localizedDescription }
-                case .signedIn(let source):
-                    do {
-                        let added = try saveAccount(AntigravityAccount(source: source))
-                        loginNotice = added ? "已添加 \(source.email)" : "\(source.email) 已在列表"
-                        refreshWebAccount(email: source.email, clearLoginNotice: false)
-                    } catch {
-                        loginNotice = nil
-                        webError = "保存账号失败：\(error.localizedDescription)"
-                    }
-                case .manualEntry:
-                    pendingEmail = ""
-                }
+                do {
+                    try remember(session)
+                    loginStatus[session.email] = .verified
+                    loginNotice = "已登录 " + session.email
+                    refreshWebAccount(email: session.email, clearLoginNotice: false)
+                } catch { webError = "保存账号失败：" + error.localizedDescription }
             } catch {
-                guard !Task.isCancelled, let self else { return }
-                cancelLogin()
-                loginNotice = nil
+                guard !Task.isCancelled else { return }
                 if !(error is CancellationError) {
-                    webError =
-                        (error as? VolairLoginError)?.errorDescription ?? (error as? AntigravityWebQuotaError)?
-                        .errorDescription ?? "无法完成浏览器登录，请重试"
+                    self?.webError = (error as? VolairLoginError)?.errorDescription ?? "无法完成 Google 登录，请重试"
                 }
             }
+            self?.waitingForLogin = false
+            self?.loginTask = nil
         }
-    }
-
-    func editPendingEmail(_ value: String) {
-        if pendingEmail != nil { pendingEmail = value }
     }
 
     func cancelLogin() {
         loginTask?.cancel()
         loginTask = nil
         waitingForLogin = false
-        pendingEmail = nil
     }
 
-    /// 重复登录更新同一行的官网位置，同时保留该账号上次成功的额度；返回是否为新添加账号。
-    @discardableResult
-    private func saveAccount(_ account: AntigravityAccount) throws -> Bool {
-        var rows = webAccounts
-        let added: Bool
-        if let index = rows.firstIndex(where: { $0.id == account.id }) {
-            added = false
-            guard rows[index].account != account else { return false }
-            rows[index].account = account
-        } else {
-            added = true
-            rows.append(AntigravityWebAccountRowState(account: account))
+    private func remember(_ session: VolairGoogleSession) throws {
+        guard let sessionStore, let account = AntigravityAccount(email: session.email), account.email == session.email
+        else { throw VolairLoginError.identity }
+        if webAccounts.contains(where: { $0.id == account.id }) {
+            try sessionStore.save(session)
+            return
         }
-        if !preview { try persistPreferences(preferences(for: rows)) }
+        let previous = try sessionStore.read(account.email)
+        try sessionStore.save(session)
+        let rows = webAccounts + [.init(account: account)]
+        do { try persistPreferences(preferences(for: rows)) } catch {
+            if let previous { try sessionStore.save(previous) } else { try sessionStore.remove(account.email) }
+            throw error
+        }
         webAccounts = rows
-        return added
-    }
-
-    func addAccount(email: String) -> String? {
-        guard let account = AntigravityAccount(email: email) else { return "请输入完整邮箱地址" }
-        guard !webAccounts.contains(where: { $0.id == account.id }) else { return "这个账号已经添加" }
-        do {
-            try saveAccount(account)
-            webError = nil
-            loginNotice = "已添加 \(account.email)"
-            cancelLogin()
-            return nil
-        } catch {
-            loginNotice = nil
-            return "保存账号失败：\(error.localizedDescription)"
-        }
     }
 
     func removeWebAccount(email: String) {
@@ -382,11 +310,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     ? .none : .error
             },
             row: { context in
-                AntigravitySection(
-                    model: self, expanded: context.expanded, panelVisible: context.panelVisible,
-                    protectInteraction: context.protectInteraction
-                )
-                .disabled(!context.configurationAvailable)
+                AntigravitySection(model: self, expanded: context.expanded)
+                    .disabled(!context.configurationAvailable)
             })
     }
 
@@ -525,16 +450,9 @@ private struct AntigravitySection: View {
     @ObservedObject var model: AntigravityModel
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
-    let panelVisible: Bool
-    let protectInteraction: (Bool) -> Void
-    private var adding: Bool { model.pendingEmail != nil }
-    @State private var addError: String?
-    @FocusState private var emailFocused: Bool
-
     private var summary: String {
         if let error = model.webError { return error }
         if model.waitingForLogin { return "等待浏览器登录…" }
-        if adding { return "此浏览器需手动填写登录邮箱" }
         if let notice = model.loginNotice { return notice }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
         if let failed = model.webAccounts.first(where: { $0.error != nil && !$0.quotaUnavailable }) {
@@ -555,7 +473,6 @@ private struct AntigravitySection: View {
             ) {
                 Button(model.waitingForLogin ? "取消" : "添加账号") {
                     expanded = true
-                    addError = nil
                     if model.waitingForLogin { model.cancelLogin() } else { model.beginLogin() }
                 }
                 .buttonStyle(PanelCommandButtonStyle())
@@ -570,15 +487,14 @@ private struct AntigravitySection: View {
                             PanelInlineNotice(text: notice, symbol: "checkmark.circle")
                                 .accessibilityIdentifier("antigravity.loginNotice")
                         }
-                        if adding { editor }
-                        if model.webAccounts.isEmpty && !adding && !model.waitingForLogin {
+                        if model.webAccounts.isEmpty && !model.waitingForLogin {
                             Text("还没有账号").font(.callout).foregroundStyle(.secondary)
                         }
                         ForEach(model.webAccounts) { account in
-                            if account.id != model.webAccounts.first?.id || adding { Divider() }
+                            if account.id != model.webAccounts.first?.id { Divider() }
                             accountRow(account)
                                 .onAppear {
-                                    if !model.preview, !adding, !model.waitingForLogin,
+                                    if !model.preview, !model.waitingForLogin,
                                         account.account.quotaSource != nil || account.readAt != nil,
                                         account.freshness == .recorded, account.error == nil, !account.refreshing
                                     {
@@ -593,47 +509,6 @@ private struct AntigravitySection: View {
                 .padding(.bottom, 12)
             }
         }
-        .onChange(of: panelVisible, initial: true) { _, visible in
-            if visible && adding { expanded = true }
-        }
-        .onChange(of: emailFocused) { _, focused in protectInteraction(focused) }
-        .onDisappear {
-            if emailFocused { protectInteraction(false) }
-        }
-    }
-
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TextField("登录账号的邮箱", text: Binding(get: { model.pendingEmail ?? "" }, set: model.editPendingEmail))
-                    .textFieldStyle(.roundedBorder)
-                    .focused($emailFocused)
-                    .onSubmit(saveAccount)
-                    .onExitCommand(perform: closeEditor)
-                    .onChange(of: model.pendingEmail) { _, _ in addError = nil }
-                    .accessibilityIdentifier("antigravity.email")
-                Button("确认", action: saveAccount)
-                    .buttonStyle(PanelCommandButtonStyle())
-                    .disabled((model.pendingEmail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("antigravity.save")
-                Button(action: closeEditor) { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).help("取消").accessibilityLabel("取消")
-                    .accessibilityIdentifier("antigravity.cancelLogin")
-            }
-            if let addError { Text(addError).font(.callout).foregroundStyle(.red) }
-        }
-    }
-
-    private func saveAccount() {
-        guard let email = model.pendingEmail else { return }
-        addError = model.addAccount(email: email)
-        if addError == nil { emailFocused = false }
-    }
-
-    private func closeEditor() {
-        emailFocused = false
-        model.cancelLogin()
-        addError = nil
     }
 
     private func accountRow(_ account: AntigravityWebAccountRowState) -> some View {

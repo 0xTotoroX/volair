@@ -1,5 +1,5 @@
 // [INPUT]: 已运行的原生 Chromium 浏览器（Google Chrome / ego lite）与精确官方页 https://antigravity.google.com。
-// [OUTPUT]: 默认浏览器中本次登录的账号识别、官网身份核对与逐账号额度刷新客户端（Apple Events + 有界 DOM 脚本）。
+// [OUTPUT]: 官网身份核对与逐账号额度刷新客户端（Apple Events + 有界 DOM 脚本）。
 // [POS]: VorsmateSystem/LocalTools 的原生网页适配器；不读凭据/Cookie/私有接口，不扫描非官方标签页，仅操作己方专用标签页。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -39,7 +39,7 @@ package protocol AntigravityBrowserTransport: Sendable {
     func isRunning(_ browser: AntigravityBrowser) async -> Bool
     func activeTabURL(in browser: AntigravityBrowser) async throws -> String?
     func createDedicatedTab(url: URL, in browser: AntigravityBrowser) async throws -> AntigravityDedicatedTab
-    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser, onlyIfOfficial: Bool) async
+    func closeDedicatedTab(_ tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async
     func tabURL(for tab: AntigravityDedicatedTab, in browser: AntigravityBrowser) async throws -> String?
     func runBoundedDOMScript(
         _ script: String, tab: AntigravityDedicatedTab, in browser: AntigravityBrowser
@@ -92,36 +92,6 @@ package struct AntigravityWebQuotaClient: Sendable {
 
     private func installedBrowsers() -> [AntigravityBrowser] {
         AntigravityBrowser.allCases.filter { transport.isInstalled($0) }
-    }
-
-    /// 只跟随本次新开的登录标签。Google 身份验证页上不执行脚本。
-    package func signIn(in browser: AntigravityBrowser) async throws -> AntigravityWebAccountBinding {
-        try Task.checkCancellation()
-        let tab = try await transport.createDedicatedTab(url: AntigravityOfficialOrigin.signInURL, in: browser)
-        let deadline = now().addingTimeInterval(600)
-        var previous: AntigravityWebAccountBinding?
-        while now() < deadline {
-            try Task.checkCancellation()
-            guard let location = try await transport.tabURL(for: tab, in: browser) else { throw CancellationError() }
-            var candidate: AntigravityWebAccountBinding?
-            if AntigravityOfficialOrigin.isAllowed(urlString: location) {
-                let page = try await inspect(tab: tab, in: browser)
-                if !page.wrongOrigin, !page.hasOnboardingNext, let email = page.verifiedEmail,
-                    let source = AntigravityWebAccountBinding(email: email, browser: browser, routeURLString: page.url)
-                {
-                    candidate = source
-                }
-            }
-            // 账号选择器跳回官网时可能仍在重定向。两次读取到同一邮箱和官网位置才结束登录。
-            if let candidate, candidate == previous {
-                try Task.checkCancellation()
-                await transport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: true)
-                return candidate
-            }
-            previous = candidate
-            try await sleep(1_000_000_000)
-        }
-        throw AntigravityWebQuotaError.loginTimedOut
     }
 
     /// 优先使用上次核验成功的位置；位置失效时重新寻找该邮箱的官方会话。
@@ -209,7 +179,7 @@ package struct AntigravityWebQuotaClient: Sendable {
                 _ = try? await cleanupTransport.runBoundedDOMScript(
                     Self.cleanupRefreshObserverScript, tab: tab, in: browser)
             }
-            await cleanupTransport.closeDedicatedTab(tab, in: browser, onlyIfOfficial: false)
+            await cleanupTransport.closeDedicatedTab(tab, in: browser)
         }.value
     }
 

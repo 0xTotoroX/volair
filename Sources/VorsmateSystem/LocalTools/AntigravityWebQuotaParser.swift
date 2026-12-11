@@ -106,7 +106,6 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
     case accountMismatch
     case accountSessionUnavailable
     case modelsPanelUnavailable
-    case loginTimedOut
     case noWebQuota
     case refreshNotConfirmed
     case missingQuotaReadings
@@ -133,8 +132,6 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
             "官网当前登录的邮箱与此账号不符"
         case .accountSessionUnavailable:
             "请用 Chrome 或 ego lite 在 Antigravity 官网登录此邮箱，再刷新额度"
-        case .loginTimedOut:
-            "登录等待已结束，点「添加账号」重试"
         case .noWebQuota:
             "官网当前仅显示远程控制，暂无额度读数"
         case .modelsPanelUnavailable:
