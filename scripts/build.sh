@@ -1,6 +1,6 @@
 #!/bin/bash
 # [INPUT]: Swift Package Manager、Sparkle、Resources、构建选项、签名身份及固定摘要的独立连接器（Universal 构建核对最新稳定版，开发构建可缺省）。
-# [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件；正式发行带内置连接器。
+# [OUTPUT]: 带源码修订、完整许可和签名的主应用及独立遥控器插件。开发版使用 Volair 包名，正式发行带内置连接器。
 # [POS]: 先在临时目录装配并验证，再替换构建产物，不保留旧包残留。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 set -euo pipefail
@@ -27,10 +27,16 @@ if [[ "$DIST_DIR" == "/Applications" ]]; then
     echo "Choose a build directory outside /Applications." >&2
     exit 2
 fi
-APP_PATH="$DIST_DIR/Vorsmate.app"
+APP_NAME=Vorsmate.app
+REMOTE_NAME=VorsmateRemote.app
+if "$DEVELOPMENT"; then
+    APP_NAME=Volair.app
+    REMOTE_NAME=VolairRemote.app
+fi
+APP_PATH="$DIST_DIR/$APP_NAME"
 STAGING_ROOT="$(mktemp -d "$DIST_DIR/.vorsmate-build.XXXXXX")"
 trap 'rm -rf "$STAGING_ROOT"' EXIT
-STAGED_APP="$STAGING_ROOT/Vorsmate.app"
+STAGED_APP="$STAGING_ROOT/$APP_NAME"
 connector_zip="$STAGING_ROOT/RemindersConnector.zip"
 if "$UNIVERSAL"; then
     python3 -B scripts/reminders-connector-release.py "$connector_pin" \
@@ -103,7 +109,7 @@ if [[ "$VORSMATE_SIGN_IDENTITY" != "-" ]]; then
     if "$DEVELOPMENT"; then SIGN_ARGS+=(--timestamp=none); else SIGN_ARGS+=(--timestamp); fi
 fi
 # 可选插件只放在主应用旁，主应用的 DMG 不隐式安装它。
-REMOTE="$STAGING_ROOT/VorsmateRemote.app"
+REMOTE="$STAGING_ROOT/$REMOTE_NAME"
 mkdir -p "$REMOTE/Contents/MacOS" "$REMOTE/Contents/Resources"
 cp "$BIN_PATH/VorsmateRemote" "$REMOTE/Contents/MacOS/"
 cp "$PROJECT_ROOT/Resources/Remote/Info.plist" "$REMOTE/Contents/"
@@ -142,6 +148,6 @@ codesign --verify --strict "$STAGED_APP"
 codesign --verify --deep --strict "$STAGED_APP"
 rm -rf "$APP_PATH"
 mv "$STAGED_APP" "$APP_PATH"
-rm -rf "$DIST_DIR/VorsmateRemote.app"
-mv "$REMOTE" "$DIST_DIR/VorsmateRemote.app"
+rm -rf "$DIST_DIR/$REMOTE_NAME"
+mv "$REMOTE" "$DIST_DIR/$REMOTE_NAME"
 printf '%s\n' "$APP_PATH"

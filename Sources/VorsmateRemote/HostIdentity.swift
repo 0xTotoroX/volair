@@ -1,4 +1,4 @@
-// [INPUT]: 内核提供的父进程 PID、本插件与宿主的签名和位置。
+// [INPUT]: 内核提供的父进程 PID、本插件与宿主的签名和位置，宿主可用 Volair 或旧包名。
 // [OUTPUT]: 配套宿主是否可开启后台监听。
 // [POS]: 子进程校验父进程；公开验收入口始终显示独立窗口。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -10,10 +10,9 @@ enum HostIdentity {
         let pid = getppid()
         guard let parent = NSRunningApplication(processIdentifier: pid),
             let url = parent.bundleURL?.resolvingSymlinksInPath(),
-            url.path
-                == Bundle.main.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent().appending(
-                    path: "Vorsmate.app"
-                ).path,
+            url.deletingLastPathComponent().path
+                == Bundle.main.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent().path,
+            ["Volair.app", "Vorsmate.app"].contains(url.lastPathComponent),
             parent.bundleIdentifier == "app.vorsmate.mac"
         else { return false }
         var guest: SecCode?

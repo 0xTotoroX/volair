@@ -18,7 +18,8 @@ enum DevelopmentFanHelper {
             bundle.object(forInfoDictionaryKey: "VorsmateDevelopmentBuild") as? Bool == true,
             bundle.object(forInfoDictionaryKey: "VorsmateDevelopmentFanHelperHash") is String,
             bundle.bundleIdentifier == FanServiceIdentity.app, FanServiceIdentity.teamID() != nil,
-            Array(path.pathComponents.suffix(4)) == ["artifacts", "dev", "run", "Vorsmate.app"]
+            Array(path.deletingLastPathComponent().pathComponents.suffix(3)) == ["artifacts", "dev", "run"],
+            ["Volair.app", "Vorsmate.app"].contains(path.lastPathComponent)
         else {
             fputs("风扇助手交接仅供已签名并启用助手跟随的固定日常开发包使用。\n", stderr)
             exit(2)
@@ -32,7 +33,7 @@ enum DevelopmentFanHelper {
                 exit(0)
             } catch {
                 if service.status == .requiresApproval {
-                    fputs("请在系统设置「通用 → 登录项与扩展」中允许 Vorsmate 的后台服务。\n", stderr)
+                    fputs("请在系统设置「通用 → 登录项与扩展」中允许 Volair 的后台服务。\n", stderr)
                     exit(3)
                 }
                 let reason = error as NSError
