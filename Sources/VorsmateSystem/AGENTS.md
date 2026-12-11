@@ -29,7 +29,7 @@
 - MoleCleanup/MoleCleanup.swift：调用本机 Mole 默认系统清理、跨进程互斥与空间回执。
 - LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程、标准输入管道与回环 HTTP 边界。
 - LocalTools/AntigravityCLILogin.swift 启动并保留官方登录进程，读取 CLI 实际邮箱。LocalTools/AntigravityAccountQuotaClient.swift 核对 CLI 状态栏的邮箱、账号实际提供的额度与本次 usage 的读数。两次官方请求之间五小时重置时间允许滚动偏差，超过 300 秒才拒绝。登录或切换完成后单独发起一次本机查询，账号匹配才采用。手动刷新可以共用在途本机查询，其他账号通过手动刷新读取各自官网。LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。LocalTools/AntigravityCLIIdentityClient.swift 通过会话级 `--settings` 与 `statusLine` 回调只读获取新开普通 `agy` 的实际登录邮箱，结束时仅终止自身创建的子进程 PID。LocalTools/AntigravityWebQuotaClient.swift 在需要使用官网额度时查询对应账号。AntigravityBrowserAppleEvents.swift 创建与清理专用标签页，AntigravityQuotaPageScripts.swift 操作该标签页上的官网界面，AntigravityWebQuotaParser.swift 校验邮箱及两组四项额度。缺少已核验的官网位置或位置过期时，按目标邮箱打开专用标签页，核对页面实际邮箱后才采用读数。
-- LocalTools/AntigravityAccountSwitcher.swift：复用各账号已完成的一次官方 `agy login`，按邮箱保存到 Volair 专用钥匙串；切换时原子更新官方 `gemini`/`antigravity` 共享登录、CLI 缓存与桌面上次登录，重载桌面语言服务后独立核对新开 `agy` 与桌面 Settings 邮箱。每次切换前检查桌面重启冷却，失败时恢复已写文件；不调用 `agy login`、不打开浏览器账号选择器、不依赖 Magpie/Switch。LocalTools/AntigravityDesktopIdentity.swift：无缓存读取桌面 Settings 账号按钮，并在 Settings 未打开时通过 AX 在后台打开，不激活桌面应用。
+- LocalTools/AntigravityAccountSwitcher.swift：复用各账号已完成的一次官方 `agy login`，按邮箱保存到 Volair 专用钥匙串。切换时更新官方 `gemini`/`antigravity` 共享登录、CLI 缓存与桌面上次登录，重载桌面语言服务后独立核对新开 `agy` 与桌面 Settings 邮箱。切换与重载前校验桌面冷却，写入失败或重载前遇到冷却时恢复先前登录。LocalTools/AntigravityDesktopIdentity.swift：无缓存读取桌面 Settings 账号按钮，并在 Settings 未打开时通过 AX 在后台打开，不激活桌面应用。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
 - Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；提供简明诊断摘要、保存完整快照并提供 Typeless 的正常退出和打开操作。
 

@@ -295,8 +295,8 @@ func switchWithoutStoredLoginWritesNothing() async throws {
     #expect(try Data(contentsOf: appStorage) == originalApp)
 }
 
-@Test("共享钥匙串写入失败时恢复 CLI 缓存与桌面状态")
-func switchRollsBackFilesWhenKeychainWriteFails() async throws {
+@Test("共享钥匙串写入失败或重载前遇到冷却时恢复原登录", arguments: [false, true])
+func switchRollsBackOnWriteFailureOrLateCooldown(_ lateCooldown: Bool) async throws {
     let dir = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let appStorage = dir.appending(path: "app_storage.json")
@@ -307,20 +307,29 @@ func switchRollsBackFilesWhenKeychainWriteFails() async throws {
     try originalToken.write(to: token)
 
     let shared = FakeSharedLoginAccess()
-    shared.login = sampleLogin("old@example.com")
-    shared.writeError = AntigravityAccountSwitchError.keychainWriteFailed
+    let originalLogin = sampleLogin("old@example.com")
+    shared.login = originalLogin
+    let reloader = FakeReloader()
+    let error: AntigravityAccountSwitchError =
+        lateCooldown ? .desktopReloadCoolingDown(seconds: 38) : .keychainWriteFailed
+    if lateCooldown {
+        reloader.reloadError = error
+    } else {
+        shared.writeError = error
+    }
     let target = sampleLogin("target@example.com")
     let vault = FakeLoginVault(logins: [target.email: target])
     let switcher = AntigravityAccountSwitcher(
-        shared: shared, vault: vault, reloader: FakeReloader(),
+        shared: shared, vault: vault, reloader: reloader,
         desktopRead: { "target@example.com" },
         cliRead: { "target@example.com" },
         appStorageURL: appStorage,
         cliTokenURL: token)
 
-    await #expect(throws: AntigravityAccountSwitchError.keychainWriteFailed) {
+    await #expect(throws: error) {
         try await switcher.switchAccount(to: target.email)
     }
+    #expect(shared.login == originalLogin)
     #expect(try Data(contentsOf: token) == originalToken)
     #expect(try Data(contentsOf: appStorage) == originalApp)
 }

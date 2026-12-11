@@ -133,6 +133,57 @@ func antigravitySwitchMarkFollowsVerification(_ desktopConfirmed: Bool) async th
 }
 
 @MainActor
+@Test("桌面端冷却会倒数，面板收起后继续计时，到期后可以切换")
+func antigravitySwitchCooldownExpires() async throws {
+    let account = try #require(AntigravityAccount(email: "target@example.com"))
+    let attempts = SendableBox<Int>(0)
+    let ticks = SendableBox<Int>(0)
+    let firstTick = AsyncGate()
+    let expiration = AsyncGate()
+    let model = AntigravityModel(
+        preview: false,
+        preferences: .init(accounts: [account]),
+        refreshWebAccount: { _, mode in
+            #expect(mode == .nativeOnly)
+            throw AntigravityQuotaError.unavailable
+        },
+        switchAccount: { email in
+            if attempts.incrementAndGet() == 1 {
+                throw AntigravityAccountSwitchError.desktopReloadCoolingDown(seconds: 2)
+            }
+            return .init(email: email, cliEmail: email, desktop: .verified(email: email))
+        },
+        sleepUntilCooldownTick: { _ in
+            if ticks.incrementAndGet() == 1 {
+                await firstTick.wait()
+            } else {
+                await expiration.wait()
+            }
+        })
+    model.activate()
+    defer { model.deactivate() }
+
+    model.switchAccount(email: account.email)
+    await waitUntil(timeoutNanoseconds: 5_000_000_000) { model.switchCooldownSeconds == 2 }
+    #expect(model.switchCooldownSeconds == 2 && !model.canSwitchAccounts && model.webError == nil)
+    model.panelDidChangeVisibility(false)
+    model.switchAccount(email: account.email)
+    #expect(attempts.get() == 1)
+
+    await firstTick.open()
+    await waitUntil(timeoutNanoseconds: 5_000_000_000) { model.switchCooldownSeconds == 1 }
+    #expect(model.switchCooldownSeconds == 1 && !model.canSwitchAccounts)
+    model.panelDidChangeVisibility(true)
+    await expiration.open()
+    await waitUntil(timeoutNanoseconds: 5_000_000_000) { model.canSwitchAccounts }
+    #expect(model.switchCooldownSeconds == nil && model.canSwitchAccounts)
+    #expect(attempts.get() == 1)
+    model.switchAccount(email: account.email)
+    await waitUntil(timeoutNanoseconds: 5_000_000_000) { model.currentAccountEmail == account.email }
+    #expect(model.currentAccountEmail == account.email && attempts.get() == 2)
+}
+
+@MainActor
 @Test("CLI 登录在面板关闭后仍能入列，重复登录保留原账号")
 func loginAddsAccountWhilePanelIsClosed() async throws {
     let account = try #require(AntigravityAccount(email: "chosen@example.com"))

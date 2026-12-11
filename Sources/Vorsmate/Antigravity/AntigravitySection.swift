@@ -78,8 +78,15 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     @Published private(set) var switchingEmail: String?
     @Published private(set) var switchWarning: String?
+    @Published private(set) var switchCooldownSeconds: Int?
+    var canSwitchAccounts: Bool {
+        active && switchingEmail == nil && !waitingForLogin && switchCooldownSeconds == nil
+    }
+
     private var identityTask: Task<Void, Never>?
     private var switchTask: Task<Void, Never>?
+    private var switchCooldownTask: Task<Void, Never>?
+    private let sleepUntilCooldownTick: @Sendable (ContinuousClock.Instant) async throws -> Void
     private var active = false
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
     private var webRequestIDs: [String: UUID] = [:]
@@ -98,7 +105,10 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         switchAccount: @escaping SwitchAccount = { _ in throw AntigravityAccountSwitchError.unavailable },
         captureLogin: @escaping CaptureLogin = { _ in },
         captureCurrentLogin: @escaping CaptureCurrentLogin = { _ in nil },
-        forgetLogin: @escaping ForgetLogin = { _ in }
+        forgetLogin: @escaping ForgetLogin = { _ in },
+        sleepUntilCooldownTick: @escaping @Sendable (ContinuousClock.Instant) async throws -> Void = {
+            try await ContinuousClock().sleep(until: $0)
+        }
     ) {
         self.preview = preview
         self.history = preview ? nil : history
@@ -112,6 +122,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         self.captureLogin = captureLogin
         self.captureCurrentLogin = captureCurrentLogin
         self.forgetLogin = forgetLogin
+        self.sleepUntilCooldownTick = sleepUntilCooldownTick
         self.webAccounts =
             preview ? Self.previewWebAccounts : preferences.accounts.map { history?.restore($0) ?? .init(account: $0) }
     }
@@ -156,6 +167,9 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         active = false
         identityTask?.cancel()
         switchTask?.cancel()
+        switchCooldownTask?.cancel()
+        switchCooldownTask = nil
+        switchCooldownSeconds = nil
         currentCLIEmail = nil
         currentDesktopEmail = nil
         switchingEmail = nil
@@ -268,7 +282,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     }
 
     func switchAccount(email: String) {
-        guard active, switchingEmail == nil, !waitingForLogin else { return }
+        guard canSwitchAccounts else { return }
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
         guard webAccounts.contains(where: { $0.id == key }) else { return }
         loginNotice = nil
@@ -312,6 +326,10 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     self.switchWarning = reason
                 }
                 self.refreshWebAccount(email: key, clearLoginNotice: false, mode: .nativeOnly)
+            } catch AntigravityAccountSwitchError.desktopReloadCoolingDown(let seconds) {
+                guard let self, !Task.isCancelled else { return }
+                self.startSwitchCooldown(seconds: seconds)
+                self.updateIdentity()
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.webError =
@@ -320,6 +338,21 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             }
             self?.switchingEmail = nil
             self?.switchTask = nil
+        }
+    }
+
+    private func startSwitchCooldown(seconds: Int) {
+        guard seconds > 0 else { return }
+        switchCooldownTask?.cancel()
+        switchCooldownSeconds = seconds
+        let start = ContinuousClock.now
+        switchCooldownTask = Task { [weak self, sleepUntilCooldownTick] in
+            for elapsed in 1...seconds {
+                do { try await sleepUntilCooldownTick(start.advanced(by: .seconds(elapsed))) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.switchCooldownSeconds = elapsed == seconds ? nil : seconds - elapsed
+            }
+            self?.switchCooldownTask = nil
         }
     }
 
@@ -551,10 +584,15 @@ private struct AntigravitySection: View {
     @ObservedObject var model: AntigravityModel
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
+    private var switchCooldownMessage: String? {
+        model.switchCooldownSeconds.map { "\($0) 秒后可切换" }
+    }
+
     private var summary: String {
         if let error = model.webError { return error }
         if model.waitingForLogin { return "等待 Antigravity 登录…" }
         if model.switchingEmail != nil { return "正在切换…" }
+        if let switchCooldownMessage { return switchCooldownMessage }
         if let notice = model.loginNotice { return notice }
         if model.switchWarning != nil { return "切换待确认" }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
@@ -599,6 +637,13 @@ private struct AntigravitySection: View {
                                 .accessibilityHint(warning)
                                 .accessibilityIdentifier("antigravity.switchWarning")
                         }
+                        if let switchCooldownMessage {
+                            Text(switchCooldownMessage)
+                                .font(.callout.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .help("Antigravity 桌面端的连续重启保护")
+                                .accessibilityIdentifier("antigravity.switchCooldown")
+                        }
                         if model.webAccounts.isEmpty {
                             if !model.waitingForLogin {
                                 Text("还没有账号").font(.callout).foregroundStyle(.secondary)
@@ -640,7 +685,7 @@ private struct AntigravitySection: View {
                         email
                     }
                     .buttonStyle(.plain)
-                    .disabled(model.switchingEmail != nil || model.waitingForLogin)
+                    .disabled(!model.canSwitchAccounts)
                 }
             }
             .contextMenu {
@@ -693,7 +738,7 @@ private struct AntigravitySection: View {
                     Image(systemName: "arrow.left.arrow.right")
                 }
                 .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
-                .disabled(model.switchingEmail != nil || model.waitingForLogin)
+                .disabled(!model.canSwitchAccounts)
                 .help("切换到 \(account.email)")
                 .accessibilityLabel("切换到 \(account.email)")
                 .accessibilityIdentifier("antigravity.switchButton.\(account.id)")
