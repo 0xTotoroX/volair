@@ -4,16 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>Volair</title>
     <item>
-      <title>Volair 1.0.0</title>
-      <link>https://github.com/0xTotoroX/volair/releases/tag/v1.0.0</link>
-      <sparkle:version>13</sparkle:version>
-      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+      <title>Volair 1.1.0</title>
+      <link>https://github.com/0xTotoroX/volair/releases/tag/v1.1.0</link>
+      <sparkle:version>14</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 05 Dec 2026 06:42:42 +0000</pubDate>
-      <enclosure sparkle:edSignature="ahfh/lXSBjHPzNdYRUUi3jQWYboTeHGVgu2kCg4p+ot648O7uPBlK2Xo0VDJa0qq6KhYplkswf/aFHPfr6MsAQ==" length="40155942" url="https://github.com/0xTotoroX/volair/releases/download/v1.0.0/Volair-1.0.0.dmg" type="application/octet-stream"></enclosure>
+      <pubDate>Fri, 11 Dec 2026 12:24:36 +0000</pubDate>
+      <enclosure sparkle:edSignature="rAXBQgA7VCO280JP9RbtyAOKUAUCdbU1HH/PURooGPcCd1n0IK/oWUz9SpYCBjPM+22SlP7QTmC0EAUlHl8wAg==" length="42807016" url="https://github.com/0xTotoroX/volair/releases/download/v1.1.0/Volair-1.1.0.dmg" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: X8fYI4pTuBOIG21WYwAeqR7IAttx9Zwz5ouAt4SmnKynm/K5iDs+qg7D79dUwEFtfABfRZZ6OQeHOdOoLjsiBA==
+edSignature: InRdLftQ50OLVXfxTNmVycSK/1WLP4GntcRRPt2fvQmARD7VC6V3T0t4mIERyKHJ7zGz8g6p3WUFJQBkPQQMDw==
 length: 1085
 -->
