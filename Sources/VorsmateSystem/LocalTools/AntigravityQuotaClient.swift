@@ -267,7 +267,7 @@ package struct AntigravityQuotaClient: Sendable {
         return seconds < 253_402_300_800 ? Date(timeIntervalSince1970: seconds) : nil
     }
 
-    private static func parseISO8601Date(_ raw: String) -> Date? {
+    static func parseISO8601Date(_ raw: String) -> Date? {
         let normalized = normalizeFractionalSeconds(raw)
         if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(normalized) {
             return date

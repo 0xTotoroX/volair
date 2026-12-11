@@ -1,0 +1,168 @@
+// [INPUT]: 普通 agy 的 usage 读数、官方状态栏的账号与额度，以及已保存的官网位置。
+// [OUTPUT]: 已核对到所请求邮箱的四项额度。当前 CLI 以外的账号通过各自的官网会话刷新。
+// [POS]: Volair 账号行刷新入口；同批请求共享一次正在运行的本机查询。
+// [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Foundation
+import VorsmateCore
+
+package actor AntigravityAccountQuotaClient {
+    typealias NativeRead = @Sendable () async throws -> AntigravityAccountQuotaReading
+    typealias WebRead = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
+    private let local: NativeRead
+    private let web: WebRead
+    private var flight: Task<AntigravityAccountQuotaReading?, Never>?
+    private var waiters: Set<UUID> = []
+
+    package init() {
+        local = Self.readCurrentCLI
+        web = AntigravityWebQuotaClient().refreshQuota(for:)
+    }
+
+    init(local: @escaping NativeRead, web: @escaping WebRead) {
+        self.local = local
+        self.web = web
+    }
+
+    package func refresh(for account: AntigravityAccount) async throws -> AntigravityAccountQuotaReading {
+        try Task.checkCancellation()
+        let waiter = UUID()
+        waiters.insert(waiter)
+        let query = flight ?? Task { [local] in try? await local() }
+        flight = query
+        let current = await withTaskCancellationHandler {
+            await query.value
+        } onCancel: {
+            Task { await self.release(waiter) }
+        }
+        release(waiter)
+        try Task.checkCancellation()
+        if let current, current.normalizedEmail == account.email {
+            return current
+        }
+        return try await web(account)
+    }
+
+    private func release(_ waiter: UUID) {
+        guard waiters.remove(waiter) != nil, waiters.isEmpty else { return }
+        flight?.cancel()
+        flight = nil
+    }
+
+    static func readCurrentCLI() async throws -> AntigravityAccountQuotaReading {
+        let usage = try await AntigravityQuotaClient().read()
+        let ids = Set(
+            usage.groups.filter { AntigravityWebQuotaParser.requiredGroupNames.contains($0.name) }
+                .flatMap(\.buckets).filter {
+                    !$0.isDisabled && AntigravityWebQuotaParser.requiredWindowNames.contains($0.name)
+                }
+                .compactMap(\.id))
+        guard
+            ids.count == AntigravityWebQuotaParser.requiredGroupNames.count
+                * AntigravityWebQuotaParser.requiredWindowNames.count
+        else { throw AntigravityQuotaError.unavailable }
+        let status = try await AntigravityCLIIdentityClient().readStatus(requiredBuckets: ids)
+        return try verifiedReading(usage: usage, status: status)
+    }
+
+    static func verifiedReading(usage: AntigravityQuotaSnapshot, status: AntigravityStatusLinePayload) throws
+        -> AntigravityAccountQuotaReading
+    {
+        guard let email = status.verifiedEmail,
+            !["error", "authenticating"].contains(status.agentState?.lowercased() ?? "")
+        else { throw AntigravityCLIIdentityError.notAuthenticated }
+        var seenIDs: Set<String> = []
+        let groups = try AntigravityWebQuotaParser.requiredGroupNames.map { name in
+            let groups = usage.groups.filter { $0.name == name }
+            guard groups.count == 1, let group = groups.first else { throw AntigravityQuotaError.unavailable }
+            let windows = try AntigravityWebQuotaParser.requiredWindowNames.map { windowName in
+                let matches = group.buckets.filter { $0.name == windowName }
+                guard matches.count == 1, let bucket = matches.first, !bucket.isDisabled,
+                    let id = bucket.id, seenIDs.insert(id).inserted, let current = status.quota[id],
+                    current.disabled != true, let value = current.remainingFraction, (0...1).contains(value),
+                    let refreshed = bucket.remainingFraction, abs(value - refreshed) < 0.000001
+                else { throw AntigravityQuotaError.unavailable }
+                // 邮箱和显示的数值来自同一条状态栏消息。usage 提供本次刷新的分组和窗口名称。
+                let reset: Date?
+                if let stamp = current.resetTime {
+                    guard let parsed = AntigravityQuotaClient.parseISO8601Date(stamp),
+                        let expected = bucket.resetTime, abs(parsed.timeIntervalSince(expected)) < 1
+                    else { throw AntigravityQuotaError.unavailable }
+                    reset = parsed
+                } else {
+                    guard bucket.resetTime == nil else { throw AntigravityQuotaError.unavailable }
+                    reset = nil
+                }
+                let hint = reset.map { "重置时间 \($0.formatted(date: .abbreviated, time: .shortened))" }
+                return AntigravityQuotaWindowReading(name: windowName, remainingFraction: value, resetHint: hint)
+            }
+            return AntigravityQuotaGroupReading(name: name, windows: windows)
+        }
+        return AntigravityAccountQuotaReading(
+            email: email, source: .cli, groups: groups, readAt: .now, freshness: .live)
+    }
+}
+
+package enum AntigravityQuotaFreshness: Equatable, Sendable {
+    /// 本次已核验账号和额度，网页已完成刷新，或 CLI 的 usage 与含邮箱的状态栏读数一致。
+    case live
+    /// 上次保留读数或非本次实时刷新确认的读数。
+    case recorded
+}
+
+package struct AntigravityQuotaWindowReading: Equatable, Sendable {
+    package let name: String
+    package let remainingFraction: Double
+    package let resetHint: String?
+
+    package var isExhausted: Bool {
+        remainingFraction == 0
+    }
+
+    package init(name: String, remainingFraction: Double, resetHint: String? = nil) {
+        self.name = name
+        self.remainingFraction = min(max(remainingFraction, 0), 1)
+        let hint = resetHint?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.resetHint = hint?.isEmpty == false ? hint : nil
+    }
+}
+
+package struct AntigravityQuotaGroupReading: Equatable, Sendable {
+    package let name: String
+    package let windows: [AntigravityQuotaWindowReading]
+
+    package init(name: String, windows: [AntigravityQuotaWindowReading]) {
+        self.name = name
+        self.windows = windows
+    }
+}
+
+package struct AntigravityAccountQuotaReading: Equatable, Sendable {
+    package let email: String
+    package enum Source: Equatable, Sendable {
+        case cli
+        case web(browser: AntigravityBrowser, route: String)
+    }
+
+    package let source: Source
+    package let groups: [AntigravityQuotaGroupReading]
+    package let readAt: Date
+    package let freshness: AntigravityQuotaFreshness
+
+    package var normalizedEmail: String {
+        AntigravityOfficialOrigin.normalizeEmail(email)
+    }
+
+    package init(
+        email: String,
+        source: Source,
+        groups: [AntigravityQuotaGroupReading],
+        readAt: Date,
+        freshness: AntigravityQuotaFreshness
+    ) {
+        self.email = AntigravityOfficialOrigin.normalizeEmail(email)
+        self.source = source
+        self.groups = groups
+        self.readAt = readAt
+        self.freshness = freshness
+    }
+}

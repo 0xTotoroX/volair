@@ -222,10 +222,9 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
             await recorder.record(binding.email)
             switch modeBox.get() {
             case 0:
-                return AntigravityWebAccountReading(
+                return AntigravityAccountQuotaReading(
                     email: "b@example.com",
-                    browser: .egoLite,
-                    routeURLString: "https://antigravity.google.com/u/1/",
+                    source: .web(browser: .egoLite, route: "https://antigravity.google.com/u/1/"),
                     groups: [
                         .init(
                             name: "Gemini Models",
@@ -238,10 +237,9 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
                     freshness: .live)
             case 1:
                 // 模拟返回身份不符：请求 B 却返回 A
-                return AntigravityWebAccountReading(
+                return AntigravityAccountQuotaReading(
                     email: "a@example.com",
-                    browser: .egoLite,
-                    routeURLString: "https://antigravity.google.com/u/0/",
+                    source: .web(browser: .egoLite, route: "https://antigravity.google.com/u/0/"),
                     groups: [
                         .init(
                             name: "Gemini Models",
@@ -313,6 +311,34 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
 }
 
 @MainActor
+@Test("本机额度只更新当前行，保留原先已核对的官网位置")
+func nativeQuotaPreservesWebSource() async throws {
+    let binding = try #require(
+        AntigravityWebAccountBinding(
+            email: "current@example.com", browser: .egoLite, routeURLString: "https://antigravity.google.com/u/2/"))
+    let account = AntigravityAccount(source: binding)
+    let model = AntigravityModel(
+        preview: false, preferences: .init(accounts: [account]),
+        persistPreferences: { _ in Issue.record("本机额度刷新不应改写账号的官网位置") },
+        refreshWebAccount: { account in
+            .init(
+                email: account.email, source: .cli,
+                groups: [
+                    .init(
+                        name: "Gemini Models", windows: [.init(name: "Weekly Limit Remaining", remainingFraction: 0.75)]
+                    )
+                ],
+                readAt: .now, freshness: .live)
+        })
+    model.activate()
+    model.refreshWebAccount(email: account.email)
+    await waitUntil { model.webAccounts.first?.readingSource == .cli }
+    let row = try #require(model.webAccounts.first)
+    #expect(row.account == account && row.freshness == .live)
+    #expect(row.groups.first?.windows.first?.remainingFraction == 0.75)
+}
+
+@MainActor
 @Test("并发刷新与乱序过期响应不会覆盖较新读数，也不会串写其他账号")
 func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
     let t2 = Date(timeIntervalSince1970: 1_796_783_600)
@@ -334,10 +360,9 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
         preferences: AntigravityPreferences(accounts: [bindingA, bindingB].map(AntigravityAccount.init(source:))),
         refreshWebAccount: { binding in
             if binding.email == "a@example.com" {
-                return AntigravityWebAccountReading(
+                return AntigravityAccountQuotaReading(
                     email: "a@example.com",
-                    browser: .chrome,
-                    routeURLString: "https://antigravity.google.com/u/0/",
+                    source: .web(browser: .chrome, route: "https://antigravity.google.com/u/0/"),
                     groups: [
                         .init(
                             name: "Gemini Models",
@@ -350,10 +375,9 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
             if call == 1 {
                 await startedFirstB.open()
                 await staleGateB.wait()
-                return AntigravityWebAccountReading(
+                return AntigravityAccountQuotaReading(
                     email: "b@example.com",
-                    browser: .chrome,
-                    routeURLString: "https://antigravity.google.com/u/1/",
+                    source: .web(browser: .chrome, route: "https://antigravity.google.com/u/1/"),
                     groups: [
                         .init(
                             name: "Gemini Models",
@@ -362,10 +386,9 @@ func concurrentAndStaleWebResponsesAreHandledSafely() async throws {
                     readAt: t2,
                     freshness: .live)
             }
-            return AntigravityWebAccountReading(
+            return AntigravityAccountQuotaReading(
                 email: "b@example.com",
-                browser: .chrome,
-                routeURLString: "https://antigravity.google.com/u/1/",
+                source: .web(browser: .chrome, route: "https://antigravity.google.com/u/1/"),
                 groups: [
                     .init(
                         name: "Gemini Models",
@@ -427,10 +450,9 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
         refreshWebAccount: { binding in
             await startedRefresh.open()
             await releaseRefresh.wait()
-            return AntigravityWebAccountReading(
+            return AntigravityAccountQuotaReading(
                 email: binding.email,
-                browser: chromeBinding.browser,
-                routeURLString: chromeBinding.routeURLString,
+                source: .web(browser: chromeBinding.browser, route: chromeBinding.routeURLString),
                 groups: [
                     .init(
                         name: "Gemini Models",
@@ -465,10 +487,9 @@ func removeFailurePreservesInFlightRefreshAndRebindInvalidatesStaleBrowserReques
         refreshWebAccount: { binding in
             await startedOldBrowser.open()
             await releaseOldBrowser.wait()
-            return AntigravityWebAccountReading(
+            return AntigravityAccountQuotaReading(
                 email: binding.email,
-                browser: chromeBinding.browser,
-                routeURLString: chromeBinding.routeURLString,
+                source: .web(browser: chromeBinding.browser, route: chromeBinding.routeURLString),
                 groups: [
                     .init(
                         name: "Gemini Models",

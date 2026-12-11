@@ -10,10 +10,11 @@ import VorsmateSystem
 struct AntigravityWebAccountRowState: Identifiable, Equatable {
     var id: String { account.id }
     var account: AntigravityAccount
-    var groups: [AntigravityWebQuotaGroup]
+    var groups: [AntigravityQuotaGroupReading]
     var readAt: Date?
-    var freshness: AntigravityWebQuotaFreshness
+    var freshness: AntigravityQuotaFreshness
     var refreshing: Bool
+    var readingSource: AntigravityAccountQuotaReading.Source?
     var quotaUnavailable = false
     var error: String?
 
@@ -21,9 +22,9 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 
     init(
         account: AntigravityAccount,
-        groups: [AntigravityWebQuotaGroup] = [],
+        groups: [AntigravityQuotaGroupReading] = [],
         readAt: Date? = nil,
-        freshness: AntigravityWebQuotaFreshness = .recorded,
+        freshness: AntigravityQuotaFreshness = .recorded,
         refreshing: Bool = false,
         error: String? = nil
     ) {
@@ -42,7 +43,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         case signedIn(AntigravityWebAccountBinding)
         case manualEntry
     }
-    typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityWebAccountReading
+    typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
 
     let id = PluginID.antigravity
@@ -78,9 +79,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             guard NSWorkspace.shared.open(url) else { throw URLError(.cannotLoadFromNetwork) }
             return .manualEntry
         },
-        refreshWebAccount: @escaping RefreshWebAccount = { account in
-            try await AntigravityWebQuotaClient().refreshQuota(for: account)
-        }
+        refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:)
     ) {
         self.preview = preview
         self.signIn = signIn
@@ -302,19 +301,31 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     }
 
     private func applyWebRefreshResult(
-        _ reading: AntigravityWebAccountReading,
+        _ reading: AntigravityAccountQuotaReading,
         expectedAccount: AntigravityAccount,
         at index: Int
     ) {
         guard reading.normalizedEmail == expectedAccount.email,
-            let verified = AntigravityWebAccountBinding(
-                email: reading.email, browser: reading.browser, routeURLString: reading.routeURLString),
             webAccounts[index].account == expectedAccount
         else {
             applyWebRefreshFailure(
                 AntigravityWebQuotaError.accountMismatch.errorDescription ?? "官网当前登录的邮箱与此账号不符",
                 at: index)
             return
+        }
+        let verifiedAccount: AntigravityAccount
+        switch reading.source {
+        case .cli:
+            verifiedAccount = expectedAccount
+        case .web(let browser, let route):
+            guard
+                let binding = AntigravityWebAccountBinding(
+                    email: reading.email, browser: browser, routeURLString: route)
+            else {
+                applyWebRefreshFailure("未能核对官网额度来源", at: index)
+                return
+            }
+            verifiedAccount = AntigravityAccount(source: binding)
         }
         let validGroups = reading.groups.filter { !$0.windows.isEmpty }
         guard reading.freshness == .live, !validGroups.isEmpty else {
@@ -331,12 +342,12 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
 
         row.groups = validGroups
+        row.readingSource = reading.source
         row.readAt = reading.readAt
         row.freshness = .live
         row.quotaUnavailable = false
         row.error = nil
 
-        let verifiedAccount = AntigravityAccount(source: verified)
         if verifiedAccount != expectedAccount {
             var nextAccounts = webAccounts
             row.account = verifiedAccount
@@ -378,6 +389,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         loginNotice = nil
         for index in webAccounts.indices {
             webAccounts[index].groups = []
+            webAccounts[index].readingSource = nil
             webAccounts[index].readAt = nil
             webAccounts[index].freshness = .recorded
             webAccounts[index].refreshing = false
@@ -386,7 +398,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-    private static let previewRefreshedGroups: [AntigravityWebQuotaGroup] = [
+    private static let previewRefreshedGroups: [AntigravityQuotaGroupReading] = [
         .init(
             name: "Gemini Models",
             windows: [
@@ -555,7 +567,11 @@ private struct AntigravitySection: View {
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .help("上次读取 \(stamp.formatted())")
+                        .help(
+                            "\(account.readingSource == .cli ? "Antigravity CLI" : "Antigravity 官网") · \(stamp.formatted())"
+                        )
+                        .accessibilityIdentifier(
+                            account.readingSource == .cli ? "antigravity.quota.cli" : "antigravity.quota.web")
                 }
                 refreshButton(account.refreshing, label: "刷新 \(account.email) 的额度") {
                     model.refreshWebAccount(email: account.email)
@@ -576,7 +592,7 @@ private struct AntigravitySection: View {
                 Text(error).font(.callout).foregroundStyle(account.quotaUnavailable ? Color.secondary : Color.red)
             }
             if !account.groups.isEmpty {
-                AntigravityQuotaGrid(webGroups: account.groups)
+                AntigravityQuotaGrid(groups: account.groups)
             } else if account.error == nil {
                 Text(account.refreshing ? "正在刷新…" : "点刷新查看额度")
                     .font(.callout).foregroundStyle(.secondary)
