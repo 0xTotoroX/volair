@@ -10,15 +10,25 @@ package actor AntigravityAccountQuotaClient {
     typealias WebRead = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
     private let local: NativeRead
     private let web: WebRead
-    private var flight: Task<AntigravityAccountQuotaReading?, Never>?
+    private let currentEmail: @Sendable () async -> String?
+    private enum NativeResult {
+        case reading(AntigravityAccountQuotaReading)
+        case failure(email: String?, reason: AntigravityQuotaError)
+    }
+    private var flight: Task<NativeResult, Never>?
     private var waiters: Set<UUID> = []
 
     package init() {
+        currentEmail = { try? await AntigravityCLILogin().currentAccount().email }
         local = Self.readCurrentCLI
         web = AntigravityWebQuotaClient().refreshQuota(for:)
     }
 
-    init(local: @escaping NativeRead, web: @escaping WebRead) {
+    init(
+        local: @escaping NativeRead, currentEmail: @escaping @Sendable () async -> String? = { nil },
+        web: @escaping WebRead
+    ) {
+        self.currentEmail = currentEmail
         self.local = local
         self.web = web
     }
@@ -27,7 +37,17 @@ package actor AntigravityAccountQuotaClient {
         try Task.checkCancellation()
         let waiter = UUID()
         waiters.insert(waiter)
-        let query = flight ?? Task { [local] in try? await local() }
+        let query =
+            flight
+            ?? Task { [local, currentEmail] in
+                let before = await currentEmail()
+                do { return NativeResult.reading(try await local()) } catch {
+                    let reason = (error as? AntigravityQuotaError) ?? .unavailable
+                    guard !Task.isCancelled, let before, await currentEmail() == before
+                    else { return .failure(email: nil, reason: reason) }
+                    return .failure(email: before, reason: reason)
+                }
+            }
         flight = query
         let current = await withTaskCancellationHandler {
             await query.value
@@ -36,10 +56,11 @@ package actor AntigravityAccountQuotaClient {
         }
         release(waiter)
         try Task.checkCancellation()
-        if let current, current.normalizedEmail == account.email {
-            return current
+        switch current {
+        case .reading(let reading) where reading.normalizedEmail == account.email: return reading
+        case .failure(let email, let reason) where email == account.email: throw reason
+        default: return try await web(account)
         }
-        return try await web(account)
     }
 
     private func release(_ waiter: UUID) {
