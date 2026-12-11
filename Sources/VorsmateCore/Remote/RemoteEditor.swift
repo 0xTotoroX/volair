@@ -23,9 +23,13 @@ package struct RemoteEditorState: Codable, Equatable {
     package var feedback: String?
     package var problem: String?
 
-    package var batteryLabel: String? {
+    package var validBatteryPercent: Int? {
         guard let batteryPercent, (0...100).contains(batteryPercent) else { return nil }
-        return "电量 \(batteryPercent)%"
+        return batteryPercent
+    }
+
+    package var batteryLabel: String? {
+        validBatteryPercent.map { "电量 \($0)%" }
     }
 
     package init(

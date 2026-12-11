@@ -10,8 +10,8 @@
 - MissionControl/MissionControlClickTests.swift：缩略图重排、按下松开配对、普通点击透传与重复点击拦截。
 - Panel/PluginHostTests.swift：分批遍历全部启停组合、可见时逐项切换及隐藏时停止转发界面变化、时间对照调序及待办一级分类预览、保存失败不改运行态、禁用跨实例恢复。
 - Panel/PanelViewportTests.swift：以长活动记录核对原生窗口尺寸变化后的滚动区域。
-- Panel/StatusFeedbackTests.swift：菜单栏优先级、并行状态提示、先回读再确认及停用后丢弃迟到结果。
-- Panel/AntigravityModelTests.swift 用虚构账号验证登录后自动入列、重复登录与取消、预览隔离、旧邮箱清单兼容、CLI 身份与本地名单写入失败的独立反馈、移除失败回退、重载账号时作废旧请求、并发响应与错误时保留上次读数，以及重开后按邮箱恢复、移除后清空的额度记录。
+- Panel/StatusFeedbackTests.swift：菜单栏优先级、面板打开与查看状态的定位、并行状态提示、先回读再确认及停用后丢弃迟到结果。
+- Panel/AntigravityModelTests.swift 用虚构账号验证登录入列、重复登录与取消、切换完成后回读一致才移动当前勾、单项额度归入对应内圈或外圈、测试模式隔离、旧邮箱清单兼容、名单写入失败与移除回退、重载作废旧请求，以及按邮箱保留与清理额度记录。
 - Remote/TypelessRecoveryTests.swift：用内存替身验证检查写日志但不重开、键盘和遥控器故障摘要、恢复确认与取消以及退出超时。
 - Remote/RemoteHostActionTests.swift：用预览模型验证宿主动作，用 AppKit 通知验证多级菜单、快速重开和提交期间的弹层保护。
 - Remote/RemoteCLITests.swift：验证预设清单、应用继承、单预设写入、全预设一次保存及无效参数回滚。

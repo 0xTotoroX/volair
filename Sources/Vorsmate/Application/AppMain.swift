@@ -354,7 +354,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             popover.performClose(nil)
         } else {
             showPanel()
-            if let destination = statusPresentation?.destination { model?.statusDestination.send(destination) }
+            if let destination = statusPresentation?.panelOpeningDestination {
+                model?.statusDestination.send(destination)
+            }
         }
     }
     private func showStatusMenu(from button: NSStatusBarButton) {
@@ -402,8 +404,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(progress)
         }
         let openItem = NSMenuItem(
-            title: "打开面板",
-            action: #selector(openPanelFromMenu),
+            title: "查看状态",
+            action: #selector(openStatusFromMenu),
             keyEquivalent: ""
         )
         openItem.target = self
@@ -417,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc private func disableUnattendedAuthFromMenu() {
         model?.unattendedAuth.disable(reason: .manual)
     }
-    @objc private func openPanelFromMenu() {
+    @objc private func openStatusFromMenu() {
         if !popover.isShown { showPanel() }
         if let destination = statusPresentation?.destination { model?.statusDestination.send(destination) }
     }

@@ -8,11 +8,11 @@
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。
 - Panel/PanelDismissal.swift：鼠标离开约半秒收起，原生菜单跟踪和受保护的编辑期间暂停自动收起；编辑结束后从指针实际移动开始重新判定，键盘与自动化有独立保护。仅面板可见时观察。
 - Panel/BrandIcon.swift：加载包内的单色海鸥矢量图，菜单栏使用 26 × 18 点模板图像增强可读性，面板顶部居中使用 42 点模板图像；开发裸程序无资源时回退到字母符号。
-- Panel/StatusFeedback.swift：合成菜单栏优先级，管理收音指示、按模块确认的短时回执和进行中状态。
+- Panel/StatusFeedback.swift：合成菜单栏优先级，管理收音指示、按模块确认的短时回执和进行中状态。电源过程提供直接定位，其他状态有独立的右键查看入口。
 - Application/AppModel.swift：应用组合、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/CloudSyncModel.swift：iCloud 授权和 30 秒检查，应用设置、遥控器分别同步。
 - Application/PreviewOptions.swift：统一解析内存预览的主题、模拟内容和初始页面，普通启动不应用预览开关。
-- Panel/PanelView.swift：固定分类导航、按页测量内容，展开时逐帧同步列表与原生弹层高度；空间不足时只定位展开区首行，提供模块拖动与面板级详情切换。
+- Panel/PanelView.swift：固定分类导航，重新打开时恢复上次分类和仍可用的展开项，对各页测高并同步原生弹层。空间不足时只定位展开区首行，支持模块拖动与面板级详情。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，各分类共用标题和边框，按组管理启停与顺序；待办分组只管理启停。
@@ -28,7 +28,7 @@
 - Remote/RemoteCompanion.swift：面板打开后在后台复核同目录配套应用，启动子进程前再次验签。按模块开关管理子进程，面板显示时读取当前方案和配置回执；传递连接与语音就绪状态。遥控器总览行的「预设」统一管理方案和动作选择、录键及对话框的交互保护。
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程，等待控制器回读再回显结果。
 - Remote/RemoteCLI.swift：列出预设、回读生效键位与应用覆盖，解析并一次应用单预设或全预设的手势和连发修改。
-- 遥控器摘要和键位详情使用插件回传的可选电量，随当前设备状态刷新。
+- 遥控器摘要就绪时显示电池图标、插件回传的百分比和生效预设，等待或异常时显示相应提示。展开区从机身图或键位矩阵开始。
 - Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/ScreenshotOverlayWindow.swift：协调全屏截图窗口、工具条与桌面贴图，直接复制模式结束后将焦点还给原前台应用。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
@@ -38,7 +38,7 @@
 - CoverArchive/CoverArchiveSection.swift：收藏封面的模块登记、显式收藏入口和回执。
 - MoleCleanup/MoleCleanupSection.swift：默认清理、重复提交拦截、面板与菜单栏进度和回执。
 - OpenList/OpenListSection.swift：网盘模块登记和挂载反馈；右侧菜单共用启停、OpenList 和 rclone 入口。
-- Antigravity/AntigravitySection.swift 管理本机邮箱列表与逐行额度。「添加账号」通过系统默认浏览器打开登录页，登录期间可关闭面板。由官方 CLI 接收回调，查询 CLI 实际邮箱后自动入列并刷新。当前 CLI 账号优先显示原生额度；其他账号经各自官网刷新，仅提供远程控制的页面显示暂无额度。悬停时间可见读数来源。旧账号沿用已核验的官网位置，失败保留上次读数与时间，预览使用内存样例。打开面板时核对 CLI 当前邮箱，旧账号与额度记录保留。Antigravity/AntigravityQuotaHistory.swift 按邮箱保留本机最近一次核实的读数，重开标为上次，移除账号时一并清理。Antigravity/AntigravityQuotaGrid.swift 展示模型分组、额度环和重置提示。
+- Antigravity/AntigravitySection.swift 管理本机邮箱列表、切换与逐行刷新。右侧「添加」通过系统默认浏览器打开登录页，由官方 CLI 接收回调，核对邮箱后入列并刷新。等待期间可收起面板或点同一位置的「取消」。右键邮箱可刷新额度或移除该账号，悬停邮箱查看上次读取时间与来源。最右一格显示切换双箭头或双端核对后的勾。当前 CLI 账号优先显示原生额度，其他账号经各自官网刷新。测试模式使用内存样例。Antigravity/AntigravityQuotaHistory.swift 按邮箱保留最近核实的读数，移除账号时一并清理。Antigravity/AntigravityQuotaGrid.swift 在额度双环的圆心显示模型组，右侧对齐 5h、7d 读数，缺项保留窗口位置。
 - Tasks/TasksModel.swift 根据清单写入权限管理新增、改名和完成，处理改名冲突、连接和显式升级。停用时取消轮询与在途请求。
 - Tasks/TasksConnectorSetup.swift 核验内置与共享安装应用，选择可用且构建号合适的应用交由 macOS 打开。
 - Tasks/TasksView.swift 在一级待办分类内直接显示项目清单。可写清单提供行内新增、改名和勾选划线反馈，并尊重减少动态效果设置。
