@@ -59,6 +59,6 @@ v0.3.0 / v0.3.1 使用匿名 API 发现更新。已发布的 v0.3.2 及更早版
 
 Reminders Connector 在同级独立仓库 `reminders-connector` 维护。连接器的构建、安装和 `rem` 命令以该仓库的说明为准。Volair 与 Palboo 使用同一份签名的 `RemindersConnector.zip`。
 
-Universal 构建读取独立仓库 GitHub Latest 的稳定版，核对发布附件的 SHA-256、版本、构建号、签名身份与双架构，在构建目录生成本次版本锁。包内签名资源和发行目录都保留这份锁，仓库版本锁用作开发默认值和发布下限。可用 `REMINDERS_CONNECTOR_ARCHIVE` 或旧变量 `VORSMATE_REMINDERS_CONNECTOR_ARCHIVE` 提供本地 ZIP。发行构建仅复用摘要匹配最新版的本地 ZIP。普通开发构建沿用仓库版本锁，缺少本地 ZIP 时仍可构建。
+Universal 构建读取独立仓库 GitHub Latest 的稳定版，匿名查询失败时可用本机已登录的 GitHub CLI 查询同一接口。脚本核对发布附件的 SHA-256、版本、构建号、签名身份与双架构，在构建目录生成本次版本锁。包内签名资源和发行目录都保留这份锁，仓库版本锁用作开发默认值和发布下限。可用 `REMINDERS_CONNECTOR_ARCHIVE` 或旧变量 `VORSMATE_REMINDERS_CONNECTOR_ARCHIVE` 提供本地 ZIP。发行构建仅复用摘要匹配最新版的本地 ZIP。普通开发构建沿用仓库版本锁，缺少本地 ZIP 时仍可构建。
 
 首次使用时在 Volair 启用「待办」模块，点击「打开连接器」，再在连接器窗口点击「连接」并授权。Volair 直接复用已连接的共享服务。待办页摘要右侧的「连接器更新」可打开独立仓库的 Releases 页面，查看与 Volair 分开发布的版本。Build 13 以前的共享服务继续提供它支持的待办读写，用户可以在待办页点击「升级连接器」。实际安装与升级由同一签名的连接器负责，沿用原来的 macOS 授权身份、服务登记和配对记录。

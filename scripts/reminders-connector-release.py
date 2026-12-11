@@ -1,6 +1,6 @@
 """[INPUT] A checked-in minimum lock and the public Reminders Connector stable release.
 [OUTPUT] A verified archive and effective release lock in the build's staging directory.
-[POS] Shared release contract, kept identical in Palboo and Volair. See scripts/AGENTS.md.
+[POS] Shared release contract for Palboo and Volair. See scripts/AGENTS.md.
 """
 import argparse
 import hashlib
@@ -87,8 +87,23 @@ def fetch_asset(asset, destination, local=None):
 
 def latest_lock(baseline, scratch):
     metadata = scratch / 'github-release.json'
-    download(LATEST, metadata, 1024 * 1024)
-    release = json.loads(metadata.read_bytes())
+    size_limit = 1024 * 1024
+    try:
+        download(LATEST, metadata, size_limit)
+        payload = metadata.read_bytes()
+    except subprocess.CalledProcessError as download_error:
+        if not shutil.which('gh'):
+            raise
+        try:
+            payload = subprocess.check_output(
+                ['gh', 'api', '--hostname', 'github.com', f'repos/{REPOSITORY}/releases/latest'],
+                stderr=subprocess.DEVNULL, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            raise download_error from None
+        if len(payload) > size_limit:
+            raise ValueError('GitHub release metadata exceeds the download limit')
+    release = json.loads(payload)
     tag = release['tag_name']
     if (not isinstance(tag, str) or not tag.startswith('v')
             or release.get('draft') is not False or release.get('prerelease') is not False):
