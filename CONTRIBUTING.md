@@ -32,10 +32,10 @@ git config --local vorsmate.followFanHelper true
 ```sh
 swift test --explicit-target-dependency-import-check error
 bash scripts/dev.sh --build-only
-open -n artifacts/dev/build/Vorsmate.app --args --preview
+open -n artifacts/dev/build/Volair.app --args --preview
 ```
 
-`--build-only` 生成独立验收包，预览只使用模拟设备。日常使用固定路径 `artifacts/dev/run/Vorsmate.app`。决定发布时，给验收过、已设置正式版本号与构建号的提交打标签，再用 `bash scripts/prepare-release.sh vX.Y.Z` 独立构建该版本。发布步骤见[应用更新](docs/updates.md)。
+`--build-only` 生成独立验收包，预览只使用模拟设备。日常使用固定路径 `artifacts/dev/run/Volair.app`，同级配套包为 `VolairRemote.app`。决定发布时，给验收过、已设置正式版本号与构建号的提交打标签，再用 `bash scripts/prepare-release.sh vX.Y.Z` 独立构建该版本。发布步骤见[应用更新](docs/updates.md)。
 
 使用仓库的 `.swift-format`：
 

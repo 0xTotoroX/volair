@@ -3,7 +3,7 @@
 > L2 | 父级: ../AGENTS.md
 
 - import-remote.py：只读导入当前 RC003 的用户配置，已编辑的目标档案不会被覆盖。
-- build.sh 同时输出独立签名的 VorsmateRemote.app，主包记录临时签名时的配套插件哈希。
+- build.sh 同时输出独立签名的遥控器配套包。开发构建使用 Volair.app 与 VolairRemote.app，发行打包流程沿用既有输入名称。主包记录临时签名时的配套插件哈希。
 - reminders-connector.json 是开发默认值和发行下限。Universal 构建由 reminders-connector-release.py 检查最新稳定版，使用校验值匹配的本地归档或下载官方资产。脚本与 Palboo 同步。reminders-connector.sh 核对双架构及 Apple 签名，版本锁随签名应用和发行产物保存。开发构建可缺省连接器归档。
 - build.sh：常规 release 构建，--universal 包含 arm64 / x86_64，--development 使用 debug 并标记开发包；逐层签署 Sparkle、主应用、助手及配套插件，核对签名后替换构建产物，不安装或发布。
 - dev.sh：在 macOS 桌面登录会话中构建、验签并重开同路径实例；本机选用助手跟随时，核对包内助手与实际应答进程、按需重新登记。命令行会话若无法访问应用启动或助手服务，从桌面终端完成同一次重载并核对运行实例。打开失败恢复上一份包，--build-only 仅构建验收包，--reload-at 可从隔离工作树重载同一仓库已有的日常开发版。

@@ -1,4 +1,4 @@
-// [INPUT]: 同目录的配套签名应用、PluginHost 开关与显隐通知。
+// [INPUT]: 同目录的配套签名应用（支持 Volair 与旧包名）、PluginHost 开关与显隐通知。
 // [OUTPUT]: 可选插件发现、编辑与保存回执、菜单栏活动、统一预设菜单及行内编辑保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -30,7 +30,12 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     private var stopping = false
     private var child: Process?
     private var control: FileHandle?
-    private var url: URL { Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "VorsmateRemote.app") }
+    private var url: URL {
+        let directory = Bundle.main.bundleURL.deletingLastPathComponent()
+        let companion = directory.appending(path: "VolairRemote.app")
+        return FileManager.default.fileExists(atPath: companion.path)
+            ? companion : directory.appending(path: "VorsmateRemote.app")
+    }
 
     init(preview: Bool) {
         self.preview = preview

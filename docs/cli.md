@@ -5,7 +5,7 @@
 以仓库根目录的开发版为例。
 
 ```sh
-volair="$PWD/artifacts/dev/run/Vorsmate.app/Contents/MacOS/volair"
+volair="$PWD/artifacts/dev/run/Volair.app/Contents/MacOS/volair"
 "$volair" --help
 "$volair" actions
 "$volair" modules
