@@ -82,3 +82,30 @@ func verifyAntigravityNativeQuotaLive() async throws {
     #expect(reading.source == .cli && reading.email == account.email)
     #expect(reading.groups.flatMap(\.windows).count == 4)
 }
+
+@Test("CLI 额度验证失败归属已核实的当前账号，其他账号独立查询")
+func nativeVerificationErrorKeepsItsAccount() async throws {
+    let current = try #require(AntigravityAccount(email: "current@example.com"))
+    let other = try #require(AntigravityAccount(email: "other@example.com"))
+    let usage = AntigravityQuotaClient(
+        timeout: 1, locateExecutable: { URL(fileURLWithPath: "/test/agy") },
+        run: { _, _, _, _ in
+            .init(
+                status: 1,
+                output:
+                    "Error: Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue."
+            )
+        })
+    let client = AntigravityAccountQuotaClient(
+        local: {
+            _ = try await usage.read()
+            throw AntigravityQuotaError.unavailable
+        },
+        currentEmail: { current.email },
+        web: { account in
+            #expect(account == other)
+            throw AntigravityWebQuotaError.noWebQuota
+        })
+    await #expect(throws: AntigravityQuotaError.accountVerificationRequired) { try await client.refresh(for: current) }
+    await #expect(throws: AntigravityWebQuotaError.noWebQuota) { try await client.refresh(for: other) }
+}

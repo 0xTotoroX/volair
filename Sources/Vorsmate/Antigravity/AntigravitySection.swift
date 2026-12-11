@@ -262,7 +262,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                     self.webAccounts[currentIndex].account == targetAccount
                 else { return }
                 let message =
-                    (error as? AntigravityWebQuotaError)?.errorDescription
+                    (error as? AntigravityQuotaError)?.errorDescription ?? (error as? AntigravityWebQuotaError)?
+                    .errorDescription
                     ?? AntigravityWebQuotaError.unavailable.errorDescription
                     ?? "账号额度刷新失败"
                 applyWebRefreshFailure(

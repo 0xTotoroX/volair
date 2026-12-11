@@ -63,6 +63,7 @@ package struct AntigravityQuotaBucket: Equatable, Sendable {
 package enum AntigravityQuotaError: LocalizedError, Equatable, Sendable {
     case missingCLI
     case authenticationRequired
+    case accountVerificationRequired
     case apiKeyMode
     case unsupportedCLI
     case unavailable
@@ -71,6 +72,7 @@ package enum AntigravityQuotaError: LocalizedError, Equatable, Sendable {
         switch self {
         case .missingCLI: "未安装 Antigravity CLI"
         case .authenticationRequired: "请先登录 Antigravity CLI 或检查授权状态"
+        case .accountVerificationRequired: "Google 要求先在浏览器验证此账号，完成后可刷新 CLI 额度"
         case .apiKeyMode: "使用 Gemini API 密钥时请在 Google AI Studio 查看用量"
         case .unsupportedCLI: "请更新 Antigravity CLI 至 1.5.22 或更新版本"
         case .unavailable: "Antigravity 额度暂不可用"
@@ -314,6 +316,9 @@ package struct AntigravityQuotaClient: Sendable {
 
     private static func classifyDiagnostic(_ text: String) -> AntigravityQuotaError {
         let lowered = text.lowercased()
+        if lowered.contains("verify your account") && lowered.contains("eligibility check failed") {
+            return .accountVerificationRequired
+        }
         if lowered.contains("gemini api key") { return .apiKeyMode }
         if lowered.contains("unknown subcommand: usage") { return .unsupportedCLI }
         let signals = [
