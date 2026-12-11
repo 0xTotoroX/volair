@@ -1,6 +1,6 @@
-// [INPUT]: Antigravity CLI 登录、邮箱清单、逐账号额度与上次成功的读数。
-// [OUTPUT]: 工具页按账号展示剩余额度，官方 CLI 登录后保存已核实邮箱，支持逐行刷新与移除。
-// [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
+// [INPUT]: Antigravity CLI 登录、邮箱清单、各账号已保存的官方登录、逐账号额度与上次成功的读数。
+// [OUTPUT]: 工具页提供添加账号按钮，显示分组额度与切换图标。邮箱右键提供刷新和移除，悬停查看读取时间与来源。
+// [POS]: Volair 面板模块；完全独立于 Magpie/Switch，只复用各账号已完成的一次官方登录。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
 import VorsmateCore
@@ -25,6 +25,7 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
         readAt: Date? = nil,
         freshness: AntigravityQuotaFreshness = .recorded,
         refreshing: Bool = false,
+        readingSource: AntigravityQuotaHistory.Origin? = nil,
         error: String? = nil
     ) {
         self.account = account
@@ -32,6 +33,7 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
         self.readAt = readAt
         self.freshness = freshness
         self.refreshing = refreshing
+        self.readingSource = readingSource
         self.error = error
     }
 }
@@ -40,6 +42,10 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
     typealias RefreshWebAccount = @Sendable (AntigravityAccount) async throws -> AntigravityAccountQuotaReading
     typealias PersistPreferences = (AntigravityPreferences) throws -> Void
+    typealias SwitchAccount = @Sendable (String) async throws -> AntigravityAccountSwitchOutcome
+    typealias CaptureLogin = @Sendable (String) async throws -> Void
+    typealias CaptureCurrentLogin = @Sendable (Set<String>) async -> String?
+    typealias ForgetLogin = @Sendable (String) async -> Void
 
     let id = PluginID.antigravity
     let preview: Bool
@@ -58,8 +64,21 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
 
     private let sessionStore: VolairGoogleSessionStore?
     private let readCLIAccount: (@Sendable () async throws -> AntigravityAccount)?
+    private let readDesktopAccount: (@Sendable () async throws -> String)?
+    private let switchAccountAction: SwitchAccount
+    private let captureLogin: CaptureLogin
+    private let captureCurrentLogin: CaptureCurrentLogin
+    private let forgetLogin: ForgetLogin
     @Published private(set) var currentCLIEmail: String?
+    @Published private(set) var currentDesktopEmail: String?
+    var currentAccountEmail: String? {
+        currentCLIEmail == currentDesktopEmail ? currentCLIEmail : nil
+    }
+
+    @Published private(set) var switchingEmail: String?
+    @Published private(set) var switchWarning: String?
     private var identityTask: Task<Void, Never>?
+    private var switchTask: Task<Void, Never>?
     private var active = false
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
     private var webRequestIDs: [String: UUID] = [:]
@@ -69,19 +88,29 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         history: AntigravityQuotaHistory? = nil,
         sessionStore: VolairGoogleSessionStore? = nil,
         readCLIAccount: (@Sendable () async throws -> AntigravityAccount)? = nil,
+        readDesktopAccount: (@Sendable () async throws -> String)? = nil,
         persistPreferences: @escaping PersistPreferences = { _ in },
         signIn: @escaping @MainActor () async throws -> AntigravityAccount = {
             try await AntigravityCLILogin().signIn()
         },
-        refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:)
+        refreshWebAccount: @escaping RefreshWebAccount = AntigravityAccountQuotaClient().refresh(for:),
+        switchAccount: @escaping SwitchAccount = { _ in throw AntigravityAccountSwitchError.unavailable },
+        captureLogin: @escaping CaptureLogin = { _ in },
+        captureCurrentLogin: @escaping CaptureCurrentLogin = { _ in nil },
+        forgetLogin: @escaping ForgetLogin = { _ in }
     ) {
         self.preview = preview
         self.history = preview ? nil : history
         self.sessionStore = preview ? nil : sessionStore
         self.readCLIAccount = preview ? nil : readCLIAccount
+        self.readDesktopAccount = preview ? nil : readDesktopAccount
         self.signIn = signIn
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
+        self.switchAccountAction = switchAccount
+        self.captureLogin = captureLogin
+        self.captureCurrentLogin = captureCurrentLogin
+        self.forgetLogin = forgetLogin
         self.webAccounts =
             preview ? Self.previewWebAccounts : preferences.accounts.map { history?.restore($0) ?? .init(account: $0) }
     }
@@ -89,30 +118,51 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     func activate() {
         guard !active else { return }
         active = true
-        updateCLIIdentity()
+        if preview {
+            currentCLIEmail = webAccounts.first?.email
+            currentDesktopEmail = currentCLIEmail
+        }
+        updateIdentity()
     }
 
     func panelDidChangeVisibility(_ visible: Bool) {
-        if active && visible && !waitingForLogin { updateCLIIdentity() }
+        if active && visible && !waitingForLogin && switchingEmail == nil { updateIdentity() }
     }
 
-    private func updateCLIIdentity() {
+    private func updateIdentity() {
         identityTask?.cancel()
         guard let readCLIAccount else { return }
         identityTask = Task {
             let account = try? await readCLIAccount()
             guard !Task.isCancelled else { return }
+            let desktopEmail: String?
+            do {
+                desktopEmail = (try await readDesktopAccount?()).map(AntigravityOfficialOrigin.normalizeEmail)
+            } catch AntigravityDesktopIdentityError.settingsNotOpen {
+                desktopEmail = currentAccountEmail
+            } catch {
+                desktopEmail = nil
+            }
+            guard !Task.isCancelled else { return }
             currentCLIEmail = account?.email
+            currentDesktopEmail = desktopEmail
+            if currentAccountEmail != nil { switchWarning = nil }
+            _ = await captureCurrentLogin(Set(webAccounts.map(\.id)))
         }
     }
 
     func deactivate() {
         active = false
         identityTask?.cancel()
+        switchTask?.cancel()
         currentCLIEmail = nil
+        currentDesktopEmail = nil
+        switchingEmail = nil
+        switchWarning = nil
         cancelLogin()
         cancelWebTasks()
         clearTransientWebState()
+        switchTask = nil
     }
 
     func reloadPreferences(_ preferences: AntigravityPreferences) {
@@ -131,7 +181,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     }
 
     func beginLogin() {
-        guard active, !waitingForLogin else { return }
+        guard active, !waitingForLogin, switchingEmail == nil else { return }
         webError = nil
         loginNotice = nil
         guard !preview else {
@@ -149,7 +199,12 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 do {
                     currentCLIEmail = account.email
                     try remember(account)
-                    loginNotice = "CLI 已登录 " + account.email
+                    do {
+                        try await captureLogin(account.email)
+                        loginNotice = "已登录 " + account.email
+                    } catch {
+                        loginNotice = "已登录 \(account.email)，但切换凭据未保存：" + error.localizedDescription
+                    }
                     refreshWebAccount(email: account.email, clearLoginNotice: false)
                 } catch { webError = "保存账号失败：" + error.localizedDescription }
             } catch {
@@ -178,6 +233,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     }
 
     func removeWebAccount(email: String) {
+        guard switchingEmail == nil else { return }
         let key = AntigravityOfficialOrigin.normalizeEmail(email)
         guard let index = webAccounts.firstIndex(where: { $0.id == key }) else { return }
         var nextAccounts = webAccounts
@@ -194,6 +250,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 webError = "移除账号失败：\(error.localizedDescription)"
                 return
             }
+            let forget = forgetLogin
+            Task { await forget(key) }
         }
         history?.remove(key)
         webAccountTasks[key]?.cancel()
@@ -203,6 +261,64 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         webError = nil
         if let notice = loginNotice, notice.contains(key) {
             loginNotice = nil
+        }
+        if currentCLIEmail == key { currentCLIEmail = nil }
+        if currentDesktopEmail == key { currentDesktopEmail = nil }
+    }
+
+    func switchAccount(email: String) {
+        guard active, switchingEmail == nil, !waitingForLogin else { return }
+        let key = AntigravityOfficialOrigin.normalizeEmail(email)
+        guard webAccounts.contains(where: { $0.id == key }) else { return }
+        loginNotice = nil
+        webError = nil
+        switchWarning = nil
+
+        if currentAccountEmail == key {
+            refreshWebAccount(email: key, clearLoginNotice: false)
+            return
+        }
+
+        identityTask?.cancel()
+        switchingEmail = key
+        if preview {
+            switchTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, !Task.isCancelled else { return }
+                self.currentCLIEmail = key
+                self.currentDesktopEmail = key
+                self.refreshWebAccount(email: key, clearLoginNotice: false)
+                self.switchingEmail = nil
+                self.switchTask = nil
+            }
+            return
+        }
+
+        let action = switchAccountAction
+        switchTask = Task { [weak self] in
+            do {
+                let outcome = try await action(key)
+                guard let self, !Task.isCancelled else { return }
+                self.currentCLIEmail = outcome.cliEmail
+                switch outcome.desktop {
+                case .verified(let email):
+                    self.currentDesktopEmail = email
+                case .notRunning:
+                    self.currentDesktopEmail = nil
+                    self.switchWarning = "打开 Antigravity 后可核对当前账号"
+                case .unverified(let reason):
+                    self.currentDesktopEmail = nil
+                    self.switchWarning = reason
+                }
+                self.refreshWebAccount(email: key, clearLoginNotice: false)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.webError =
+                    (error as? LocalizedError)?.errorDescription ?? "切换 Antigravity 账号失败，请重试"
+                self.updateIdentity()
+            }
+            self?.switchingEmail = nil
+            self?.switchTask = nil
         }
     }
 
@@ -222,6 +338,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             var updated = webAccounts[index]
             updated.groups = Self.previewRefreshedGroups
             updated.readAt = .now
+            updated.readingSource = currentCLIEmail == key ? .cli : .web
             updated.freshness = .live
             updated.error = nil
             updated.refreshing = false
@@ -402,15 +519,25 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 AntigravityWebAccountRowState(
                     account: AntigravityAccount(source: first),
                     groups: previewRefreshedGroups,
-                    readAt: .now.addingTimeInterval(-300),
-                    freshness: .recorded))
+                    readAt: .now,
+                    freshness: .live,
+                    readingSource: .web))
         }
         if let second = AntigravityWebAccountBinding(
             email: "beta@example.com",
             browser: .egoLite,
             routeURLString: "https://antigravity.google.com/u/1/")
         {
-            rows.append(AntigravityWebAccountRowState(account: AntigravityAccount(source: second)))
+            rows.append(
+                AntigravityWebAccountRowState(
+                    account: AntigravityAccount(source: second),
+                    groups: [
+                        .init(
+                            name: "Gemini Models",
+                            windows: [.init(name: "Weekly Limit Remaining", remainingFraction: 0)])
+                    ],
+                    readAt: .now.addingTimeInterval(-300),
+                    readingSource: .cli))
         }
         return rows
     }()
@@ -422,8 +549,10 @@ private struct AntigravitySection: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
     private var summary: String {
         if let error = model.webError { return error }
-        if model.waitingForLogin { return "等待 Antigravity CLI 登录…" }
+        if model.waitingForLogin { return "等待 Antigravity 登录…" }
+        if model.switchingEmail != nil { return "正在切换…" }
         if let notice = model.loginNotice { return notice }
+        if model.switchWarning != nil { return "切换待确认" }
         if model.webAccounts.contains(where: { $0.refreshing }) { return "正在刷新额度…" }
         if let failed = model.webAccounts.first(where: { $0.error != nil && !$0.quotaUnavailable }) {
             return "\(failed.email) 额度暂不可用"
@@ -433,6 +562,7 @@ private struct AntigravitySection: View {
     }
 
     var body: some View {
+        let accountActionTitle = model.waitingForLogin ? "取消登录" : "添加账号"
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: model.id.title, symbol: model.id.symbol, status: summary,
@@ -441,11 +571,14 @@ private struct AntigravitySection: View {
                 accessibilityValue: "\(summary) \(expanded ? "已展开" : "已收起")",
                 open: { expanded.toggle() }
             ) {
-                Button(model.waitingForLogin ? "取消" : "添加账号") {
+                Button(model.waitingForLogin ? "取消" : "添加") {
                     expanded = true
                     if model.waitingForLogin { model.cancelLogin() } else { model.beginLogin() }
                 }
                 .buttonStyle(PanelCommandButtonStyle())
+                .disabled(model.switchingEmail != nil)
+                .help(accountActionTitle)
+                .accessibilityLabel(accountActionTitle)
                 .accessibilityIdentifier("antigravity.add")
             }
             if expanded {
@@ -456,21 +589,28 @@ private struct AntigravitySection: View {
                         } else if let notice = model.loginNotice {
                             PanelInlineNotice(text: notice, symbol: "checkmark.circle")
                                 .accessibilityIdentifier("antigravity.loginNotice")
+                        } else if let warning = model.switchWarning {
+                            PanelInlineNotice(text: "切换待确认", symbol: "exclamationmark.triangle")
+                                .help(warning)
+                                .accessibilityHint(warning)
+                                .accessibilityIdentifier("antigravity.switchWarning")
                         }
-                        if model.webAccounts.isEmpty && !model.waitingForLogin {
-                            Text("还没有账号").font(.callout).foregroundStyle(.secondary)
-                        }
-                        ForEach(model.webAccounts) { account in
-                            if account.id != model.webAccounts.first?.id { Divider() }
-                            accountRow(account)
-                                .onAppear {
-                                    if !model.preview, !model.waitingForLogin,
-                                        account.account.quotaSource != nil || account.readAt != nil,
-                                        account.freshness == .recorded, account.error == nil, !account.refreshing
-                                    {
-                                        model.refreshWebAccount(email: account.email, clearLoginNotice: false)
+                        if model.webAccounts.isEmpty {
+                            if !model.waitingForLogin {
+                                Text("还没有账号").font(.callout).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            AntigravityQuotaGrid(accounts: model.webAccounts) { account in
+                                accountControls(account)
+                                    .onAppear {
+                                        if !model.preview, !model.waitingForLogin,
+                                            account.account.quotaSource != nil || account.readAt != nil,
+                                            account.freshness == .recorded, account.error == nil, !account.refreshing
+                                        {
+                                            model.refreshWebAccount(email: account.email, clearLoginNotice: false)
+                                        }
                                     }
-                                }
+                            }
                         }
                     }
                     .panelDisclosureFirstRow(.antigravity)
@@ -481,80 +621,101 @@ private struct AntigravitySection: View {
         }
     }
 
-    private func accountRow(_ account: AntigravityWebAccountRowState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(account.email)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(account.email)
-                if model.currentCLIEmail == account.email {
-                    Text("CLI 当前")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help("Antigravity CLI 当前登录的账号")
-                        .accessibilityLabel(account.email + "，CLI 当前账号")
-                        .accessibilityIdentifier("antigravity.login." + account.email)
+    private func accountControls(_ account: AntigravityWebAccountRowState) -> some View {
+        let isCurrent = model.currentAccountEmail == account.email
+        let email = Text(account.email)
+            .font(.callout.weight(.semibold))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(minHeight: PanelControlMetrics.height)
+            .contentShape(Rectangle())
+        let help = [quotaDetails(for: account), "右键可刷新额度或移除账号"]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+
+        return HStack(spacing: 5) {
+            Group {
+                if isCurrent {
+                    email
+                } else {
+                    Button {
+                        model.switchAccount(email: account.email)
+                    } label: {
+                        email
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.switchingEmail != nil || model.waitingForLogin)
                 }
-                Spacer(minLength: 0)
-                if let stamp = account.readAt {
-                    Text(account.freshness == .live ? time(stamp) : "上次 \(time(stamp))")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .help(
-                            "\(account.readingSource == .cli ? "Antigravity CLI" : "Antigravity 官网") · \(stamp.formatted())"
-                        )
-                        .accessibilityIdentifier(
-                            account.readingSource == .cli ? "antigravity.quota.cli" : "antigravity.quota.web")
-                }
-                refreshButton(account.refreshing, label: "刷新 \(account.email) 的额度") {
+            }
+            .contextMenu {
+                Button("刷新额度") {
                     model.refreshWebAccount(email: account.email)
                 }
+                .disabled(account.refreshing)
                 .accessibilityIdentifier("antigravity.web.refresh.\(account.id)")
-                Button {
+
+                Divider()
+
+                Button("从 Volair 移除账号", role: .destructive) {
                     model.removeWebAccount(email: account.email)
-                } label: {
-                    Image(systemName: "minus.circle").frame(width: 24, height: 24)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("从 Volair 移除账号")
-                .accessibilityLabel("移除 \(account.email)")
+                .disabled(model.switchingEmail != nil)
                 .accessibilityIdentifier("antigravity.remove.\(account.id)")
             }
-            if let error = account.error {
-                Text(error).font(.callout).foregroundStyle(account.quotaUnavailable ? Color.secondary : Color.red)
+            .help("\(account.email)\n\(help)")
+            .accessibilityLabel(isCurrent ? account.email : "切换到 \(account.email)")
+            .accessibilityHint(help)
+            .accessibilityIdentifier("antigravity.switch.\(account.id)")
+
+            Spacer(minLength: 4)
+            if account.refreshing && model.switchingEmail != account.email {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("正在刷新 \(account.email) 的额度")
             }
-            if !account.groups.isEmpty {
-                AntigravityQuotaGrid(groups: account.groups)
-            } else if account.error == nil {
-                Text(account.refreshing ? "正在刷新…" : "点刷新查看额度")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
+            switchControl(account, isCurrent: isCurrent)
         }
     }
 
-    private func time(_ date: Date) -> String {
-        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .numeric, time: .shortened)
-    }
-
-    private func refreshButton(_ busy: Bool, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group {
-                if busy {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium))
+    private func switchControl(_ account: AntigravityWebAccountRowState, isCurrent: Bool) -> some View {
+        Group {
+            if isCurrent {
+                Image(systemName: "checkmark")
+                    .font(PanelControlMetrics.font.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .help("当前账号")
+                    .accessibilityLabel("\(account.email)，当前账号")
+                    .accessibilityIdentifier("antigravity.current.\(account.id)")
+            } else if model.switchingEmail == account.email {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("正在切换到 \(account.email)")
+            } else {
+                Button {
+                    model.switchAccount(email: account.email)
+                } label: {
+                    Image(systemName: "arrow.left.arrow.right")
                 }
+                .buttonStyle(PanelBorderlessButtonStyle(iconOnly: true))
+                .disabled(model.switchingEmail != nil || model.waitingForLogin)
+                .help("切换到 \(account.email)")
+                .accessibilityLabel("切换到 \(account.email)")
+                .accessibilityIdentifier("antigravity.switchButton.\(account.id)")
             }
-            .frame(width: 24, height: 24)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .help(busy ? "正在刷新…" : label)
-        .accessibilityLabel(busy ? "\(label)，正在刷新" : label)
+        .frame(width: PanelControlMetrics.height, height: PanelControlMetrics.height)
+    }
+
+    private func quotaDetails(for account: AntigravityWebAccountRowState) -> String {
+        let source: String? =
+            switch account.readingSource {
+            case .cli: "来源 Antigravity CLI"
+            case .web: "来源 Antigravity 官网"
+            case nil: nil
+            }
+        let readAt = account.readAt.map { "上次读取 \($0.formatted())" }
+        return [readAt, source, account.quotaUnavailable ? account.error : nil]
+            .compactMap { $0 }
+            .joined(separator: "\n")
     }
 }

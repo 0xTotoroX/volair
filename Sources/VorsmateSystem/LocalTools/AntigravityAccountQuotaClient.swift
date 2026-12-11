@@ -107,7 +107,9 @@ package actor AntigravityAccountQuotaClient {
                 let reset: Date?
                 if let stamp = current.resetTime {
                     guard let parsed = AntigravityQuotaClient.parseISO8601Date(stamp),
-                        let expected = bucket.resetTime, abs(parsed.timeIntervalSince(expected)) < 1
+                        let expected = bucket.resetTime,
+                        // 五小时窗口会在每次官方请求时向前滚动，usage 与状态栏两次请求可差数十秒。
+                        abs(parsed.timeIntervalSince(expected)) <= 300
                     else { throw AntigravityQuotaError.unavailable }
                     reset = parsed
                 } else {

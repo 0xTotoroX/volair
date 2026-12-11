@@ -9,10 +9,7 @@ let package = Package(
         .executable(name: "VorsmateRemote", targets: ["VorsmateRemote"]),
         .executable(name: "VorsmateFanHelper", targets: ["VorsmateFanHelper"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
-        .package(url: "https://github.com/openid/AppAuth-iOS.git", exact: "3.1.0")
-    ],
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")],
     targets: [
         .target(name: "VorsmateCore", exclude: ["AGENTS.md"]),
         .target(
@@ -22,7 +19,7 @@ let package = Package(
             name: "CReceiverStatus", exclude: ["AGENTS.md"], publicHeadersPath: "include",
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]),
         .target(
-            name: "VorsmateSystem", dependencies: ["VorsmateCore", "CAudioListeners", "CReceiverStatus", .product(name: "AppAuth", package: "AppAuth-iOS")],
+            name: "VorsmateSystem", dependencies: ["VorsmateCore", "CAudioListeners", "CReceiverStatus"],
             exclude: ["AGENTS.md"]),
         .target(
             name: "CSMC", exclude: ["AGENTS.md"], publicHeadersPath: "include",

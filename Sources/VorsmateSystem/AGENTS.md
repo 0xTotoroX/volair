@@ -27,8 +27,9 @@
 - CoverArchive/MusicCoverArchive.swift：Eagle 回环传输原图、分页去重与入库回读，支持预检及互斥写入。
 - OpenList/OpenListClient.swift：本机连接器的固定操作、挂载状态、OpenList 回环首页与 rclone 登录地址校验。
 - MoleCleanup/MoleCleanup.swift：调用本机 Mole 默认系统清理、跨进程互斥与空间回执。
-- LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程与回环 HTTP 边界。
-- LocalTools/AntigravityCLILogin.swift 启动并保留官方登录进程，读取 CLI 实际邮箱。LocalTools/AntigravityAccountQuotaClient.swift 核对 CLI 状态栏的邮箱、账号实际提供的额度与本次 usage 的读数。同一批刷新共用一次查询，仅匹配邮箱的账号行采用本机读数，其他账号查询各自的官网。LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。LocalTools/AntigravityCLIIdentityClient.swift 通过会话级 `--settings` 与 `statusLine` 回调只读获取新开普通 `agy` 的实际登录邮箱，结束时仅终止自身创建的子进程 PID。LocalTools/AntigravityWebQuotaClient.swift 在需要使用官网额度时查询对应账号。AntigravityBrowserAppleEvents.swift 创建与清理专用标签页，AntigravityQuotaPageScripts.swift 操作该标签页上的官网界面，AntigravityWebQuotaParser.swift 校验邮箱及两组四项额度。缺少已核验的官网位置或位置过期时，按目标邮箱打开专用标签页，核对页面实际邮箱后才采用读数。
+- LocalTools/LocalToolProcess.swift / LocalTools/LocalHTTPRedirectGuard.swift：可替换的本机进程、标准输入管道与回环 HTTP 边界。
+- LocalTools/AntigravityCLILogin.swift 启动并保留官方登录进程，读取 CLI 实际邮箱。LocalTools/AntigravityAccountQuotaClient.swift 核对 CLI 状态栏的邮箱、账号实际提供的额度与本次 usage 的读数；两次官方请求之间五小时重置时间允许滚动偏差，超过 300 秒才拒绝。同一批刷新共用一次查询，仅匹配邮箱的账号行采用本机读数，其他账号查询各自的官网。LocalTools/AntigravityQuotaClient.swift 读取本机 `agy usage --json`。LocalTools/AntigravityCLIIdentityClient.swift 通过会话级 `--settings` 与 `statusLine` 回调只读获取新开普通 `agy` 的实际登录邮箱，结束时仅终止自身创建的子进程 PID。LocalTools/AntigravityWebQuotaClient.swift 在需要使用官网额度时查询对应账号。AntigravityBrowserAppleEvents.swift 创建与清理专用标签页，AntigravityQuotaPageScripts.swift 操作该标签页上的官网界面，AntigravityWebQuotaParser.swift 校验邮箱及两组四项额度。缺少已核验的官网位置或位置过期时，按目标邮箱打开专用标签页，核对页面实际邮箱后才采用读数。
+- LocalTools/AntigravityAccountSwitcher.swift：复用各账号已完成的一次官方 `agy login`，按邮箱保存到 Volair 专用钥匙串；切换时原子更新官方 `gemini`/`antigravity` 共享登录、CLI 缓存与桌面上次登录，重载桌面语言服务后独立核对新开 `agy` 与桌面 Settings 邮箱。每次切换前检查桌面重启冷却，失败时恢复已写文件；不调用 `agy login`、不打开浏览器账号选择器、不依赖 Magpie/Switch。LocalTools/AntigravityDesktopIdentity.swift：无缓存读取桌面 Settings 账号按钮，并在 Settings 未打开时通过 AX 在后台打开，不激活桌面应用。
 - Screenshot/GlobalHotKeyCenter.swift：Carbon 全局截图热键线程安全注册与停用注销，附预览空实现。
 - Remote/TypelessRecovery.swift：系统进程、事件监听、修饰键与遥控接管回读；提供简明诊断摘要、保存完整快照并提供 Typeless 的正常退出和打开操作。
 
@@ -39,4 +40,4 @@
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 
-- Authorization/VolairGoogleAccount.swift 与 VolairGoogleSessionStore.swift 负责 Volair 专属 Google 登录、身份复核与本机钥匙串。
+- Authorization/VolairGoogleSessionStore.swift 兼容旧版 Volair 的 Google 钥匙串记录，保留按邮箱读取、移除和恢复。

@@ -1,15 +1,6 @@
 {
-  "originHash" : "2fdb2caf69dbcae27d3e122ee7e4514aef7e690a0f16161bee698b4acdec8215",
+  "originHash" : "60346d39d3d5e45cb38a21946d46b99a1ec66bc13a08aef8491840c20261282d",
   "pins" : [
-    {
-      "identity" : "appauth-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/openid/AppAuth-iOS.git",
-      "state" : {
-        "revision" : "4f9e72bbebe597420d014e4a24ea154bc45adb77",
-        "version" : "3.1.0"
-      }
-    },
     {
       "identity" : "sparkle",
       "kind" : "remoteSourceControl",
