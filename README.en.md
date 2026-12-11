@@ -40,6 +40,7 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Weather | Shows current conditions in a selected city. Expand to see today's temperature range and the observation time from Open-Meteo. |
 | Markets | Expand to see the Nasdaq-100, SOL in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
 | GitHub Contributions | See the past year's contribution count and calendar in Information. Uses the account already signed in to your local GitHub CLI. Enable it under `功能模块…`. |
+| Antigravity | Use Add to sign in to each account once with the official `agy` CLI. Then click an email to switch the desktop app and new CLI sessions, and see five-hour and weekly Gemini and Claude / GPT quotas. Desktop account verification uses Accessibility permission. |
 | Tasks | View lists in the Project group in Apple Reminders. Use the plus beside a list to add a task, click its title to rename it, or click its circle to complete it. On first use, choose Open Connector from Tasks to set up the bundled connector. |
 | Screenshot & Translation | Trigger window-snapping screen capture by hotkey, annotate with rectangles, arrows, or freehand ink, copy offline OCR text, translate in place via macOS Translation or a custom OpenAI-compatible endpoint, and pin scalable translucent stickers. |
 | Window Drag | Grant Volair Accessibility access, then hold Option and drag inside a movable window with the left mouse button. Choose a different modifier under More → Shortcuts. |
@@ -61,7 +62,7 @@ macOS 14 or later on Apple Silicon or Intel (Universal binary). The app interfac
 
 ### Download installer
 
-1. Download `Volair-1.0.0.dmg` from [GitHub Releases](https://github.com/0xTotoroX/volair/releases/tag/v1.0.0).
+1. Download `Volair-<version>.dmg` from the [latest GitHub release](https://github.com/0xTotoroX/volair/releases/latest).
 2. Open the disk image and drag `Volair.app` into `Applications`.
 3. Launch Volair from Applications and click the gull icon in the menu bar.
 
