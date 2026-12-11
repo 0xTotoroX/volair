@@ -156,9 +156,10 @@ func antigravityPreferencesBackwardCompatibilityAndFiltering() throws {
           "antigravity": {
             "preferredBrowser": "com.citrolabs.ego.lite",
             "accounts": [
+              {"email":"UserA@Example.com","browser":"uninstalled.browser"},
               {"email":"UserA@Example.com","browser":"com.citrolabs.ego.lite","routeURLString":"https://antigravity.google.com/u/1/remote?settingsOpen=true"},
               {"email":"usera@example.com","browser":"com.google.Chrome","routeURLString":"https://antigravity.google.com/u/2/"},
-              {"email":"bad@example.com","browser":"com.google.Chrome","routeURLString":"https://evil.example.com/u/0/"},
+              {"email":"moved@example.com","browser":"com.google.Chrome","routeURLString":"https://evil.example.com/u/0/"},
               {"email":"not-an-email","browser":"com.google.Chrome","routeURLString":"https://antigravity.google.com/"}
             ]
           }
@@ -166,8 +167,19 @@ func antigravityPreferencesBackwardCompatibilityAndFiltering() throws {
         """
     let decoded = try JSONDecoder().decode(Preferences.self, from: Data(mixedJSON.utf8))
     #expect(decoded.antigravity.accounts[0].quotaSource?.browser == .egoLite)
-    #expect(decoded.antigravity.accounts.count == 1)
+    #expect(decoded.antigravity.accounts.map(\.email) == ["usera@example.com", "moved@example.com"])
+    #expect(decoded.antigravity.accounts[1].quotaSource == nil)
     #expect(decoded.antigravity.accounts[0].email == "usera@example.com")
     #expect(decoded.antigravity.accounts[0].quotaSource?.routeURLString == "https://antigravity.google.com/u/1/")
     #expect(decoded.antigravity.accounts[0].quotaSource?.slotIndex == 1)
+
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "settings.json")
+    try PreferencesStore(url: file).save(decoded)
+    let reopened = try PreferencesStore(url: file).loadForManagement()
+    #expect(reopened.antigravity == decoded.antigravity)
+    let persisted = try String(contentsOf: file, encoding: .utf8)
+    #expect(!persisted.contains("evil.example.com"))
 }

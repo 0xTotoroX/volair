@@ -1,5 +1,5 @@
 // [INPUT]: 离线注入的假浏览器通道（不启动真实 Chrome/ego lite）、模拟官方网页状态序列与 osacompile 语法检查。
-// [OUTPUT]: 绑定当前页、专用标签页隔离刷新、初始瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、isRunning 回退与 AppleScript 编译验证。
+// [OUTPUT]: 官网位置发现、专用标签页隔离刷新、初始瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、isRunning 回退与 AppleScript 编译验证。
 // [POS]: VorsmateCoreTests 的原生网页额度客户端隔离测试，绝不触碰真实浏览器或用户账号。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -65,7 +65,7 @@ private final class FakeBrowserTransport: AntigravityBrowserTransport, @unchecke
     }
 
     func runBoundedDOMScript(
-        _ script: String, tab: AntigravityDedicatedTab?, in browser: AntigravityBrowser
+        _ script: String, tab: AntigravityDedicatedTab, in browser: AntigravityBrowser
     ) async throws -> String {
         let error: Error? = lock.withLock {
             executedScriptCount += 1
@@ -152,63 +152,25 @@ private let sampleFourBucketLines: [String] = [
     "71%",
 ]
 
-@Test("绑定当前页严格校验官方来源与真实 DOM URL，非官方页不执行 JS，欢迎页绝不代同意")
-func bindCurrentPageStrictOriginOnboardingAndNoFallbackURL() async throws {
-    let transport = FakeBrowserTransport()
-    let client = AntigravityWebQuotaClient(transport: transport, sleep: { _ in })
-
-    // 1. 非官方页立即拒绝且不执行任何 DOM 脚本。
-    transport.activeURL = "https://example.com/antigravity"
-    await #expect(throws: AntigravityWebQuotaError.notOfficialPage) {
-        _ = try await client.bindCurrentPage(in: .chrome)
+@Test("从前台标签只取官网位置，不访问外域；新标签邮箱不符时绝不刷新")
+func discoveryUsesOnlyOfficialRoutesAndVerifiesDedicatedIdentity() async throws {
+    let account = try #require(AntigravityAccount(email: "second@example.com"))
+    for visible in ["https://example.com/u/9/", "https://antigravity.google.com/u/4/?old=1#fragment"] {
+        let transport = FakeBrowserTransport()
+        transport.runningBrowsers = [.egoLite]
+        transport.activeURL = visible
+        let home = AntigravityOfficialOrigin.homeURL.absoluteString
+        transport.dedicatedTabURLs = [home]
+        transport.inspectSequence = [.init(url: home, accountAriaLabel: "Google Account: Other (other@example.com)")]
+        let client = AntigravityWebQuotaClient(transport: transport)
+        await #expect(throws: AntigravityWebQuotaError.accountSessionUnavailable) {
+            try await client.refreshQuota(for: account)
+        }
+        let expected = visible.contains("example.com/u/9") ? [home] : ["https://antigravity.google.com/u/4/", home]
+        #expect(transport.createdTabURLs.map(\.absoluteString) == expected)
+        #expect(transport.closedTabs.count == expected.count)
+        #expect(transport.refreshClicks == 0)
     }
-    #expect(transport.executedScriptCount == 0)
-
-    // 2. 跳转登录页明确报未登录。
-    transport.activeURL = "https://accounts.google.com/v3/signin"
-    await #expect(throws: AntigravityWebQuotaError.signedOut) {
-        _ = try await client.bindCurrentPage(in: .chrome)
-    }
-    #expect(transport.executedScriptCount == 0)
-
-    // 3. 浏览器活动 URL 合法，但 DOM 检查返回的真实 URL 非官方时，绝不用候选 URL 替代（不做重试）。
-    transport.activeURL = "https://antigravity.google.com/u/1/"
-    transport.inspectSequence = [
-        AntigravityWebPageInspection(
-            url: "",
-            wrongOrigin: true,
-            accountAriaLabel: "Google Account: User (spoof@example.com)")
-    ]
-    await #expect(throws: AntigravityWebQuotaError.notOfficialPage) {
-        _ = try await client.bindCurrentPage(in: .egoLite)
-    }
-    #expect(transport.originProbeCount == 0)
-
-    // 4. 停留在 Next 欢迎页明确提示用户手动完成首次设置。
-    transport.activeURL = "https://antigravity.google.com/u/1/"
-    transport.inspectSequence = [
-        AntigravityWebPageInspection(
-            url: "https://antigravity.google.com/u/1/",
-            accountAriaLabel: "Google Account: New User (new@example.com)",
-            hasOnboardingNext: true)
-    ]
-    await #expect(throws: AntigravityWebQuotaError.onboardingRequired) {
-        _ = try await client.bindCurrentPage(in: .egoLite)
-    }
-    #expect(transport.openSettingsAttempts == 0)
-
-    // 5. 正常已登录官方页提取真实完整 email 并规范化 /u/1/。
-    transport.activeURL = "https://antigravity.google.com/u/1/remote?settingsOpen=true&settingsScreen=General"
-    transport.inspectSequence = [
-        AntigravityWebPageInspection(
-            url: "https://antigravity.google.com/u/1/remote",
-            accountAriaLabel: "Google Account: Test User\n(Second@Example.com)")
-    ]
-    let binding = try await client.bindCurrentPage(in: .egoLite)
-    #expect(binding.email == "second@example.com")
-    #expect(binding.browser == .egoLite)
-    #expect(binding.routeURLString == "https://antigravity.google.com/u/1/")
-    #expect(binding.slotIndex == 1)
 }
 
 @Test("单行刷新等待外层 official 但内层仍为瞬态新标签页的过渡，再走 Settings/Models 延迟出现与 Observer 异步刷新")

@@ -186,7 +186,7 @@ package enum AntigravityWebQuotaError: LocalizedError, Equatable, Sendable {
         case .appleEventsJavaScriptDisabled(let browser):
             browser.appleEventsJSMenuHint
         case .notOfficialPage:
-            "当前活动标签页不是 Antigravity 官网（https://antigravity.google.com）"
+            "额度页面已离开 Antigravity 官网，请重试"
         case .signedOut:
             "该账号在浏览器中未登录或会话已退出"
         case .onboardingRequired:
