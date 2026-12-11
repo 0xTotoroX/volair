@@ -135,6 +135,7 @@ final class AppModel: ObservableObject {
         preview: preview,
         preferences: preferences.antigravity,
         history: preview ? nil : AntigravityQuotaHistory(defaults: .standard),
+        sessionStore: preview ? nil : VolairGoogleSessionStore(),
         persistPreferences: { [weak self] prefs in
             try self?.save { $0.antigravity = prefs }
         })

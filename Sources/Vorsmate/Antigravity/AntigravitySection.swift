@@ -1,5 +1,5 @@
-// [INPUT]: 本机邮箱清单、逐账号额度、上次成功的读数与内存预览。
-// [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器登录后自动保存官网账号，支持逐行刷新与移除。
+// [INPUT]: Volair 本机登录、邮箱清单、逐账号额度与上次成功的读数。
+// [OUTPUT]: 工具页按账号展示剩余额度，默认浏览器授权后保存 Volair 登录，支持逐行刷新与移除。
 // [POS]: Volair 面板模块；完全独立于 Magpie/Switch，账号与登录由官方客户端及系统浏览器管理，不改写第三方私有认证。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -40,6 +40,7 @@ struct AntigravityWebAccountRowState: Identifiable, Equatable {
 @MainActor
 final class AntigravityModel: ObservableObject, VorsmatePlugin {
     enum LoginResult {
+        case google(VolairGoogleSession)
         case signedIn(AntigravityWebAccountBinding)
         case manualEntry
     }
@@ -62,6 +63,17 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     private let persistPreferences: PersistPreferences
     private let history: AntigravityQuotaHistory?
 
+    enum LoginStatus: String {
+        case saved = "已保存 Volair 登录"
+        case verified = "已登录 Volair"
+        case expired = "请重新添加账号以登录 Volair"
+        case offline = "已保存 Volair 登录，暂未核验"
+        case locked = "无法读取 Volair 钥匙串"
+    }
+
+    private let sessionStore: VolairGoogleSessionStore?
+    @Published private(set) var loginStatus: [String: LoginStatus] = [:]
+    private var restoreTask: Task<Void, Never>?
     private var active = false
     private var webAccountTasks: [String: Task<Void, Never>] = [:]
     private var webRequestIDs: [String: UUID] = [:]
@@ -69,8 +81,12 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         preview: Bool,
         preferences: AntigravityPreferences = AntigravityPreferences(),
         history: AntigravityQuotaHistory? = nil,
+        sessionStore: VolairGoogleSessionStore? = nil,
         persistPreferences: @escaping PersistPreferences = { _ in },
         signIn: @escaping @MainActor () async throws -> LoginResult = {
+            if VolairGoogleLogin.isConfigured {
+                return .google(try await VolairGoogleLogin().signIn())
+            }
             let url = AntigravityOfficialOrigin.signInURL
             let handler = NSWorkspace.shared.urlForApplication(toOpen: url)
             if let bundleID = handler.flatMap({ Bundle(url: $0)?.bundleIdentifier }),
@@ -85,6 +101,7 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
     ) {
         self.preview = preview
         self.history = preview ? nil : history
+        self.sessionStore = preview ? nil : sessionStore
         self.signIn = signIn
         self.persistPreferences = persistPreferences
         self.refreshWebAccountAction = refreshWebAccount
@@ -92,10 +109,45 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             preview ? Self.previewWebAccounts : preferences.accounts.map { history?.restore($0) ?? .init(account: $0) }
     }
 
-    func activate() { active = true }
+    func activate() {
+        guard !active else { return }
+        active = true
+        restoreGoogleSessions()
+    }
+
+    private func restoreGoogleSessions() {
+        restoreTask?.cancel()
+        guard active, let sessionStore else { return }
+        let emails = webAccounts.map(\.id)
+        restoreTask = Task {
+            for email in emails {
+                guard !Task.isCancelled else { return }
+                do {
+                    guard let saved = try sessionStore.read(email) else { continue }
+                    loginStatus[email] = .saved
+                    do {
+                        let current = try await VolairGoogleLogin().restore(saved)
+                        guard !Task.isCancelled, try sessionStore.read(email) == saved else { continue }
+                        if current != saved { try sessionStore.save(current) }
+                        loginStatus[email] = .verified
+                    } catch {
+                        guard !Task.isCancelled, try sessionStore.read(email) == saved else { continue }
+                        switch error as? VolairLoginError {
+                        case .expired, .identity: loginStatus[email] = .expired
+                        default: loginStatus[email] = .offline
+                        }
+                    }
+                } catch {
+                    if !Task.isCancelled { loginStatus[email] = .locked }
+                }
+            }
+        }
+    }
 
     func deactivate() {
         active = false
+        restoreTask?.cancel()
+        loginStatus.removeAll()
         cancelLogin()
         cancelWebTasks()
         clearTransientWebState()
@@ -112,6 +164,8 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
             row.refreshing = false
             return row
         }
+        loginStatus = loginStatus.filter { previousKey, _ in webAccounts.contains { $0.id == previousKey } }
+        restoreGoogleSessions()
         webError = nil
         loginNotice = nil
     }
@@ -134,6 +188,28 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 guard let self else { return }
                 cancelLogin()
                 switch result {
+                case .google(let session):
+                    guard let sessionStore, let account = AntigravityAccount(email: session.email) else {
+                        webError = "无法保存 Volair 登录"
+                        return
+                    }
+                    do {
+                        let previous = try sessionStore.read(account.email)
+                        try sessionStore.save(session)
+                        do {
+                            if !webAccounts.contains(where: { $0.id == account.id }) { try saveAccount(account) }
+                        } catch {
+                            if let previous {
+                                try sessionStore.save(previous)
+                            } else {
+                                try sessionStore.remove(account.email)
+                            }
+                            throw error
+                        }
+                        loginStatus[account.email] = .verified
+                        loginNotice = "已登录 " + account.email
+                        refreshWebAccount(email: account.email, clearLoginNotice: false)
+                    } catch { webError = "保存账号失败：" + error.localizedDescription }
                 case .signedIn(let source):
                     do {
                         let added = try saveAccount(AntigravityAccount(source: source))
@@ -151,7 +227,9 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
                 cancelLogin()
                 loginNotice = nil
                 if !(error is CancellationError) {
-                    webError = (error as? AntigravityWebQuotaError)?.errorDescription ?? "无法完成浏览器登录，请重试"
+                    webError =
+                        (error as? VolairLoginError)?.errorDescription ?? (error as? AntigravityWebQuotaError)?
+                        .errorDescription ?? "无法完成浏览器登录，请重试"
                 }
             }
         }
@@ -208,12 +286,18 @@ final class AntigravityModel: ObservableObject, VorsmatePlugin {
         nextAccounts.remove(at: index)
         if !preview {
             do {
-                try persistPreferences(preferences(for: nextAccounts))
+                let saved = try sessionStore?.read(key)
+                try sessionStore?.remove(key)
+                do { try persistPreferences(preferences(for: nextAccounts)) } catch {
+                    if let saved { try sessionStore?.save(saved) }
+                    throw error
+                }
             } catch {
                 webError = "移除账号失败：\(error.localizedDescription)"
                 return
             }
         }
+        loginStatus[key] = nil
         history?.remove(key)
         webAccountTasks[key]?.cancel()
         webAccountTasks[key] = nil
@@ -560,6 +644,17 @@ private struct AntigravitySection: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(account.email)
+                if let status = model.loginStatus[account.email] {
+                    Image(
+                        systemName: status == .verified
+                            ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.clock"
+                    )
+                    .foregroundStyle(.secondary)
+                    .help(status.rawValue)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel(account.email + "，" + status.rawValue)
+                    .accessibilityIdentifier("antigravity.login." + account.email)
+                }
                 Spacer(minLength: 0)
                 if let stamp = account.readAt {
                     Text(account.freshness == .live ? time(stamp) : "上次 \(time(stamp))")
