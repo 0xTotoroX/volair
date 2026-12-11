@@ -5,9 +5,9 @@
 import Foundation
 import Testing
 import VorsmateCore
-import VorsmateSystem
 
 @testable import Vorsmate
+@testable import VorsmateSystem
 
 private actor RefreshRecorder {
     private(set) var requestedEmails: [String] = []
@@ -57,7 +57,7 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
         preview: true,
         signIn: {
             Issue.record("预览打开了浏览器")
-            return .manualEntry
+            throw VolairLoginError.authorization
         },
         refreshWebAccount: { _ in
             Issue.record("预览刷新了真实浏览器账号")
@@ -77,19 +77,23 @@ func antigravityPreviewDoesNotRunCLIOrBrowser() {
     #expect(model.webAccounts[1].groups.isEmpty)
 }
 
+private func sampleSession(_ email: String) -> VolairGoogleSession {
+    VolairGoogleSession(email: email, subject: "subject", clientID: "test-client", refreshToken: "test-session")
+}
+
 @MainActor
-@Test("登录自动入列且立即查询额度，面板关闭及重复登录不影响结果")
+@Test("从默认浏览器返回后保存 Volair 登录并刷新该行，重复授权保留已有账号")
 func loginAddsAccountWhilePanelIsClosed() async throws {
-    let source = try #require(
-        AntigravityWebAccountBinding(
-            email: "chosen@example.com", browser: .egoLite, routeURLString: "https://antigravity.google.com/u/2/"))
+    let session = sampleSession("chosen@example.com")
+    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
+    defer { try? store.remove(session.email) }
     let gate = AsyncGate()
     var saved: [AntigravityPreferences] = []
     let model = AntigravityModel(
-        preview: false, persistPreferences: { saved.append($0) },
+        preview: false, sessionStore: store, persistPreferences: { saved.append($0) },
         signIn: {
             await gate.wait()
-            return .signedIn(source)
+            return session
         },
         refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
     model.activate()
@@ -98,107 +102,88 @@ func loginAddsAccountWhilePanelIsClosed() async throws {
     #expect(model.waitingForLogin && saved.isEmpty && model.loginNotice == nil)
     await gate.open()
     await waitUntil { model.webAccounts.first?.quotaUnavailable == true }
-    #expect(saved.last?.accounts == [AntigravityAccount(source: source)])
-    #expect(!model.waitingForLogin && model.pendingEmail == nil)
-    #expect(model.loginNotice == "已添加 chosen@example.com")
-    // 面板临时收起再重新打开，添加结果提示仍可见。
+    let account = try #require(AntigravityAccount(email: session.email))
+    #expect(saved.last?.accounts == [account])
+    #expect(try store.read(session.email) == session)
+    #expect(!model.waitingForLogin && model.loginStatus[session.email] == .verified)
     model.panelDidChangeVisibility(true)
-    #expect(model.loginNotice == "已添加 chosen@example.com")
+    #expect(model.loginNotice == "已登录 chosen@example.com")
 
     model.beginLogin()
     await waitUntil { !model.waitingForLogin }
     #expect(saved.count == 1 && model.webAccounts.count == 1)
-    #expect(model.loginNotice == "chosen@example.com 已在列表")
+    model.removeWebAccount(email: session.email)
+    #expect(try store.read(session.email) == nil && model.webAccounts.isEmpty)
 }
 
 @MainActor
-@Test("添加账号保存失败、登录失败与取消均不显示成功反馈")
+@Test("保存失败回滚钥匙串；缺少客户端配置时显示错误")
 func loginFailureSaveFailureAndCancelDoNotShowSuccessNotice() async throws {
-    struct SaveFailure: LocalizedError {
-        var errorDescription: String? { "磁盘写入失败" }
-    }
-
-    let source = try #require(
-        AntigravityWebAccountBinding(
-            email: "fail@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/"))
-
-    // 1. 持久化失败时不显示已添加或已在列表
-    let saveFailModel = AntigravityModel(
-        preview: false,
-        persistPreferences: { _ in throw SaveFailure() },
-        signIn: { .signedIn(source) },
+    struct SaveFailure: LocalizedError { var errorDescription: String? { "磁盘写入失败" } }
+    let session = sampleSession("fail@example.com")
+    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
+    defer { try? store.remove(session.email) }
+    let model = AntigravityModel(
+        preview: false, sessionStore: store, persistPreferences: { _ in throw SaveFailure() },
+        signIn: { session },
         refreshWebAccount: { _ in
             Issue.record("保存失败时不应触发额度刷新")
             throw AntigravityWebQuotaError.unavailable
         })
-    saveFailModel.activate()
-    saveFailModel.beginLogin()
-    await waitUntil { !saveFailModel.waitingForLogin && saveFailModel.webError != nil }
-    #expect(saveFailModel.webAccounts.isEmpty)
-    #expect(saveFailModel.loginNotice == nil)
-    #expect(saveFailModel.webError?.contains("磁盘写入失败") == true)
-
-    // 2. 登录本身失败时不显示成功反馈
-    let loginFailModel = AntigravityModel(
-        preview: false,
-        signIn: { throw AntigravityWebQuotaError.loginTimedOut })
-    loginFailModel.activate()
-    loginFailModel.beginLogin()
-    await waitUntil { !loginFailModel.waitingForLogin && loginFailModel.webError != nil }
-    #expect(loginFailModel.loginNotice == nil)
-    #expect(loginFailModel.webError == AntigravityWebQuotaError.loginTimedOut.errorDescription)
-
-    // 3. 手工保存失败时不显示成功反馈，保存成功才显示已添加
-    let shouldFailManual = SendableBox<Bool>(true)
-    let manualModel = AntigravityModel(
-        preview: false,
-        persistPreferences: { _ in
-            if shouldFailManual.get() { throw SaveFailure() }
-        },
-        signIn: { .manualEntry })
-    manualModel.activate()
-    manualModel.beginLogin()
-    await waitUntil { manualModel.pendingEmail != nil }
-    #expect(manualModel.addAccount(email: "manual@example.com") != nil)
-    #expect(manualModel.loginNotice == nil)
-    shouldFailManual.set(false)
-    #expect(manualModel.addAccount(email: "manual@example.com") == nil)
-    #expect(manualModel.loginNotice == "已添加 manual@example.com")
-}
-
-@MainActor
-@Test("取消登录丢弃迟到的身份，其他默认浏览器保留手工入口")
-func cancelledAndManualSignIn() async throws {
-    let gate = AsyncGate()
-    let source = try #require(
-        AntigravityWebAccountBinding(
-            email: "cancelled@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/"))
-    let model = AntigravityModel(
-        preview: false,
-        signIn: {
-            await gate.wait()
-            return .signedIn(source)
-        })
     model.activate()
     model.beginLogin()
-    model.cancelLogin()
-    await gate.open()
-    await Task.yield()
-    #expect(!model.waitingForLogin && model.webAccounts.isEmpty && model.loginNotice == nil)
+    await waitUntil { !model.waitingForLogin && model.webError != nil }
+    #expect(try store.read(session.email) == nil)
+    #expect(model.webAccounts.isEmpty && model.loginNotice == nil)
+    #expect(model.webError?.contains("磁盘写入失败") == true)
 
-    let manual = AntigravityModel(preview: false, signIn: { .manualEntry })
-    manual.activate()
-    manual.beginLogin()
-    await waitUntil { manual.pendingEmail != nil }
-    manual.editPendingEmail("manual@example.com")
-    #expect(manual.addAccount(email: manual.pendingEmail ?? "") == nil)
-    #expect(manual.webAccounts.first?.email == "manual@example.com")
-    #expect(manual.webAccounts.first?.account.quotaSource == nil)
-    #expect(manual.loginNotice == "已添加 manual@example.com")
+    let unconfigured = AntigravityModel(preview: false, signIn: { throw VolairLoginError.configuration })
+    unconfigured.activate()
+    unconfigured.beginLogin()
+    await waitUntil { !unconfigured.waitingForLogin }
+    #expect(unconfigured.webAccounts.isEmpty && unconfigured.loginNotice == nil)
+    #expect(unconfigured.webError == VolairLoginError.configuration.errorDescription)
 }
 
 @MainActor
-@Test("仅凭邮箱添加和移除账号，刷新 B 单独核验身份并保存来源")
+@Test("取消后重新登录，只接受本次身份")
+func cancelledSignInCannotReplaceNewLogin() async throws {
+    let first = sampleSession("cancelled@example.com")
+    let second = sampleSession("current@example.com")
+    let gate = AsyncGate()
+    let store = VolairGoogleSessionStore(service: "app.volair.tests." + UUID().uuidString)
+    defer {
+        try? store.remove(first.email)
+        try? store.remove(second.email)
+    }
+    var started = 0
+    var finishedFirst = false
+    let model = AntigravityModel(
+        preview: false, sessionStore: store,
+        signIn: {
+            started += 1
+            if started == 1 {
+                await gate.wait()
+                finishedFirst = true
+                return first
+            }
+            return second
+        }, refreshWebAccount: { _ in throw AntigravityWebQuotaError.noWebQuota })
+    model.activate()
+    model.beginLogin()
+    await waitUntil { started == 1 }
+    model.cancelLogin()
+    model.beginLogin()
+    await waitUntil { model.loginStatus[second.email] == .verified }
+    await gate.open()
+    await waitUntil { finishedFirst }
+    #expect(try store.read(first.email) == nil)
+    #expect(try store.read(second.email) == second)
+    #expect(model.webAccounts.map(\.email) == [second.email])
+}
+
+@MainActor
+@Test("兼容旧邮箱清单，单独刷新并移除 B 时保留 A")
 func bindPersistAndDualAccountRefreshIsolation() async throws {
     let t1 = Date(timeIntervalSince1970: 1_796_780_000)
     let t2 = Date(timeIntervalSince1970: 1_796_783_600)
@@ -208,13 +193,15 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
             email: "a@example.com", browser: .chrome, routeURLString: "https://antigravity.google.com/u/0/"))
     let accountA = AntigravityAccount(source: bindingA)
 
+    let accountB = try #require(AntigravityAccount(email: " B@EXAMPLE.COM "))
+    let saved = AntigravityPreferences(accounts: [accountA, accountB])
     var savedPreferences: [AntigravityPreferences] = []
     let recorder = RefreshRecorder()
     let modeBox = SendableBox<Int>(0)
 
     let model = AntigravityModel(
         preview: false,
-        preferences: AntigravityPreferences(accounts: [accountA]),
+        preferences: saved,
         persistPreferences: { prefs in
             savedPreferences.append(prefs)
         },
@@ -255,10 +242,6 @@ func bindPersistAndDualAccountRefreshIsolation() async throws {
         })
 
     model.activate()
-    #expect(model.addAccount(email: "invalid") != nil)
-    #expect(model.addAccount(email: " B@EXAMPLE.COM ") == nil)
-    #expect(model.addAccount(email: "b@example.com") != nil)
-    let saved = try #require(savedPreferences.last)
     #expect(saved.accounts.map(\.email) == ["a@example.com", "b@example.com"])
     #expect(saved.accounts.last?.quotaSource == nil)
     #expect(try JSONDecoder().decode(AntigravityPreferences.self, from: JSONEncoder().encode(saved)) == saved)
