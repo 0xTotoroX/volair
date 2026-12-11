@@ -124,7 +124,7 @@ final class AppModel: ObservableObject {
                 TypelessSystem.diagnose(
                     companionPresent: self?.remote.available == true,
                     companionEnabled: self?.enabledPlugins.contains(.remote) == true,
-                    companionReady: self?.remote.status == "遥控器就绪")
+                    companionReady: self?.remote.keyboardReady == true)
             },
             save: TypelessSystem.save, target: TypelessSystem.restartTarget)
     }()

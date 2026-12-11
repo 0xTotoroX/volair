@@ -1,5 +1,5 @@
 // [INPUT]: 遥控器活动、已提交的模块操作与控制器回读。
-// [OUTPUT]: 菜单栏的收音、短时回执和仍在处理的操作。
+// [OUTPUT]: 菜单栏的收音、短时回执、仍在处理的操作，以及对应的面板入口。
 // [POS]: 仅在主线程、内存中持有状态；可见性独立于总览面板。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -31,6 +31,7 @@ struct StatusPresentation: Equatable {
     let symbol: String?
     let description: String
     let destination: PluginID?
+    let panelOpeningDestination: PluginID?
     let feedbackText: String?
 
     init(
@@ -43,6 +44,7 @@ struct StatusPresentation: Equatable {
         let hints = [power, unattended, voice, receipt, issue, progress].compactMap { $0?.text }
         description = hints.isEmpty ? appName : hints.joined(separator: "。")
         destination = power?.section ?? primary?.section ?? unattended?.section
+        panelOpeningDestination = power?.section
         feedbackText = primary?.text
     }
 }

@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 固定分类栏、单项原地展开、填满实际弹窗的滚动区，以及原生弹窗的目标高度。
+// [OUTPUT]: 恢复上次的分类和展开项、填满实际弹窗的滚动区，以及原生弹窗的目标高度。
 // [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开、首行定位和面板级设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -13,8 +13,20 @@ struct PanelView: View {
     var protectInteraction: (Bool) -> Void
     var onHeightChange: (CGFloat, Bool) -> Void
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
+    @AppStorage("vorsmate.panel.expandedSection") private var expandedSectionRaw = ""
     @State private var previewCategoryOverride: PluginCategory?
-    @State private var expandedSection: PluginID?
+    @State private var previewExpandedSection: PluginID?
+    private var expandedSection: PluginID? {
+        get { model.preview ? previewExpandedSection : PluginID(rawValue: expandedSectionRaw) }
+        nonmutating set {
+            if model.preview {
+                previewExpandedSection = newValue
+            } else {
+                expandedSectionRaw = newValue?.rawValue ?? ""
+            }
+        }
+    }
+
     private enum SettingsPage: Hashable {
         case modules, shortcuts, cloudSync
     }
@@ -50,7 +62,7 @@ struct PanelView: View {
         self.maximumHeight = maximumHeight
         self.protectInteraction = protectInteraction
         self.onHeightChange = onHeightChange
-        _expandedSection = State(initialValue: model.previewOptions.initialSection)
+        _previewExpandedSection = State(initialValue: model.previewOptions.initialSection)
         _previewCategoryOverride = State(initialValue: model.previewOptions.initialCategory)
         _settingsPage = State(initialValue: model.previewOptions.pluginManager ? .modules : nil)
     }
@@ -59,7 +71,9 @@ struct PanelView: View {
         if let previewCategoryOverride, visibleCategories.contains(previewCategoryOverride) {
             return previewCategoryOverride
         }
-        if let saved = PluginCategory(savedValue: selectedCategoryRaw), visibleCategories.contains(saved) {
+        if !model.preview, let saved = PluginCategory(savedValue: selectedCategoryRaw),
+            visibleCategories.contains(saved)
+        {
             return saved
         }
         return visibleCategories.first ?? .information
@@ -90,12 +104,11 @@ struct PanelView: View {
         .frame(width: 386)
         .frame(maxHeight: .infinity, alignment: .top)
         .modifier(PanelMaterial())
-        .onChange(of: order) { _, enabled in
+        .onChange(of: order, initial: true) { _, enabled in
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
         .onChange(of: model.panelVisible) { _, visible in
             if !visible {
-                expandedSection = nil
                 settingsPage = nil
             }
         }
@@ -117,7 +130,8 @@ struct PanelView: View {
                 .settings(settingsPage)
             } else { .category(category) }
         let showsOverview = page == .category(category)
-        let measuredSection = showsOverview ? expandedSection : nil
+        let measuredSection =
+            showsOverview && expandedSection?.defaultCategory == category ? expandedSection : nil
         let headerHeight = showsOverview ? overviewHeaderHeight : 0
         let viewport = max(1, maximumHeight - headerHeight)
         // 切页、展开或收起后只采用新内容的测量值，测量前沿用当前面板高度。

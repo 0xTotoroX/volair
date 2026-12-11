@@ -20,6 +20,7 @@ func menuBarActivityPriority() {
     #expect(duringPower.title == power.title)
     #expect(duringPower.symbol == "power")
     #expect(duringPower.destination == .quickShutdown)
+    #expect(duringPower.panelOpeningDestination == .quickShutdown)
     #expect(duringPower.description.contains(auth.text))
     #expect(duringPower.description.contains(voice.text))
     #expect(duringPower.description.contains(fault.text))
@@ -27,10 +28,16 @@ func menuBarActivityPriority() {
         power: nil, unattended: auth, voice: voice, receipt: nil, issue: fault, progress: nil, appName: "Volair")
     #expect(duringVoice.title == auth.title)
     #expect(duringVoice.symbol == "mic.fill")
+    #expect(duringVoice.panelOpeningDestination == nil)
+    let unattendedOnly = StatusPresentation(
+        power: nil, unattended: auth, voice: nil, receipt: nil, issue: nil, progress: nil, appName: "Volair")
+    #expect(unattendedOnly.destination == .unattendedAuth)
+    #expect(unattendedOnly.panelOpeningDestination == nil)
     let afterVoice = StatusPresentation(
         power: nil, unattended: nil, voice: nil, receipt: nil, issue: fault, progress: nil, appName: "Volair")
     #expect(afterVoice.symbol == "exclamationmark.triangle")
     #expect(afterVoice.destination == .remote)
+    #expect(afterVoice.panelOpeningDestination == nil)
     #expect(afterVoice.title == nil)
 }
 

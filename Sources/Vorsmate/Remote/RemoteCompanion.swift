@@ -1,5 +1,5 @@
 // [INPUT]: 同目录的配套签名应用（支持 Volair 与旧包名）、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件发现、编辑与保存回执、菜单栏活动、统一预设菜单及行内编辑保护。
+// [OUTPUT]: 可选插件发现、保存回执、菜单栏活动、遥控器摘要与预设菜单及行内编辑保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -40,6 +40,14 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     init(preview: Bool) {
         self.preview = preview
         applyAvailability(Self.trusted(at: url))
+    }
+
+    var keyboardReady: Bool { status == "遥控器就绪" }
+
+    var panelStatusMessage: String? {
+        if let problem = issue ?? actionError { return problem }
+        if keyboardReady || (preview && status == "预览") { return nil }
+        return status
     }
 
     private var managesVoice: Bool {
@@ -330,18 +338,26 @@ struct RemoteRow: View {
         let editor = plugin.editor
         let applications = editor?.profile.applications ?? [:]
         let active = editor?.frontApp.flatMap { applications[$0] == nil ? nil : $0 }
-        let status = [plugin.issue ?? plugin.actionError ?? plugin.status, editor?.batteryLabel]
-            .compactMap { $0 }.joined(separator: " · ")
+        let message = plugin.panelStatusMessage
+        let battery = message == nil ? editor?.validBatteryPercent : nil
+        let batterySymbol = battery.map { percent in
+            let quarters = Int((Double(percent) / 25).rounded())
+            return "battery.\(quarters * 25)percent"
+        }
+        let status = message ?? battery.map { "\($0)%" } ?? ""
+        let accessibilityStatus = message ?? (expanded ? nil : editor?.batteryLabel)
+        let activePreset = message == nil ? plugin.activeProfileLabel : nil
         let editingName = appID.flatMap { applications[$0]?.name } ?? "默认方案"
-        let profileStatus =
-            expanded && editor != nil && appID != active ? "编辑 " + editingName : plugin.activeProfileLabel
+        let showsEditingPreset = editor != nil && appID != active
+        let profileStatus = expanded && showsEditingPreset ? "编辑 " + editingName : activePreset
         return VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
                 title: "遥控器", symbol: PluginID.remote.symbol, status: status,
+                statusSymbol: batterySymbol,
                 statusColor: plugin.issue == nil && plugin.actionError == nil ? .secondary : .red,
                 value: profileStatus,
                 summaryIdentifier: "remote.open",
-                accessibilityValue: [status, profileStatus, expanded ? "已展开" : "已收起"]
+                accessibilityValue: [accessibilityStatus, profileStatus, expanded ? "已展开" : "已收起"]
                     .compactMap { $0 }.joined(separator: "，"),
                 open: { expanded.toggle() }
             ) {
@@ -379,7 +395,6 @@ struct RemoteRow: View {
             }
             if expanded {
                 let actionError = plugin.actionError
-                let showsEditingPreset = editor != nil && appID != active
                 PanelInlineCard {
                     VStack(alignment: .leading, spacing: 8) {
                         if let actionError {
