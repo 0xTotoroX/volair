@@ -52,33 +52,48 @@ function paint(ctx: CanvasRenderingContext2D, left: number, top: number, wind: P
   });
 }
 
-export function mountSiteField(page: HTMLElement): () => void {
+type Pane = {
+  layer: HTMLElement;
+  signal: AbortSignal;
+  enabled(): boolean;
+  item: string;
+  icon: string;
+};
+
+export function mountSiteField(page: HTMLElement, pane?: Pane): () => void {
+  const document = page.ownerDocument, window = document.defaultView!;
+  const scope = pane ? page : document.documentElement;
+  const item = pane?.item ?? ".site", icon = pane?.icon ?? ".site-mark";
+  const signal = pane?.signal;
+  const enabled = () => !signal?.aborted && (!pane || pane.enabled());
   const field = document.createElement("canvas");
   field.className = "site-field";
   field.setAttribute("aria-hidden", "true");
   field.style.width = field.style.height = size + "px";
   const brush = field.getContext("2d");
   if (!brush) return () => {};
-  page.before(field);
-  const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
+  if (pane) pane.layer.append(field);
+  else page.before(field);
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
   let pointer: Point | null = null, previous: Point | null = null;
   const wind = { x: 0, y: 0 };
   let link: Element | null = null, center: Point | null = null;
   let frame = 0, lastTime = 0, dragging = false;
 
   function schedule() {
-    if (!frame && motion.matches && !document.hidden && !dragging) frame = requestAnimationFrame(update);
+    if (!frame && enabled() && motion.matches && !document.hidden && !dragging) frame = window.requestAnimationFrame(update);
   }
   function update(time: number) {
     frame = 0;
+    if (!enabled() || (pane && !page.clientWidth)) { clear(); return; }
     if (link && !center) {
-      const mark = link.querySelector(".site-mark")?.getBoundingClientRect();
+      const mark = link.querySelector(icon)?.getBoundingClientRect();
       if (mark) center = { x: mark.left + mark.width / 2, y: mark.top + mark.height / 2 };
     }
     const point = pointer ?? center;
     field.classList.toggle("visible", !!point);
     if (!point || !brush) return;
-    const scale = Math.min(devicePixelRatio, 2);
+    const scale = Math.min(window.devicePixelRatio, 2);
     const pixels = Math.round(size * scale);
     if (pixels !== field.width || pixels !== field.height) {
       field.width = field.height = pixels;
@@ -92,8 +107,9 @@ export function mountSiteField(page: HTMLElement): () => void {
     const dx = center ? center.x - point.x : 0, dy = center ? center.y - point.y : 0;
     const proximity = center ? Math.max(0, 1 - Math.hypot(dx, dy) / radius) : 0;
     const twist = proximity * proximity * (3 - 2 * proximity);
-    const left = Math.round(point.x + dx * twist * .65 - radius);
-    const top = Math.round(point.y + dy * twist * .65 - radius);
+    const origin = pane?.layer.getBoundingClientRect();
+    const left = Math.round(point.x + dx * twist * .65 - radius - (origin?.left ?? 0));
+    const top = Math.round(point.y + dy * twist * .65 - radius - (origin?.top ?? 0));
     if (pointer) {
       const elapsed = time - lastTime;
       const rate = 16 / Math.max(8, elapsed);
@@ -114,15 +130,15 @@ export function mountSiteField(page: HTMLElement): () => void {
     if (next !== link) { link = next; center = null; }
   }
   function point(event: PointerEvent) {
-    if (!motion.matches || dragging) return;
-    const next = event.target instanceof Element ? event.target.closest(".site") : null;
+    if (!enabled() || !motion.matches || dragging) return;
+    const next = event.target instanceof window.Element ? event.target.closest(item) : null;
     if (next === link && pointer?.x === event.clientX && pointer.y === event.clientY) return;
     pointer = { x: event.clientX, y: event.clientY };
     setLink(next);
     schedule();
   }
   function clear() {
-    cancelAnimationFrame(frame);
+    window.cancelAnimationFrame(frame);
     frame = 0;
     pointer = previous = null;
     wind.x = wind.y = 0;
@@ -130,39 +146,42 @@ export function mountSiteField(page: HTMLElement): () => void {
     field.classList.remove("visible", "pressed");
   }
   function refresh() {
-    if (!motion.matches || document.hidden || dragging) { clear(); return; }
+    if (!enabled() || !motion.matches || document.hidden || dragging) { clear(); return; }
     center = null;
     const hit = pointer ? document.elementFromPoint(pointer.x, pointer.y) : document.activeElement;
-    setLink(pointer ? hit?.closest(".site") ?? null : hit?.closest(".site:focus-visible") ?? null);
+    if (pane && !page.contains(hit)) { clear(); return; }
+    setLink(hit?.closest(pointer ? item : item + ":focus-visible") ?? null);
     schedule();
   }
-  document.addEventListener("pointermove", event => {
+  scope.addEventListener("pointermove", event => {
     if (event.pointerType !== "touch") point(event);
-  }, { passive: true });
+  }, { passive: true, signal });
   page.addEventListener("pointerdown", event => {
     point(event);
     field.classList.toggle("pressed", !!link);
-  });
+  }, { signal });
   window.addEventListener("pointerup", event => {
     field.classList.remove("pressed");
     if (event.pointerType === "touch") clear();
-  });
-  document.documentElement.addEventListener("pointerleave", clear);
-  window.addEventListener("pointercancel", clear);
+  }, { signal });
+  scope.addEventListener("pointerleave", clear, { signal });
+  window.addEventListener("pointercancel", clear, { signal });
   page.addEventListener("focusin", event => {
-    if (!(event.target instanceof Element) || !event.target.matches(".site:focus-visible")) return;
+    if (!(event.target instanceof window.Element) || !event.target.matches(item + ":focus-visible")) return;
     clear();
     setLink(event.target);
     schedule();
-  });
-  page.addEventListener("focusout", () => { if (!pointer) clear(); });
-  page.addEventListener("dragstart", () => { dragging = true; clear(); });
-  document.addEventListener("dragend", () => { dragging = false; });
-  page.addEventListener("drop", () => { dragging = false; });
-  window.addEventListener("blur", clear);
-  document.addEventListener("visibilitychange", refresh);
-  window.addEventListener("scroll", refresh, { passive: true });
-  window.addEventListener("resize", refresh);
-  motion.addEventListener("change", refresh);
+  }, { signal });
+  page.addEventListener("focusout", () => { if (!pointer) clear(); }, { signal });
+  page.addEventListener("dragstart", () => { dragging = true; clear(); }, { signal });
+  document.addEventListener("dragend", () => { dragging = false; }, { signal });
+  page.addEventListener("drop", () => { dragging = false; }, { signal });
+  window.addEventListener("blur", clear, { signal });
+  document.addEventListener("visibilitychange", refresh, { signal });
+  if (pane) page.addEventListener("scroll", clear, { signal, passive: true });
+  else window.addEventListener("scroll", refresh, { passive: true });
+  window.addEventListener("resize", refresh, { signal });
+  motion.addEventListener("change", refresh, { signal });
+  signal?.addEventListener("abort", () => { clear(); field.remove(); }, { once: true });
   return refresh;
 }

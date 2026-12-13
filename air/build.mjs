@@ -14,7 +14,7 @@ const targets = {
     output: "newtab.js",
     options: ["--target=browser", "--format=esm"],
     files: { "newtab.html": "newtab.html", "launcher.css": "air.css", "default-bookmarks.json": "bookmarks.json" },
-    assets: [...Object.values(icons), "fonts/PirataOne-Regular.woff2", "fonts/OFL-PirataOne.txt"],
+    assets: Object.values(icons),
     manifest: {
       manifest_version: 3,
       name: "Air",

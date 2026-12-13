@@ -4,6 +4,7 @@
 // [PROTOCOL] 动效只影响绘制，不改变目录、笔记或筛选范围。
 import { createRenderer } from "./renderer";
 import { segment } from "./catalog";
+import { mountSiteField } from "../site-field";
 import sheet from "./style.css" with { type: "text" };
 import { setIcon } from "obsidian";
 export function mountMap(root, host) {
@@ -45,6 +46,12 @@ export function mountMap(root, host) {
     return label;
   }
   el("style", "", root, sheet);
+  const paper = root.parentElement;
+  const layer = el("div", "ar-ink", paper);
+  layer.setAttribute("aria-hidden", "true");
+  const refreshField = mountSiteField(paper, {
+    layer, signal, enabled: canMove, item: ".ar-node", icon: ".ar-glyph",
+  });
   const header = el("header", "ar-header", root);
   button(header, "ar-brand", "Air");
   el("nav", "ar-trail", header);
@@ -1464,6 +1471,7 @@ export function mountMap(root, host) {
 
   function refresh() {
     if (signal.aborted) return;
+    refreshField();
     const route = ancestors(selected).reverse();
     tree = host.data();
     vault = tree.vault;
@@ -1485,6 +1493,7 @@ export function mountMap(root, host) {
       if (introFrame) cancelAnimationFrame(introFrame);
       if (resizeFrame) cancelAnimationFrame(resizeFrame);
       controller.abort();
+      layer.remove();
       resize.disconnect();
       theme.disconnect();
       observer.disconnect();

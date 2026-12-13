@@ -1,5 +1,5 @@
 .air-library .air-live-map {
-  --paper: var(--background-primary);
+  --paper: var(--air-map-paper);
   --ink: light-dark(#292d36, #f0efed);
   --fg: light-dark(#393e49, #d4d4db);
   --muted: light-dark(#717683, #a0a1ac);
@@ -17,7 +17,7 @@
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  background: var(--paper);
+  background: transparent;
   color: var(--ink);
   font:
     400 var(--size) / 1.48 -apple-system,
@@ -685,9 +685,37 @@
 }
 
 .air-library.view-content:has(> .air-live-map) {
+  --air-map-paper: #fffeff;
+  position: relative;
+  isolation: isolate;
   padding: 0;
   overflow: auto;
-  background: var(--background-primary);
+  background: var(--air-map-paper);
+}
+.theme-dark .air-library.view-content:has(> .air-live-map) {
+  --air-map-paper: #1f1f20;
+}
+.air-library > .ar-ink {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  z-index: -1;
+}
+.air-library > .ar-ink .site-field {
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+.air-library > .ar-ink .site-field.visible {
+  opacity: 1;
+}
+.air-library > .ar-ink .site-field.pressed {
+  --press-scale: .88;
+}
+.theme-dark .air-library > .ar-ink .site-field {
+  filter: invert(1);
 }
 .air-library .air-live-map {
   width: 100%;
