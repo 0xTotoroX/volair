@@ -726,6 +726,12 @@
   flex-direction: column;
   align-items: stretch;
 }
+/* Obsidian 的启动快照保留文字和 SVG，却不会复制画布像素。 */
+@media (scripting: none) {
+  .air-library.view-content > :is(.air-live-map, .ar-ink) {
+    display: none;
+  }
+}
 .air-library .air-live-map .ar-plane {
   margin-block: auto;
   flex: none;
