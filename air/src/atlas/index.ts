@@ -63,7 +63,9 @@ export function mountAtlas(
         // 编辑器可能在关闭未编辑的 CRLF 笔记时将其保存为 LF。
         const preview = file.extension === "md" && (await vault.cachedRead(file)).includes("\r\n");
         if (!data().accepts(file)) return;
-        await workspace.getLeaf("tab").openFile(file, preview ? { active: true, state: { mode: "preview" } } : { active: true });
+        await workspace
+          .getLeaf("tab")
+          .openFile(file, preview ? { active: true, state: { mode: "preview" } } : { active: true });
       }
     } catch {
       new Notice("无法打开文件，请确认路径及文件类型。");

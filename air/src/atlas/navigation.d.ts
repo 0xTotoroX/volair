@@ -2,6 +2,8 @@ import type { Entry, catalog } from "./catalog";
 export interface AtlasView {
   refresh(): void;
   overview(): void;
+  prepare(): void;
+  replay(): void;
   destroy(): void;
 }
 export function mountMap(

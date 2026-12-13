@@ -463,7 +463,7 @@ export function mountMap(root, host) {
     trail.style.opacity = smooth(0.16, 0.32, p);
     dock.style.opacity = smooth(0.85, 0.99, p);
   }
-  function startOpening(expand = false) {
+  function startOpening(expand = false, progress = 0) {
     if (!canMove() || !star.length || document.hidden) {
       root.removeAttribute("data-enter");
       queue();
@@ -526,8 +526,8 @@ export function mountMap(root, host) {
       labels.push({ b: r.b, when, dir: r.dir });
     }
     root.setAttribute("data-enter", "drawing");
-    boot = { began: performance.now(), duration: expand ? 535 : 1850, progress: 0, lines, labels, expand, fade };
-    roll(0);
+    boot = { last: performance.now(), duration: expand ? 535 : 1850, progress, lines, labels, expand, fade };
+    roll(progress);
     syncLight();
     paint();
     queue();
@@ -542,7 +542,9 @@ export function mountMap(root, host) {
       if (t >= 1) goHome = null;
     }
     if (boot) {
-      boot.progress = Math.max(0, Math.min(1, (time - boot.began) / boot.duration));
+      const step = Math.min(64, Math.max(0, time - boot.last));
+      boot.last = time;
+      boot.progress = Math.min(1, boot.progress + step / boot.duration);
       roll(boot.progress);
       if (boot.progress === 1) {
         endOpening();
@@ -736,7 +738,29 @@ export function mountMap(root, host) {
     choose(selected.parent || vault);
   }
   function overview() {
+    if (!loaded || (boot && !boot.expand)) return;
     choose(vault);
+  }
+  function prepare() {
+    interruptOpening();
+    clearFind();
+    dropBeam();
+    endOpening();
+    stopSpin();
+    selected = vault;
+    listing = folded = loaded = false;
+    rotation = dragOffset = elapsed = 0;
+    lastSurface = -Infinity;
+    root.dataset.enter = "wait";
+    root.parentElement.scrollTop = 0;
+    oldW = 0;
+    star = [];
+  }
+  function replay() {
+    prepare();
+    layout();
+    syncLight();
+    runIfVisible();
   }
   const ancestorsMenu = el("div", "ar-ancestors", root);
   ancestorsMenu.hidden = true;
@@ -1183,6 +1207,7 @@ export function mountMap(root, host) {
     return H;
   }
   function layout(animate = false) {
+    const progress = !animate && boot && !boot.expand && canMove() ? boot.progress : null;
     cancelClick();
     dropBeam();
     afterEnter = null;
@@ -1209,7 +1234,9 @@ export function mountMap(root, host) {
     pulseSvg.setAttribute("viewBox", "0 0 " + w + " " + height);
     lastScene = { star, pts: new Map(nodes.map((r) => [r.n.id, [r.x, r.y]])) };
     for (const t of tails) t.band.style.opacity = "1";
-    if (animate && last && canMove()) {
+    if (progress !== null) {
+      startOpening(false, progress);
+    } else if (animate && last && canMove()) {
       startOpening(true);
       core.animate(
         [
@@ -1318,16 +1345,44 @@ export function mountMap(root, host) {
     if (!ancestorsMenu.contains(e.target) && !trail.contains(e.target)) closeTrail();
     if (!results.hidden && !results.contains(e.target) && !sel(".ar-search").contains(e.target)) clearFind();
   });
+  let introFrame = 0;
   function runIfVisible() {
-    if (loaded || document.hidden || !star.length) return;
-    const bounds = core.getBoundingClientRect();
-    if (bounds.width < 1 || bounds.bottom < 0 || bounds.top > window.innerHeight) return;
-    loaded = true;
-    if (canMove()) startOpening();
-    else {
-      root.removeAttribute("data-enter");
-      queue();
-      syncLight();
+    if (introFrame || loaded || !inSight || document.hidden || !star.length || signal.aborted) return;
+    const requested = performance.now();
+    function begin(now) {
+      introFrame = 0;
+      if (loaded || !inSight || document.hidden || signal.aborted || !plane.clientWidth || !star.length) return;
+      // 等标签可见、布局稳定，避免首帧在宿主启动遮罩下播放。
+      const bounds = core.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      if (
+        canMove() &&
+        (now - requested < 35 ||
+          (!renderer.surface.dataset.ready && now - requested < 600) ||
+          (!root.contains(hit) && now - requested < 2000))
+      ) {
+        introFrame = requestAnimationFrame(begin);
+        return;
+      }
+      loaded = true;
+      if (canMove()) startOpening();
+      else {
+        root.removeAttribute("data-enter");
+        queue();
+        syncLight();
+      }
+    }
+    introFrame = requestAnimationFrame(begin);
+  }
+  function interruptOpening() {
+    if (introFrame) cancelAnimationFrame(introFrame);
+    introFrame = 0;
+    if (!boot) return;
+    const full = !boot.expand;
+    endOpening();
+    if (full) {
+      loaded = false;
+      root.dataset.enter = "wait";
     }
   }
   function skipOpening() {
@@ -1374,12 +1429,12 @@ export function mountMap(root, host) {
   });
   resize.observe(plane);
   const observer = new window.IntersectionObserver((entries) => {
-    inSight = entries[0]?.isIntersecting || false;
+    inSight = entries.at(-1)?.isIntersecting || false;
     if (inSight) runIfVisible();
     else {
       cancelClick();
       dropBeam();
-      if (boot) skipOpening();
+      interruptOpening();
     }
     syncLight();
   });
@@ -1389,7 +1444,7 @@ export function mountMap(root, host) {
       if (document.hidden) {
         cancelClick();
         dropBeam();
-        endOpening();
+        interruptOpening();
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         active = -1;
@@ -1423,8 +1478,11 @@ export function mountMap(root, host) {
   return {
     refresh,
     overview,
+    prepare,
+    replay,
     destroy() {
       cancelClick();
+      if (introFrame) cancelAnimationFrame(introFrame);
       if (resizeFrame) cancelAnimationFrame(resizeFrame);
       controller.abort();
       resize.disconnect();

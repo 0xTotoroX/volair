@@ -448,6 +448,9 @@
 .air-library .air-live-map[data-enter="wait"] :is(.ar-labels, .ar-lines, .ar-trail, .ar-dock) {
   visibility: hidden;
 }
+.air-library .air-live-map[data-enter="wait"] .ar-core {
+  opacity: 0;
+}
 .air-library .air-live-map[data-enter="drawing"] :is(.ar-wire, .ar-node) {
   transition: none;
 }
