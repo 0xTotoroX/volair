@@ -1,0 +1,776 @@
+.air-library .air-live-map {
+  --paper: var(--background-primary);
+  --ink: light-dark(#292d36, #f0efed);
+  --fg: light-dark(#393e49, #d4d4db);
+  --muted: light-dark(#717683, #a0a1ac);
+  --weak: light-dark(#9296a0, #858995);
+  --line: light-dark(#e6e8ed, #37383d);
+  --tool: light-dark(#f4f5f8, #2a2b2f);
+  --surface: light-dark(#fff, #292a2e);
+  --blue: light-dark(#476bb2, #97bbf4);
+  --green: light-dark(#167a70, #78c4b4);
+  --gold: light-dark(#ad6026, #e7a977);
+  --rose: light-dark(#90648d, #c79ac5);
+  --link: light-dark(#a9b4c4, #636871);
+  --hot: var(--blue);
+  --size: 14px;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    400 var(--size) / 1.48 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  min-width: 0;
+}
+.air-library .air-live-map * {
+  box-sizing: border-box;
+}
+.air-library .air-live-map [hidden] {
+  display: none !important;
+}
+.air-library .air-live-map button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+  white-space: normal;
+  height: auto;
+  text-align: left;
+}
+.air-library .air-live-map button:focus-visible,
+.air-library .air-live-map .ar-search:focus-within {
+  outline: 2px solid var(--hot);
+  outline-offset: 2px;
+}
+.air-library .air-live-map button > svg,
+.air-library .air-live-map label > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.65;
+  flex: none;
+}
+.air-library .air-live-map .ar-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  padding: 19px clamp(12px, 3.2cqw, 34px) 6px;
+  min-height: 59px;
+}
+.air-library .air-live-map .ar-brand {
+  font:
+    italic 600 28px/1.2 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -1.9px;
+  padding-right: 6px;
+  min-height: 36px;
+}
+.air-library .air-live-map .ar-trail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 3px;
+  position: relative;
+  padding-left: 9px;
+  color: var(--muted);
+}
+.air-library .air-live-map .ar-trail:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 15px;
+  width: 1px;
+  transform: translateY(-50%);
+  background: var(--line);
+}
+.air-library .air-live-map .ar-trail > svg {
+  width: 12px;
+  height: 12px;
+  color: var(--weak);
+  stroke-width: 1.6;
+}
+.air-library .air-live-map .ar-trail button {
+  min-height: 30px;
+  padding: 0 5px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.air-library .air-live-map .ar-trail button:last-child {
+  color: var(--ink);
+  font-weight: 520;
+}
+.air-library .air-live-map .ar-trail button:hover {
+  color: var(--ink);
+  background: var(--tool);
+}
+.air-library .air-live-map .ar-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 35px;
+  width: clamp(168px, 23cqw, 226px);
+  background: var(--tool);
+  color: var(--muted);
+  padding: 6px 11px;
+  border-radius: 10px;
+  flex: none;
+}
+.air-library .air-live-map .ar-search input {
+  outline: none;
+  box-shadow: none;
+  appearance: none;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+}
+.air-library .air-live-map .ar-search input::placeholder {
+  color: var(--muted);
+}
+.air-library .air-live-map kbd {
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+  color: var(--muted);
+  border: none;
+  background: none;
+  padding: 0;
+}
+.air-library .air-live-map .ar-search:focus-within kbd,
+.air-library .air-live-map input:not(:placeholder-shown) + kbd {
+  display: none;
+}
+.air-library .air-live-map .ar-results {
+  position: absolute;
+  top: 64px;
+  right: clamp(12px, 3.2cqw, 34px);
+  width: min(calc(100% - 24px), 382px);
+  z-index: 4;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 8px 36px light-dark(#2c364622, #0006),
+    0 0 0 1px var(--line);
+}
+.air-library .air-live-map .ar-results button {
+  width: 100%;
+  gap: 11px;
+  justify-content: flex-start;
+  padding: 10px 12px;
+}
+.air-library .air-live-map .ar-results .ar-hit,
+.air-library .air-live-map .ar-results button:is(:hover, :focus-visible) {
+  background: var(--tool);
+}
+.air-library .air-live-map .ar-results button span {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.air-library .air-live-map .ar-results small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+.air-library .air-live-map .ar-results p {
+  color: var(--muted);
+  margin: 10px;
+}
+.air-library .air-live-map .ar-plane {
+  position: relative;
+  isolation: isolate;
+  margin: 4px clamp(8px, 1.8cqw, 21px) 18px;
+  min-height: 332px;
+}
+.air-library .air-live-map .ar-lines,
+.air-library .air-live-map .ar-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.air-library .air-live-map .ar-labels {
+  z-index: 2;
+}
+.air-library .air-live-map .ar-core {
+  position: absolute;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  z-index: 1;
+}
+.air-library .air-live-map .ar-core canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.air-library .air-live-map .ar-node {
+  position: absolute;
+  pointer-events: auto;
+  gap: 6px;
+  text-align: left;
+  line-height: 1.42;
+  color: var(--fg);
+  font-size: clamp(13.5px, 1.56cqw, 15px);
+  padding: 4px 5px;
+  min-height: 31px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.air-library .air-live-map .ar-node .ar-text {
+  min-width: 0;
+  display: block;
+}
+.air-library .air-live-map .ar-node.ar-major {
+  color: var(--ink);
+  gap: 8px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+  font-size: clamp(17px, 2.15cqw, 22px);
+  min-height: 39px;
+  padding: 5px 7px;
+}
+.air-library .air-live-map .ar-glyph {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.air-library .air-live-map .ar-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.65;
+}
+.air-library .air-live-map .ar-node:is(.ar-major, .ar-root-label) .ar-glyph {
+  width: 1em;
+  height: 1em;
+  color: var(--tint);
+}
+.air-library .air-live-map .ar-node > .ar-text {
+  text-align: start;
+}
+.air-library .air-live-map .ar-node.ar-side {
+  justify-content: flex-start;
+}
+.air-library .air-live-map .ar-results .ar-result > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.air-library .air-live-map .ar-node.ar-focus {
+  color: var(--tint);
+  font-weight: 550;
+}
+.air-library .air-live-map .ar-node.ar-focus .ar-glyph {
+  color: var(--tint);
+}
+.air-library .air-live-map .ar-node:is(:hover, :focus-visible):not(:disabled),
+.air-library .air-live-map .ar-picked {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 9%, var(--paper));
+}
+.air-library .air-live-map .ar-node:is(:hover, :focus-visible) .ar-glyph {
+  color: var(--tint);
+}
+.air-library .air-live-map .ar-node.ar-root-label {
+  letter-spacing: -0.015em;
+  font-size: clamp(16px, 2cqw, 19px);
+  font-weight: 560;
+  text-align: center;
+  justify-content: center;
+  min-height: 33px;
+}
+.air-library .air-live-map .ar-node.ar-root-label:not(:hover) {
+  color: var(--ink);
+}
+.air-library .air-live-map .ar-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 49px;
+  padding: 7px clamp(13px, 3.2cqw, 34px) 18px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.air-library .air-live-map .ar-dock svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.65;
+}
+.air-library .air-live-map .ar-dock strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.air-library .air-live-map .ar-dock button {
+  gap: 6px;
+  padding: 5px 9px;
+  color: var(--muted);
+  min-height: 30px;
+  font-size: 13px;
+}
+.air-library .air-live-map .ar-dock button:hover {
+  background: var(--asoft, var(--tool));
+  color: var(--ink);
+}
+.air-library .air-live-map .ar-dock .ar-back {
+  margin-right: 6px;
+  color: var(--ink);
+}
+.air-library .air-live-map .ar-wire {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transition: opacity 0.16s;
+}
+.air-library .air-live-map .ar-wave {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+@container (max-width:620px) {
+  .air-library .air-live-map .ar-header {
+    gap: 7px;
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  .air-library .air-live-map .ar-header .ar-trail {
+    order: 4;
+    flex-basis: 100%;
+    padding-left: 0;
+  }
+  .air-library .air-live-map .ar-header .ar-trail:before {
+    display: none;
+  }
+  .air-library .air-live-map .ar-search {
+    width: min(54cqw, 233px);
+  }
+  .air-library .air-live-map .ar-search input {
+    font-size: 16px;
+  }
+  .air-library .air-live-map .ar-node {
+    padding: 5px 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .air-library .air-live-map .ar-node.ar-major {
+    gap: 5px;
+    padding-inline: 4px;
+    font-size: 16px;
+  }
+  .air-library .air-live-map .ar-node.ar-root-label {
+    font-size: 15px;
+  }
+  .air-library .air-live-map .ar-dock {
+    font-size: 12px;
+    padding-bottom: 12px;
+  }
+}
+@container (max-width:390px) {
+  .air-library .air-live-map kbd {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .air-library .air-live-map .ar-node,
+  .air-library .air-live-map .ar-results button,
+  .air-library .air-live-map .ar-dock button,
+  .air-library .air-live-map .ar-trail button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .air-library .air-live-map * {
+    transition: none !important;
+  }
+}
+.air-library .air-live-map .ar-band {
+  position: absolute;
+  inset: 0;
+  transform-origin: center;
+  pointer-events: none;
+}
+.air-library .air-live-map .ar-lights {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.air-library .air-live-map .ar-core .ar-streak {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.air-library .air-live-map[data-enter="wait"] :is(.ar-labels, .ar-lines, .ar-trail, .ar-dock) {
+  visibility: hidden;
+}
+.air-library .air-live-map[data-enter="drawing"] :is(.ar-wire, .ar-node) {
+  transition: none;
+}
+.air-library .air-live-map .ar-dock:empty {
+  display: none;
+}
+.air-library .air-live-map .ar-dock:not(:empty) {
+  min-height: 45px;
+}
+.air-library .air-live-map .ar-trail .ar-separator {
+  color: var(--weak);
+  font-size: 12px;
+  padding-inline: 1px;
+}
+.air-library .air-live-map .ar-core.ar-turnable {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.air-library .air-live-map .ar-core.ar-turnable.ar-dragging {
+  cursor: grabbing;
+}
+.air-library .air-live-map .ar-core:focus-visible {
+  outline-color: color-mix(in srgb, var(--hot) 65%, transparent);
+  outline-offset: -6px;
+}
+.air-library .air-live-map .ar-core .ar-front,
+.air-library .air-live-map .ar-core .ar-sphere {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.air-library .air-live-map .ar-core .ar-sphere {
+  width: 52.222222%;
+  height: 52.222222%;
+}
+.air-library .air-live-map .ar-glyph {
+  position: relative;
+}
+.air-library .air-live-map .ar-node .ar-glyph.is-folder,
+.air-library .air-live-map .ar-results .ar-glyph.is-folder {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.air-library .air-live-map .ar-node:is(.ar-major, .ar-root-label) .ar-glyph.is-folder {
+  width: 29px;
+  height: 29px;
+}
+.air-library .air-live-map .ar-glyph:is(.is-folder, .is-file) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.air-library .air-live-map .ar-glyph:is(.is-folder, .is-file) svg {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+.air-library .air-live-map .ar-glyph.is-folder svg {
+  stroke-width: 1.2;
+}
+.air-library .air-live-map .ar-glyph .ar-count {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  translate: -50% -50%;
+  color: inherit;
+  pointer-events: none;
+  white-space: nowrap;
+  width: max-content;
+  font:
+    580 11px/1 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.24px;
+}
+.air-library .air-live-map .ar-major .ar-count {
+  font-size: 12px;
+}
+.air-library .air-live-map .ar-node .ar-glyph.is-file {
+  width: 20px;
+  height: 20px;
+  margin-inline: 3px;
+}
+.air-library .air-live-map .ar-node.ar-side {
+  justify-content: flex-start;
+}
+.air-library .air-live-map .ar-node[data-kind="folder"] {
+  gap: 5px;
+}
+.air-library .air-live-map .ar-node.ar-root-label {
+  max-width: none;
+}
+.air-library .air-live-map .ar-beam {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.air-library .air-live-map .ar-spot {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.air-library .air-live-map .ar-landing {
+  background: color-mix(in srgb, var(--tint) 13%, var(--paper));
+  color: var(--tint);
+}
+.air-library .air-live-map .ar-trail {
+  flex: 1;
+  flex-wrap: nowrap;
+  gap: 1px;
+}
+.air-library .air-live-map .ar-trail button {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.air-library .air-live-map .ar-trail button:last-child {
+  flex-shrink: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.air-library .air-live-map .ar-trail .ar-dots {
+  letter-spacing: 0.07em;
+  font-weight: 600;
+}
+.air-library .air-live-map .ar-trail .ar-separator {
+  padding-inline: 1px;
+  flex: none;
+}
+.air-library .air-live-map .ar-ancestors {
+  position: absolute;
+  z-index: 7;
+  padding: 7px;
+  left: min(8%, 72px);
+  top: 55px;
+  min-width: min(224px, 84%);
+  max-width: 84%;
+  background: var(--surface);
+  border-radius: 13px;
+  box-shadow:
+    0 6px 32px light-dark(#1422441f, #0006),
+    0 0 0 1px var(--line);
+}
+.air-library .air-live-map .ar-ancestors button {
+  display: flex;
+  justify-content: start;
+  width: 100%;
+  line-height: 1.4;
+  gap: 9px;
+  min-height: 34px;
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+.air-library .air-live-map .ar-ancestors button span:first-child {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.air-library .air-live-map .ar-ancestors button:is(:hover, :focus-visible),
+.air-library .air-live-map .ar-pager button:hover:enabled {
+  background: var(--tool);
+  color: var(--ink);
+}
+.air-library .air-live-map .ar-pager {
+  pointer-events: auto;
+  position: absolute;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.air-library .air-live-map .ar-pager button {
+  color: var(--hot);
+  padding: 4px;
+  font-size: 13px;
+  min-height: 30px;
+}
+.air-library .air-live-map .ar-pager button:disabled {
+  cursor: default;
+  color: var(--weak);
+  opacity: 0.58;
+}
+.air-library .air-live-map .ar-pager span {
+  font-variant-numeric: tabular-nums;
+}
+.air-library .air-live-map[data-enter] .ar-pager {
+  visibility: hidden;
+}
+.air-library .air-live-map .ar-page-footer {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+@container (max-width:620px) {
+  .air-library .air-live-map .ar-header .ar-trail {
+    flex: 0 0 100%;
+  }
+  .air-library .air-live-map .ar-ancestors {
+    top: 85px;
+    left: 12px;
+  }
+  .air-library .air-live-map .ar-node .ar-glyph.is-folder,
+  .air-library .air-live-map .ar-node:is(.ar-major, .ar-root-label) .ar-glyph.is-folder {
+    width: 25px;
+    height: 25px;
+  }
+  .air-library .air-live-map .ar-node.ar-major {
+    font-size: 15px;
+  }
+  .air-library .air-live-map .ar-count {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  .air-library .air-live-map .ar-ancestors button,
+  .air-library .air-live-map .ar-pager button {
+    min-height: 44px;
+  }
+}
+
+.air-library.view-content:has(> .air-live-map) {
+  padding: 0;
+  overflow: auto;
+  background: var(--background-primary);
+}
+.air-library .air-live-map {
+  width: 100%;
+  max-width: 1320px;
+  min-height: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.air-library .air-live-map .ar-plane {
+  margin-block: auto;
+  flex: none;
+}
+.air-library .air-live-map .ar-header {
+  flex: none;
+}
+.air-library .air-live-map .ar-dock:empty {
+  display: block;
+}
+.air-library .air-live-map .ar-results,
+.air-library .air-live-map .ar-ancestors {
+  max-height: min(66vh, 510px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.air-library .air-live-map button {
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.air-library .air-live-map .ar-core {
+  display: block;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: visible;
+  background: none;
+}
+.air-library .air-live-map .ar-search input {
+  height: 22px;
+}
+.air-library .air-live-map .ar-search svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.air-library .air-live-map .ar-glyph svg {
+  color: inherit;
+}
+.air-library .air-live-map .ar-node .ar-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.air-library .air-live-map .ar-node.ar-major.is-over {
+  background: color-mix(in srgb, var(--tint) 15%, var(--paper));
+}
+.air-library .air-live-map .ar-trail {
+  overflow: hidden;
+}
+.air-library .air-live-map .ar-trail button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  max-width: 45%;
+}
+.air-library .air-live-map .ar-trail button:last-child {
+  max-width: 100%;
+}
+.air-library .air-live-map .ar-dock > span {
+  max-width: 100%;
+}
+.air-library .air-live-map .ar-result {
+  line-height: 1.4;
+}
+.air-library .air-live-map .ar-results .ar-count {
+  display: block;
+}
+.air-library .air-live-map .ar-node.ar-major .ar-text {
+  word-break: break-word;
+}
+.air-library .air-live-map .ar-icon {
+  display: flex;
+  flex: none;
+}
+.air-library .air-live-map .ar-node[data-kind="folder"] .ar-count {
+  font-style: normal;
+}
