@@ -243,6 +243,6 @@ private struct MarketQuoteSource: View {
 
 extension MarketInstrument {
     fileprivate func changeText(_ change: Double) -> String {
-        (self == .solana ? "24 小时 " : "") + String(format: "%+.2f%%", change)
+        (self == .bitcoin ? "24h " : "") + String(format: "%+.2f%%", change)
     }
 }

@@ -1,6 +1,6 @@
 // [INPUT]: 可见视图的结构化任务、每个来源的读取函数与刷新间隔。
 // [OUTPUT]: 单项最近读数、失败原因、手动重试与按单调时钟限频的刷新。
-// [POS]: 各信息页模块独立保留读数；视图消失时 SwiftUI 取消任务。
+// [POS]: 各信息页模块独立保留读数，隔离预览使用比特币样例；视图消失时 SwiftUI 取消任务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
@@ -68,7 +68,7 @@ extension WeatherMarketClient {
             json =
                 #"{"data":{"primaryData":{"lastSalePrice":"20,000.00","percentageChange":"+0.42%","lastTradeTimestamp":"Nov 25, 2026"}}}"#
         case "api.coingecko.com":
-            json = #"{"solana":{"usd":75.12,"usd_24h_change":-1.4,"last_updated_at":1795752000}}"#
+            json = #"{"bitcoin":{"usd":95870.42,"usd_24h_change":-1.4,"last_updated_at":1795752000}}"#
         case "open.er-api.com":
             json = #"{"result":"success","base_code":"USD","rates":{"CNY":7.0012},"time_last_update_unix":1795737600}"#
         default: throw URLError(.unsupportedURL)

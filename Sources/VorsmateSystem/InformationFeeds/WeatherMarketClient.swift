@@ -14,12 +14,12 @@ public struct WeatherReading: Sendable {
 }
 
 public enum MarketInstrument: CaseIterable, Sendable {
-    case nasdaq100, solana, dollarYuan
+    case nasdaq100, bitcoin, dollarYuan
 
     public var title: String {
         switch self {
         case .nasdaq100: "纳斯达克 100"
-        case .solana: "SOL / USD"
+        case .bitcoin: "BTC / USD"
         case .dollarYuan: "USD / CNY"
         }
     }
@@ -27,7 +27,7 @@ public enum MarketInstrument: CaseIterable, Sendable {
     public var source: (name: String, url: URL) {
         switch self {
         case .nasdaq100: ("Nasdaq", URL(string: "https://www.nasdaq.com/market-activity/index/ndx")!)
-        case .solana: ("CoinGecko", URL(string: "https://www.coingecko.com/en/coins/solana")!)
+        case .bitcoin: ("CoinGecko", URL(string: "https://www.coingecko.com/en/coins/bitcoin")!)
         case .dollarYuan: ("ExchangeRate-API", URL(string: "https://www.exchangerate-api.com")!)
         }
     }
@@ -138,7 +138,7 @@ public struct WeatherMarketClient: Sendable {
             let change = price.percentageChange.flatMap { Double($0.replacingOccurrences(of: "%", with: "")) }
             return MarketQuote(
                 value: value, changePercent: change, sourceTime: Self.nasdaqDate(price.lastTradeTimestamp))
-        case .solana:
+        case .bitcoin:
             struct Crypto: Decodable {
                 struct Price: Decodable {
                     let usd: Double
@@ -150,19 +150,19 @@ public struct WeatherMarketClient: Sendable {
                         case updatedAt = "last_updated_at"
                     }
                 }
-                let solana: Price
+                let bitcoin: Price
             }
             let data: Crypto = try await get(
                 "https://api.coingecko.com/api/v3/simple/price",
                 query: [
-                    .init(name: "ids", value: "solana"), .init(name: "vs_currencies", value: "usd"),
+                    .init(name: "ids", value: "bitcoin"), .init(name: "vs_currencies", value: "usd"),
                     .init(name: "include_24hr_change", value: "true"),
                     .init(name: "include_last_updated_at", value: "true"),
                 ])
-            guard data.solana.usd > 0 else { throw URLError(.cannotParseResponse) }
+            guard data.bitcoin.usd > 0 else { throw URLError(.cannotParseResponse) }
             return MarketQuote(
-                value: data.solana.usd, changePercent: data.solana.dailyChange,
-                sourceTime: Self.localDate(data.solana.updatedAt))
+                value: data.bitcoin.usd, changePercent: data.bitcoin.dailyChange,
+                sourceTime: Self.localDate(data.bitcoin.updatedAt))
         case .dollarYuan:
             struct Exchange: Decodable {
                 let result: String

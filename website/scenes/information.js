@@ -451,8 +451,8 @@ const markets = {
   nasdaq100: { name: ['纳斯达克 100', 'Nasdaq-100'], source: 'Nasdaq', unit: ['点', 'points'], digits: 2, quotes: [
     ['2026-05-19T20:00:00Z', 21736.48, 0.45], ['2026-05-20T20:00:00Z', 21691.27, -0.21], ['2026-05-21T20:00:00Z', 21842.16, 0.70],
   ] },
-  solana: { name: ['SOL / USD', 'SOL / USD'], source: 'CoinGecko', unit: ['美元', 'USD'], digits: 2, quotes: [
-    ['2026-05-21T21:05:00Z', 149.72, -2.16], ['2026-05-21T21:20:00Z', 150.64, -1.72], ['2026-05-21T21:35:00Z', 151.08, -1.48],
+  bitcoin: { name: ['BTC / USD', 'BTC / USD'], source: 'CoinGecko', unit: ['美元', 'USD'], digits: 2, quotes: [
+    ['2026-05-21T21:05:00Z', 95149.72, -2.16], ['2026-05-21T21:20:00Z', 95610.64, -1.72], ['2026-05-21T21:35:00Z', 95851.08, -1.48],
   ] },
   dollarYuan: { name: ['USD / CNY', 'USD / CNY'], source: 'ExchangeRate-API', unit: ['人民币 / 美元', 'CNY per USD'], digits: 4, quotes: [
     ['2026-05-19T00:02:00Z', 7.2043], ['2026-05-20T00:04:00Z', 7.1987], ['2026-05-21T00:03:00Z', 7.2016],
@@ -464,7 +464,7 @@ function renderMarkets(ctx) {
   s.expanded ??= true;
   s.indices ??= {};
   scene(ctx, 'markets', (body, paint) => {
-    body.append(disclosure('markets.summary', t('行情', 'Markets'), t('纳指 100 · SOL · 美元汇率', 'NDX · SOL · USD/CNY'), s.expanded, () => {
+    body.append(disclosure('markets.summary', t('行情', 'Markets'), t('纳指100 · BTC · 美元兑人民币', 'NDX · BTC · USD/CNY'), s.expanded, () => {
       s.expanded = !s.expanded;
       paint('markets.summary');
     }));
@@ -491,7 +491,7 @@ function renderMarkets(ctx) {
       left.append(el('strong', 'demo-label', name), el('span', 'vi-muted', series.source));
       const right = el('span', 'vi-stack vi-quote-value');
       right.append(el('strong', 'vi-digits', number(value)), el('span', 'vi-muted', stamp(at)));
-      if (change !== undefined) right.append(el('span', 'vi-change', (key === 'solana' ? t('24 小时 ', '24h ') : '') + (change > 0 ? '+' : '') + change.toFixed(2) + '%'));
+      if (change !== undefined) right.append(el('span', 'vi-change', (key === 'bitcoin' ? '24h ' : '') + (change > 0 ? '+' : '') + change.toFixed(2) + '%'));
       inspect.append(left, right);
       item.append(inspect);
       if (s.inspect === key) {
@@ -617,10 +617,10 @@ export default [
   },
   {
     id: 'markets', title: ['行情', 'Markets'],
-    summary: ['对照纳斯达克 100、SOL 美元价和美元兑人民币参考汇率，逐项核对来源和报价时间。', 'Compare the Nasdaq-100, SOL in US dollars and the USD/CNY reference rate, each with its own source and quote time.'],
+    summary: ['对照纳斯达克 100、比特币美元价和美元兑人民币参考汇率，逐项核对来源和报价时间。', 'Compare the Nasdaq-100, BTC in US dollars and the USD/CNY reference rate, each with its own source and quote time.'],
     guide: [
       ['在「更多 → 功能模块…」启用「行情」，回到「信息」点开行情行。', 'Enable Markets (行情) under More (更多) → Modules (功能模块…), then open it in Information (信息).'],
-      ['逐行看数值、来源和报价时间。纳指标注美东时间，SOL 的百分比是 24 小时涨跌。', 'Read each source and timestamp alongside its quote. Nasdaq uses Eastern time. The SOL percentage covers the past 24 hours.'],
+      ['逐行看数值、来源和报价时间。纳指标注美东时间，BTC 的百分比是 24 小时涨跌。', 'Read each source and timestamp alongside its quote. Nasdaq uses Eastern time. The BTC percentage covers the past 24 hours.'],
       ['再点「行情」收起三项报价。', 'Click Markets (行情) again to collapse the quotes.'],
     ], requirement: ['默认关闭。正式版展开后分别读取三个数据源，无需账号。', 'Off by default. Expanding the module reads three independent sources. No account is required.'], render: renderMarkets,
   },

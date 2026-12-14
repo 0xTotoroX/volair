@@ -1,4 +1,4 @@
-// [INPUT]: 固定的天气、指数、代币价格和外汇响应。
+// [INPUT]: 固定的天气、指数、比特币美元报价和外汇响应。
 // [OUTPUT]: 验证天气取当前时刻、行情来源日期与百分数，缺失价格保留不可用状态。
 // [POS]: Vos 信息模块的数据边界测试，不请求外部服务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -35,7 +35,10 @@ struct WeatherMarketTests {
                     #"{"data":{"primaryData":{"lastSalePrice":"10,123.45","percentageChange":"-1.25%","lastTradeTimestamp":"Feb 6, 2026"}}}"#
                         .utf8)
             case "api.coingecko.com":
-                return Data(#"{"solana":{"usd":123.45,"usd_24h_change":null,"last_updated_at":1700000000}}"#.utf8)
+                let query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems
+                #expect(query?.first { $0.name == "ids" }?.value == "bitcoin")
+                #expect(query?.first { $0.name == "vs_currencies" }?.value == "usd")
+                return Data(#"{"bitcoin":{"usd":90123.45,"usd_24h_change":-1.25,"last_updated_at":1700000000}}"#.utf8)
             default:
                 return Data(
                     #"{"result":"success","base_code":"USD","rates":{"CNY":7.00123},"time_last_update_unix":1700000000}"#
@@ -45,8 +48,11 @@ struct WeatherMarketTests {
         let index = try await client.quote(.nasdaq100)
         #expect(index.value == 10_123.45 && index.changePercent == -1.25)
         #expect(index.sourceTime == "美东 02/06")
-        let sol = try await client.quote(.solana)
-        #expect(sol.value == 123.45 && sol.changePercent == nil)
+        let btc = try await client.quote(.bitcoin)
+        #expect(btc.value == 90123.45 && btc.changePercent == -1.25)
+        #expect(!btc.sourceTime.isEmpty)
+        #expect(MarketInstrument.bitcoin.source.url.lastPathComponent == "bitcoin")
+        #expect(MarketInstrument.bitcoin.title == "BTC / USD")
         let fx = try await client.quote(.dollarYuan)
         #expect(fx.value == 7.00123 && fx.changePercent == nil)
     }

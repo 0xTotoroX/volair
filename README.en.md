@@ -38,7 +38,7 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Module | What it does |
 | --- | --- |
 | Weather | Shows current conditions in a selected city. Expand to see today's temperature range and the observation time from Open-Meteo. |
-| Markets | Expand to see the Nasdaq-100, SOL in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
+| Markets | Expand to see the Nasdaq-100, Bitcoin in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
 | GitHub Contributions | See the past year's contribution count and calendar in Information. Uses the account already signed in to your local GitHub CLI. Enable it under `功能模块…`. |
 | Antigravity | Use Add to sign in to each account once with the official `agy` CLI. Then click an email to switch the desktop app and new CLI sessions, and see five-hour and weekly Gemini and Claude / GPT quotas. Desktop account verification uses Accessibility permission. |
 | Tasks | View lists in the Project group in Apple Reminders. Use the plus beside a list to add a task, click its title to rename it, or click its circle to complete it. On first use, choose Open Connector from Tasks to set up the bundled connector. |
