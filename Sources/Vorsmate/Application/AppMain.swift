@@ -1,5 +1,5 @@
 // [INPUT]: AppKit 生命周期、PanelView 的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
-// [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、本机命令和只读 JSON 检查。
+// [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、按需图床、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -12,6 +12,9 @@ import VorsmateFan
 @MainActor
 enum VorsmateMain {
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "image-host" {
+            exit(ImageHostCLI.run(Array(CommandLine.arguments.dropFirst(2))))
+        }
         if let status = AppCLI.runIfRequested(CommandLine.arguments.dropFirst()) {
             exit(status)
         }

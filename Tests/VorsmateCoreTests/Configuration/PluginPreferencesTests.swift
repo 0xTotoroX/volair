@@ -8,6 +8,21 @@ import VorsmateCore
 
 @Suite("扩展配置兼容")
 struct PluginPreferencesTests {
+    @Test("图床独立启停，旧版排序不包含新 ID")
+    func imageHostCompatibility() throws {
+        var value = try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
+        #expect(value.disabledAtRuntime.contains(.imageHost))
+        value.disabledAtRuntime.remove(.imageHost)
+        value.pluginOrder = [.coverArchive, .imageHost, .openList, .antigravity]
+        let data = try JSONEncoder().encode(value)
+        let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(fields["pluginOrder"] as? [String] == ["coverArchive", "openList"])
+        #expect(fields["imageHostOrderIndex"] as? Int == 1)
+        let restored = try JSONDecoder().decode(Preferences.self, from: data)
+        #expect(restored.pluginOrder == value.pluginOrder)
+        #expect(restored.imageHostEnabled)
+    }
+
     @Test("旧版 version 1 和空可选字段保持默认")
     func legacy() throws {
         for json in [#"{"version":1,"policies":{}}"#, #"{"version":1,"policies":{},"disabledPlugins":null}"#] {
@@ -17,7 +32,7 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                    .missionControlClose, .moleCleanup, .githubContributions, .antigravity,
+                    .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .imageHost,
                 ])
             #expect(value.weatherCity == nil)
         }
@@ -99,7 +114,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose, .moleCleanup, .githubContributions, .antigravity,
+                .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .imageHost,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -126,7 +141,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
-            .moleCleanup, .githubContributions, .antigravity,
+            .moleCleanup, .githubContributions, .antigravity, .imageHost,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -161,7 +176,7 @@ struct PluginPreferencesTests {
         #expect(
             PluginCategory.tools.orderedPlugins(in: PluginID.allCases) == [
                 .remote, .translate, .windowDrag, .coverArchive, .openList, .missionControlClose, .moleCleanup,
-                .antigravity,
+                .antigravity, .imageHost,
             ])
         #expect(
             PluginCategory.system.orderedPlugins(in: PluginID.allCases) == [

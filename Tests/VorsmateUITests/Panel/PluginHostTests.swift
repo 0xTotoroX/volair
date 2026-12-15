@@ -152,7 +152,10 @@ struct PluginHostTests {
         let fixture = AppModel(
             previewOptions: PreviewOptions(arguments: ["--preview", "--preview-tool-integrations"]))
         defer { fixture.stop() }
-        #expect(PluginCategory.tools.orderedPlugins(in: fixture.orderedEnabledPlugins) == [.coverArchive, .openList])
+        #expect(
+            PluginCategory.tools.orderedPlugins(in: fixture.orderedEnabledPlugins) == [
+                .coverArchive, .openList, .imageHost,
+            ])
     }
 
     @Test("停用模块和退出会释放防锁屏，重新启用模块会恢复已保存开关")

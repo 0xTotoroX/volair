@@ -211,6 +211,7 @@ extension AppModel {
                 }),
             missionControlClose.registration,
             coverArchive.registration,
+            imageHost.registration,
             openList.registration,
             moleCleanup.registration,
             antigravity.registration,

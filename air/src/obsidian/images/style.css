@@ -1,0 +1,17 @@
+.air-images, .air-images-path { overflow-wrap: anywhere; }
+input.air-images-path { width: 100%; }
+.air-images .air-images-list { max-height: 50vh; overflow-y: auto; margin-block: var(--size-4-3); }
+.air-images .air-images-list label { display: flex; align-items: start; gap: var(--size-4-2); padding: var(--size-4-2); cursor: pointer; }
+.air-images .air-images-list label:hover { background: var(--background-modifier-hover); }
+.air-images .air-images-list input { flex: none; }
+.air-images .air-images-list span { min-width: 0; }
+
+.air-image-progress {
+  display:inline-flex; align-items:center; flex-wrap:wrap; max-width:100%;
+  gap:var(--size-4-2); margin:var(--size-4-1) 0; padding:var(--size-4-1) var(--size-4-2);
+  border-inline-start:2px solid var(--interactive-accent); color:var(--text-muted);
+  font-size:var(--font-ui-small); vertical-align:middle; white-space:normal;
+}
+.air-image-progress img { object-fit:contain; width:64px; height:48px; border-radius:var(--radius-s); }
+.air-image-progress button { background:none; box-shadow:none; padding:2px 4px; color:var(--text-accent); }
+.air-image-progress button:hover { color:var(--text-accent-hover); text-decoration:underline; }

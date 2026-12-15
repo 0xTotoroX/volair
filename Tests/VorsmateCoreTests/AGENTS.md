@@ -2,6 +2,7 @@
 
 > L2 | 父级: ../../AGENTS.md
 
+- ImageHost/：ImageHostTests.swift 验证签名与回读。ImageServiceTests.swift 验证公开副本、归档失败、数据库重开、暂停、去重与临时数据清理。
 - Remote/RemoteApplicationTests.swift：应用覆盖与继承、旧配置升级与并发写入、禁用动作与原生键、连发节奏和切换时中止。
 - Remote/RemoteConfirmTests.swift：13 个实体键报告、单击 / 双击 / 长按互斥与临界时间、独立配置冲突保护、面板单手势修改和过期编辑拒绝。
 - Devices/PolicyTests.swift：优先级、拖动上下 / 批量 / 边界、锁定重连、输入源、重试预算及配置保护；ControllerTests 验证三通道拖动单次保存、生效、无效移动不保存及失败重试不改锁定。

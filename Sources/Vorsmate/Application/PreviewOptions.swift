@@ -38,6 +38,7 @@ struct PreviewOptions {
 
     var initialSection: PluginID? {
         if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
+        if flags.contains("--preview-image-host") { return .imageHost }
         if antigravity { return .antigravity }
         return nil
     }
@@ -75,7 +76,9 @@ struct PreviewOptions {
         if translation || translationWindow { preferences.translateEnabled = true }
         if tasks { preferences.tasksEnabled = true }
         if flags.contains("--preview-mole") { preferences.moleCleanupEnabled = true }
+        if initialSection == .imageHost { preferences.imageHostEnabled = true }
         if toolIntegrations {
+            preferences.imageHostEnabled = true
             preferences.coverArchiveEnabled = true
             preferences.openListEnabled = true
         }

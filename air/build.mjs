@@ -28,11 +28,11 @@ const targets = {
   obsidian: {
     entry: "obsidian-plugin.ts",
     output: "main.js",
-    options: ["--target=node", "--format=cjs", "--external=obsidian", "--external=electron", "--external=@electron/remote"],
+    options: ["--target=node", "--format=cjs", "--external=obsidian", "--external=electron", "--external=@electron/remote", "--external=@codemirror/view", "--external=@codemirror/state"],
     files: { "obsidian.css": "styles.css" },
     manifest: {
-      id: "air-library", name: "Air", version: "1.0.0", minAppVersion: "1.13.0",
-      description: "浏览笔记库，并在 macOS 跨应用拖放笔记和文件夹。",
+      id: "air-library", name: "Air", version: "1.8.0", minAppVersion: "1.13.0",
+      description: "笔记库首页、网页入口、拖放、快捷操作、图片缩放、选区工具栏、代码预览、粘贴清理与笔记排版。",
       author: "Totoro", isDesktopOnly: true,
     },
   },
@@ -48,6 +48,12 @@ execFileSync(process.env.AIR_BUN || "bun", [
 ], { stdio: "inherit" });
 for (const [source, destination] of Object.entries(target.files)) {
   fs.copyFileSync(path.join(root, "src", source), path.join(output, destination));
+}
+if (name === "obsidian") {
+  for (const feature of ["navigation", "images", "sync"]) {
+    const css = fs.readFileSync(path.join(root, "src/obsidian", feature, "style.css"), "utf8");
+    fs.appendFileSync(path.join(output, "styles.css"), "\n" + css + "\n");
+  }
 }
 for (const asset of target.assets ?? []) {
   const destination = path.join(output, asset);

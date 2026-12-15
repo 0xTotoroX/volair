@@ -12,10 +12,10 @@ export function bindRoomOrder(map: HTMLElement, swap: (from: string, to: string)
   }
 
   map.addEventListener("dragstart", event => {
-    const door = closest(event.target, ".air-room-open");
+    const door = closest(event.target, ".air-room-open, .air-orbit-door");
     if (!door || !event.dataTransfer) return;
     reset();
-    source = door.closest<HTMLElement>(".air-room");
+    source = door.closest<HTMLElement>(".air-room, .air-orbit-group");
     source?.classList.add("is-dragging");
     event.dataTransfer.setData("application/x-air-room", "swap");
     event.dataTransfer.effectAllowed = "move";
@@ -23,7 +23,7 @@ export function bindRoomOrder(map: HTMLElement, swap: (from: string, to: string)
   });
   map.addEventListener("dragover", event => {
     if (!source || !event.dataTransfer) return;
-    const room = closest(event.target, ".air-room");
+    const room = closest(event.target, ".air-room, .air-orbit-group");
     const next = room === source ? null : room;
     if (target !== next) {
       target?.classList.remove("is-drop-target");

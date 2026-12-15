@@ -31,6 +31,8 @@ function dotGrid(left: number, top: number): Dot[][] {
   return groups;
 }
 
+// 浏览器和笔记库只共享局部笔触，窗口坐标和事件生命周期由各自的视图管理。
+export { size as fieldSize, paint as paintField };
 function paint(ctx: CanvasRenderingContext2D, left: number, top: number, wind: Point, twist: number) {
   const groups = dotGrid(left, top);
   ctx.clearRect(0, 0, size, size);

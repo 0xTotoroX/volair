@@ -128,6 +128,7 @@ final class AppModel: ObservableObject {
             },
             save: TypelessSystem.save, target: TypelessSystem.restartTarget)
     }()
+    lazy var imageHost = PhotoPanelModel(preview: preview)
     lazy var coverArchive = CoverArchiveModel(preview: preview)
     lazy var moleCleanup = MoleCleanupModel(preview: preview, feedback: statusFeedback)
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()

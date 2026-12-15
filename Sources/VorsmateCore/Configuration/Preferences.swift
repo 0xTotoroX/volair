@@ -54,7 +54,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         get { legacyDisabledPlugins.union(additionalDisabledPlugins) }
         set {
             legacyDisabledPlugins = newValue.subtracting(Self.addedIn07)
-                .subtracting([.githubContributions, .antigravity])
+                .subtracting([.githubContributions, .antigravity, .imageHost])
             additionalDisabledPlugins = newValue.intersection(Self.addedIn07)
         }
     }
@@ -69,6 +69,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var marketsEnabled = false
     public var githubContributionsEnabled = false
     public var antigravityEnabled = false
+    public var imageHostEnabled = false
     public var coverArchiveEnabled = false
     public var moleCleanupEnabled = false
     // 为仍使用旧清理界面的开发版保留已保存的选择。
@@ -83,6 +84,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             (.coverArchive, \.coverArchiveEnabled), (.openList, \.openListEnabled),
             (.missionControlClose, \.missionControlCloseEnabled), (.moleCleanup, \.moleCleanupEnabled),
             (.githubContributions, \.githubContributionsEnabled), (.antigravity, \.antigravityEnabled),
+            (.imageHost, \.imageHostEnabled),
         ]
     }
     public var disabledAtRuntime: Set<PluginID> {
@@ -113,6 +115,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     private var moleCleanupOrderIndex: Int?
     private var githubContributionsOrderIndex: Int?
     private var antigravityOrderIndex: Int?
+    private var imageHostOrderIndex: Int?
     public var pluginOrder: [PluginID] {
         get {
             var order = legacyPluginOrder
@@ -121,12 +124,14 @@ public struct Preferences: Codable, Equatable, Sendable {
             order.restore(.moleCleanup, at: moleCleanupOrderIndex)
             order.restore(.githubContributions, at: githubContributionsOrderIndex)
             order.restore(.antigravity, at: antigravityOrderIndex)
+            order.restore(.imageHost, at: imageHostOrderIndex)
             return order
         }
         set {
             // 每个位置相对于加入该模块时的数组。提取与还原顺序相反，兼容已发行的字段。
             var order = newValue
             antigravityOrderIndex = order.extractPosition(of: .antigravity)
+            imageHostOrderIndex = order.extractPosition(of: .imageHost)
             githubContributionsOrderIndex = order.extractPosition(of: .githubContributions)
             moleCleanupOrderIndex = order.extractPosition(of: .moleCleanup)
             missionControlCloseOrderIndex = order.extractPosition(of: .missionControlClose)
@@ -145,6 +150,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         case missionControlCloseOrderIndex
         case weatherEnabled, marketsEnabled, weatherCity, githubContributionsEnabled, githubContributionsOrderIndex
         case antigravityEnabled, antigravityOrderIndex, antigravity
+        case imageHostEnabled, imageHostOrderIndex
         case moleCleanupEnabled, moleCleanupOrderIndex, moleKeepTrash, moleProjectRoots
         case coverArchiveEnabled, openListEnabled
     }
@@ -166,6 +172,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         marketsEnabled = try values.decodeIfPresent(Bool.self, forKey: .marketsEnabled) ?? false
         githubContributionsEnabled = try values.decodeIfPresent(Bool.self, forKey: .githubContributionsEnabled) ?? false
         antigravityEnabled = try values.decodeIfPresent(Bool.self, forKey: .antigravityEnabled) ?? false
+        imageHostEnabled = try values.decodeIfPresent(Bool.self, forKey: .imageHostEnabled) ?? false
         coverArchiveEnabled = try values.decodeIfPresent(Bool.self, forKey: .coverArchiveEnabled) ?? false
         openListEnabled = try values.decodeIfPresent(Bool.self, forKey: .openListEnabled) ?? false
         moleCleanupEnabled = try values.decodeIfPresent(Bool.self, forKey: .moleCleanupEnabled) ?? false
@@ -189,6 +196,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             (.moleCleanup, .moleCleanupOrderIndex),
             (.githubContributions, .githubContributionsOrderIndex),
             (.antigravity, .antigravityOrderIndex),
+            (.imageHost, .imageHostOrderIndex),
         ] {
             if let index = try values.decodeIfPresent(Int.self, forKey: key) {
                 order.removeAll { $0 == id }
@@ -199,7 +207,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     }
 
     fileprivate func repairingLegacyPluginFields(in data: Data) throws -> [String: Any]? {
-        let separateOrder = Self.addedIn07.union([.githubContributions, .antigravity])
+        let separateOrder = Self.addedIn07.union([.githubContributions, .antigravity, .imageHost])
         guard !separateOrder.isDisjoint(with: pluginOrder) || !additionalDisabledPlugins.isEmpty,
             var json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
@@ -214,6 +222,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             json["moleCleanupOrderIndex"] = moleCleanupOrderIndex
             json["githubContributionsOrderIndex"] = githubContributionsOrderIndex
             json["antigravityOrderIndex"] = antigravityOrderIndex
+            json["imageHostOrderIndex"] = imageHostOrderIndex
         }
         if fixDisabled {
             json["disabledPlugins"] = legacyDisabledPlugins.map(\.rawValue).sorted()

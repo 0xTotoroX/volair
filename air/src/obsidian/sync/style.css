@@ -1,0 +1,139 @@
+.air-sync .setting-item {
+  flex-wrap: wrap;
+  gap: var(--size-4-3);
+}
+.air-sync .setting-item-info {
+  flex: 1 1 14em;
+  margin-inline-end: 0;
+  overflow-wrap: anywhere;
+}
+.air-sync .setting-item-control {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+.modal.air-merge-modal {
+  width: min(940px, 95vw);
+  max-width: 95vw;
+  max-height: 91vh;
+}
+.air-merge-modal .modal-content { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.air-merge {
+  display: grid;
+  grid-template-columns: minmax(155px, 24%) minmax(0, 1fr);
+  gap: 20px;
+  min-height: 180px;
+  flex: 1 1 auto;
+  margin-block: 8px;
+}
+.air-merge nav, .air-merge-main { min-width: 0; overflow: auto; padding: 2px; }
+.air-merge nav { border-inline-end: 1px solid var(--background-modifier-border); padding-inline-end: 12px; }
+.air-merge nav strong { display: block; margin: 4px 8px 14px; }
+.air-merge button.air-merge-file {
+  width: 100%; min-height: 36px; height: auto; text-align: start;
+  padding: 8px; background: transparent; box-shadow: none;
+  justify-content: space-between; gap: 12px; white-space: normal;
+}
+.air-merge-file span:first-child, .air-merge-bar strong { overflow-wrap: anywhere; }
+.air-merge-file span:last-child { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.air-merge button.air-merge-file:hover { background: var(--background-modifier-hover); }
+.air-merge button[aria-current="true"], .air-merge button[aria-pressed="true"] {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+}
+.air-merge-bar, .air-merge-options, .air-merge-pager, .air-merge-footer {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+.air-merge-bar { justify-content: space-between; }
+.air-merge-pager { margin-block: 16px; color: var(--text-muted); }
+.air-merge-context, .air-merge pre.air-merge-text {
+  font: inherit; font-size: var(--font-ui-medium); line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  -webkit-user-select: text; margin: 10px 0; padding: 0; background: none;
+}
+.air-merge-context { color: var(--text-muted); }
+.air-merge-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.air-merge-side { display: flex; flex-direction: column; align-items: flex-start; min-width: 0;
+  border-radius: var(--radius-m); padding: 14px; background: var(--background-secondary); }
+.air-merge-side .air-merge-text { width: 100%; flex-grow: 1; }
+.air-merge-main details { margin-top: 14px; }
+.air-merge-main summary { cursor: pointer; color: var(--text-muted); }
+.air-merge-options, .air-merge-result { margin-block: 16px; }
+.air-merge-result strong { color: var(--text-success); }
+.air-merge-main textarea { display: block; width: 100%; min-height: 100px; resize: vertical; margin-bottom: 8px; }
+.air-merge-error { color: var(--text-error); margin-block: 8px; }
+.air-merge-error:empty { display: none; }
+.air-merge-footer { padding-top: 16px; border-top: 1px solid var(--background-modifier-border); }
+.air-merge-footer span { color: var(--text-muted); margin-inline-end: auto; }
+@media (max-width: 730px) {
+  .air-merge { display: flex; flex-direction: column; gap: 10px; }
+  .air-merge nav { max-height: 120px; border: 0; padding-inline-end: 0; flex-shrink: 0; }
+  .air-merge nav strong { margin-bottom: 4px; }
+  .air-merge-pair { grid-template-columns: minmax(0, 1fr); }
+}
+.air-merge .air-merge-text mark {
+  color: var(--text-normal);
+  background-color: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+  font-weight: 600;
+  border-radius: 3px;
+}
+
+/* 同一轮廓贯穿设置、提醒、窗口标题和底栏。同步时只有末端节点改变明度。 */
+.air-git-icon { display: inline-flex; align-items: center; flex: none; }
+.air-git-icon svg { width: 20px; height: 20px; }
+.air-git-title { display: flex; align-items: center; gap: 8px; }
+.air-git-title .air-git-icon { color: var(--text-muted); }
+.status-bar-item.air-git-status { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.air-git-status .air-git-icon svg { width: 16px; height: 16px; }
+.air-git-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.air-git-status:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .air-git-running .air-git-icon circle:last-child { animation: air-git-pulse 1.2s ease-in-out infinite; }
+  @keyframes air-git-pulse { 50% { opacity: .28; } }
+}
+.status-bar-item.air-git-warning { color: var(--text-warning); }
+.status-bar-item.air-git-blocked { color: var(--text-error); }
+.notice.air-git-message {
+  width: min(358px, calc(100vw - 36px));
+  max-width: none;
+  align-self: flex-end;
+  cursor: default;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  box-shadow: none;
+  padding: 0;
+}
+.air-git-message .notice-message { width: 100%; }
+.air-git-alert {
+  width: 100%;
+  padding: 16px 16px 10px;
+  text-align: start;
+  font: var(--font-ui-medium)/1.55 var(--font-interface);
+  overflow-wrap: anywhere;
+}
+.air-git-heading, .air-git-actions { display: flex; align-items: center; gap: 10px; }
+.air-git-heading { font-size: var(--font-ui-large); }
+.air-git-heading .air-git-icon { color: var(--text-warning); }
+.air-git-body { margin: 6px 0 12px 30px; color: var(--text-normal); }
+.air-git-actions { justify-content: flex-end; flex-wrap: wrap; }
+.air-git-actions button {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-medium);
+  padding: 5px 9px;
+}
+.air-git-actions button.air-git-primary { color: var(--text-accent); font-weight: 600; }
+.air-git-actions button:hover { background: var(--background-modifier-hover); box-shadow: none; }
+.air-git-actions button:focus-visible { outline: 2px solid var(--interactive-accent); }
+.air-sync-history { padding-block: 12px; color: var(--text-muted); }
+.air-sync-history summary { cursor: pointer; color: var(--text-normal); }
+.air-sync-history div { margin-block-start: 6px; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .air-git-body { margin-inline-start: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .air-git-alert { animation: air-git-enter 160ms ease-out; }
+  @keyframes air-git-enter { from { transform: translateY(-4px); opacity: 0; } }
+}
