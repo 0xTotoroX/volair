@@ -6,7 +6,7 @@
 
 ## GitHub 图标
 
-信息页用于标识 GitHub 集成的图标来自 [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)。完整 MIT 许可见 [LICENSES/Octicons-MIT.txt](LICENSES/Octicons-MIT.txt)，随应用分发。
+GitHub 贡献的静止图标与触手动效基于 [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)。完整 MIT 许可见 [LICENSES/Octicons-MIT.txt](LICENSES/Octicons-MIT.txt)，随应用分发。
 
 ## 随应用分发的框架
 

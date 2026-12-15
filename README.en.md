@@ -17,7 +17,7 @@
 
 ## Features
 
-Switch between Information, Tasks, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Enable Tasks to open your lists directly from its tab. Built with SwiftUI and AppKit, Volair supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
+Switch between Information, Tasks, Tools, and System by clicking a tab, scrolling a mouse wheel horizontally, or swiping sideways with two fingers on a trackpad. Toggle and reorder modules under `功能模块…` in the top-right menu. Click the pin beside an enabled module to add a shortcut to the right of the main menu bar icon. You can also choose to show the unattended authorization status only for issues and upcoming expiration. Enable Tasks to open your lists directly from its tab. Built with SwiftUI and AppKit, Volair supports system Liquid Glass on macOS 26+. Optional weather and market modules fetch their own data and require no account.
 
 ### Built-in modules
 
@@ -26,8 +26,8 @@ Switch between Information, Tasks, Tools, and System by clicking a tab, scrollin
 | System | Input sources | Switch or lock system input sources quickly, or drag rows to set automatic selection priorities. |
 | System | Audio devices | Manage microphone and playback device priorities and locks independently, with automatic fallback on disconnect and restore on reconnect; supported wireless receivers qualify only when a transmitter connects. |
 | System | Fan control | Switch across Automatic, Balanced, Enhanced, and Custom profiles with smoothed temperature curves, fixed speeds, and automatic restore on startup and wake. |
-| Information | Time comparison | See both time zones in one row. Expand to edit dates or compare times with a slider that accounts for daylight saving. |
-| System | Quick Shutdown | Quit selected apps before shutting down or restarting, with a cancellable 10-second countdown, search, exclusion list, and force quit toggle. |
+| Information | Time comparison | See both time zones in one row. Drag a shared cursor across two aligned time bands, or edit a date and time directly. The scale accounts for daylight saving. |
+| System | Quick Shutdown | Choose Shut Down, Restart, or Quit Apps Only. All three share the cancellable 10-second countdown, app selection and force quit setting. Quit Apps Only leaves unselected apps running and preserves window restoration settings. |
 | System | Unattended Authorization | Choose which requests to handle. After a restart, an active session resumes with its original deadline once existing permissions and local credentials are verified. |
 | System | Keep Awake | Keep the idle display awake. Volair remembers the switch when it relaunches. You can still lock your Mac manually. |
 
@@ -40,13 +40,15 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Weather | Shows current conditions in a selected city. Expand to see today's temperature range and the observation time from Open-Meteo. |
 | Markets | Expand to see the Nasdaq-100, Bitcoin in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
 | GitHub Contributions | See the past year's contribution count and calendar in Information. Uses the account already signed in to your local GitHub CLI. Enable it under `功能模块…`. |
+| Agent quotas | Expand to see remaining quotas and a countdown for each window with a known reset time. Antigravity verifies the account and aligns both model groups by period. Previous readings stay hidden when the account cannot be confirmed. |
 | Antigravity | Use Add to sign in to each account once with the official `agy` CLI. Then click an email to switch the desktop app and new CLI sessions, and see five-hour and weekly Gemini and Claude / GPT quotas. Desktop account verification uses Accessibility permission. |
-| Tasks | View lists in the Project group in Apple Reminders. Use the plus beside a list to add a task, click its title to rename it, or click its circle to complete it. On first use, choose Open Connector from Tasks to set up the bundled connector. |
+| Image hosting | Upload from the clipboard or a file, check pending jobs, and optionally archive originals in Eagle. Anyone with the URL can view images published to Cloudflare R2. Review the [destination and paste settings](air/images.md) before enabling uploads. |
+| Tasks | Browse every Apple Reminders group, ungrouped list and section. Click a name to edit, double-click to open, or click the circle to complete. Drop on a parent or list to move. Tab indents and Shift+Tab outdents. Right-click to copy, cut, paste, undo or paste an image. Choose Open Connector on first use. Native subtasks, ordering and images require Connector 1.4.0 or later. |
 | Screenshot & Translation | Trigger window-snapping screen capture by hotkey, annotate with rectangles, arrows, or freehand ink, copy offline OCR text, translate in place via macOS Translation or a custom OpenAI-compatible endpoint, and pin scalable translucent stickers. |
 | Window Drag | Grant Volair Accessibility access, then hold Option and drag inside a movable window with the left mouse button. Choose a different modifier under More → Shortcuts. |
 | Close windows in Mission Control | Hover over a window thumbnail and click × to close it. Requires Accessibility permission. The app handles its own unsaved documents. |
 | System cleanup | Run the default cleanup from an installed Mole CLI. The job continues with the panel closed and reports the space reclaimed. |
-| Xiaomi Remote | Place the built `VorsmateRemote.app` beside `Vorsmate.app` to map RC003 buttons to per-app shortcuts, gestures, and hold-to-repeat, with voice input via MiRemoteV 2ch. |
+| Xiaomi Remote | Place the built `VorsmateRemote.app` beside `Vorsmate.app` to map RC003 buttons to per-app shortcuts, gestures, and hold-to-repeat, with voice input via MiRemoteV 2ch. Use the directional keys and OK to navigate settings while the panel is open. Closing the panel restores the original mappings. |
 | Save Cover | Save the original artwork of the playing or selected Apple Music track to Eagle with metadata and duplicate detection. Open Eagle and allow Volair to access Music. |
 | OpenList | Mount or stop drives, open your OpenList site, or manage rclone from Tools. Requires a [local connector](docs/tool-integrations.md). |
 
@@ -108,7 +110,7 @@ Release outputs go to `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md#本地开�
 - [Xiaomi Remote setup (Chinese)](docs/remote.md)
 - [Local command-line interface (Chinese)](docs/cli.md)
 - [Update mechanism and publishing](docs/updates.md)
-- [Menu bar design notes (Chinese)](DESIGN.md)
+- [Volair design system (Chinese)](DESIGN.md) · [Air design subsystem (Chinese)](air/DESIGN.md)
 - [Air browser extension and Obsidian plugin (Chinese)](air/README.md)
 - [Shared Reminders Connector and `rem` command (Chinese)](docs/updates.md#提醒事项连接器)
 
