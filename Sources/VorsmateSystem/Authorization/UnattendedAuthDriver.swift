@@ -1,6 +1,6 @@
 // [INPUT]: UnattendedAuthAX 辅助功能 / 验签工具、NSWorkspace 与锁屏/唤醒通知。
-// [OUTPUT]: 授权弹窗模型、原生窗口去重、隐私与保护审阅的事件监听、获准处理和失败诊断。
-// [POS]: VorsmateSystem 无人值守授权驱动核心；已有弹窗和未匹配请求仅保留本人确认或忽略，受阻绝不伪装已批准。
+// [OUTPUT]: 授权弹窗模型、原生窗口去重、计划今晚更新、隐私与保护审阅的事件监听、获准处理和失败诊断。
+// [POS]: VorsmateSystem 无人值守授权驱动核心；已有弹窗遵循用户选项，未匹配请求留给本人或忽略，受阻绝不伪装已批准。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import ApplicationServices
@@ -155,7 +155,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         "AKAuthorizationRemoteViewService",
     ]
     private nonisolated static let privacyExtensionID = "com.apple.settings.PrivacySecurity.extension"
-    private nonisolated static let systemSettingsID = "com.apple.systempreferences"
+    private nonisolated static let systemSettingsID = SoftwareUpdateAuthorization.settingsID
     private nonisolated static let appPermissionHostBundleIDs: Set<String> = [
         "com.apple.UserNotificationCenter",
         "com.apple.tcc.AuthorizationPromptService",
@@ -184,6 +184,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         let identity: DialogIdentity
         let category: UnattendedAuthDialogCategory
         let fallbackPasswordField: AXUIElement?
+        let softwareUpdate: SoftwareUpdateAuthorization?
         var window: AXUIElement { identity.window }
     }
 
@@ -195,6 +196,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         var fallbackName = "密码与通行密钥"
         var category: UnattendedAuthDialogCategory = .credentialAndAppAuth
         var fallbackPasswordField: AXUIElement?
+        var softwareUpdate: SoftwareUpdateAuthorization?
     }
 
     public enum WindowPresence: Equatable, Sendable {
@@ -357,6 +359,31 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
 
         if let unavailable = checkWindowPresentOrStop(tracked) { return unavailable }
+
+        if let request = tracked.softwareUpdate {
+            return await SoftwareUpdateAuthorization.submit(
+                validate: {
+                    if let stop = self.checkSubmissionAllowed(monitoringID: capturedMonitoringID, deadline: deadline) {
+                        return stop
+                    }
+                    guard stillAllowed(), !self.isScreenCurrentlyLocked(),
+                        self.checkWindowPresentOrStop(tracked) == nil, request.isCurrent(in: tracked.window)
+                    else { return .leftForUser(reason: "软件更新请求或授权条件已变化，请本人确认") }
+                    return nil
+                },
+                writeOnce: {
+                    UnattendedAuthAX.isEnabled(request.field)
+                        && AXUIElementSetAttributeValue(
+                            request.field, kAXValueAttribute as CFString, password as CFTypeRef)
+                            == .success
+                },
+                ready: { UnattendedAuthAX.isEnabled(request.confirm) },
+                pressOnce: { AXUIElementPerformAction(request.confirm, kAXPressAction as CFString) == .success },
+                verify: {
+                    await self.verifyDialogDismissed(
+                        tracked, monitoringID: capturedMonitoringID, approvedDetail: "已提交今晚更新授权，弹窗已关闭")
+                })
+        }
 
         if tracked.category == .appPermissions {
             return await approveAppPermissionDialog(
@@ -913,7 +940,7 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             if report(
                 window: snapshot.window, pid: snapshot.pid, fallbackName: snapshot.fallbackName,
                 category: snapshot.category, isExisting: isExisting, inspected: snapshot.inspected,
-                fallbackPasswordField: snapshot.fallbackPasswordField)
+                fallbackPasswordField: snapshot.fallbackPasswordField, softwareUpdate: snapshot.softwareUpdate)
             {
                 reported = true
             }
@@ -954,6 +981,14 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                         Self.isVerifiedAppleProcess(pid: candidatePID)
                     else { continue }
                     if role == kAXSheetRole,
+                        let request = SoftwareUpdateAuthorization.inspect(
+                            sheet: candidate, dialog: inspected)
+                    {
+                        windows.append(
+                            EmbeddedAuthWindow(
+                                pid: candidatePID, window: candidate, inspected: inspected, fallbackName: "软件更新",
+                                softwareUpdate: request))
+                    } else if role == kAXSheetRole,
                         UnattendedAuthAX.matchesProtectionDialog(
                             texts: inspected.texts, buttonTitles: inspected.buttonTitles)
                     {
@@ -974,7 +1009,8 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 }
             }
         }
-        return windows.filter { $0.category == .systemProtectionOverride }
+        return windows.filter { $0.softwareUpdate != nil }
+            + windows.filter { $0.category == .systemProtectionOverride }
             + windows.filter { $0.category == .privacySettings }
     }
 
@@ -1354,7 +1390,8 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         isExisting: Bool,
         inspected: UnattendedAuthInspectedDialog,
         fallbackPasswordField: AXUIElement? = nil,
-        manualReason: String? = nil
+        manualReason: String? = nil,
+        softwareUpdate: SoftwareUpdateAuthorization? = nil
     ) -> Bool {
         guard monitoring, let onDialog else { return false }
         let hasPassword = inspected.passwordField != nil
@@ -1434,7 +1471,8 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 pid: pid,
                 identity: identity,
                 category: effectiveCategory,
-                fallbackPasswordField: fallbackPasswordField
+                fallbackPasswordField: fallbackPasswordField,
+                softwareUpdate: softwareUpdate
             )
         }
         let detected = DetectedAuthDialog(

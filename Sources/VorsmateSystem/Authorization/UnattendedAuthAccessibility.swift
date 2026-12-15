@@ -1,6 +1,6 @@
 // [INPUT]: ApplicationServices 辅助功能元素、CoreGraphics 键盘事件与 Security 代码签名核验。
-// [OUTPUT]: Apple 进程验签、授权弹窗遍历、隐私及保护审阅请求识别、窗口存活判定与密码提交辅助函数。
-// [POS]: VorsmateSystem 无人值守授权底层 AX / 签名工具；仅供 SystemUnattendedAuthDriver 调用，不读取密码框内容。
+// [OUTPUT]: Apple 进程验签、授权弹窗遍历、安全输入框计数与具名确认按钮、隐私及保护审阅请求识别、窗口存活判定与密码提交辅助函数。
+// [POS]: VorsmateSystem 无人值守授权底层 AX / 签名工具；仅供无人值守授权驱动和专用规则调用，不读取密码框内容。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
 import ApplicationServices
@@ -12,6 +12,8 @@ struct UnattendedAuthInspectedDialog {
     let texts: [String]
     let buttonTitles: [String]
     let passwordField: AXUIElement?
+    let secureFieldCount: Int
+    let explicitOKButton: AXUIElement?
     let approveButton: AXUIElement?
     let permissionApproveButton: AXUIElement?
     let usePasswordButton: AXUIElement?
@@ -139,6 +141,9 @@ enum UnattendedAuthAX {
         var texts: [String] = []
         var rawButtonTitles: [String] = []
         var passwordField: AXUIElement?
+        var secureFieldCount = 0
+        var buttonCount = 0
+        var explicitOKButton: AXUIElement?
         var approveButton: AXUIElement? = copyElementAttribute(window, kAXDefaultButtonAttribute)
         var primaryPermissionApproveButton: AXUIElement?
         var fallbackPermissionApproveButton: AXUIElement?
@@ -168,9 +173,12 @@ enum UnattendedAuthAX {
                 }
             } else if role == kAXTextFieldRole && subrole == kAXSecureTextFieldSubrole {
                 // 绝不读取密码框内容，只记录控件引用。
+                secureFieldCount += 1
                 if passwordField == nil { passwordField = node }
             } else if role == kAXButtonRole {
                 let title = buttonTitle(for: node)
+                buttonCount += 1
+                if title == "好" || title == "OK" { explicitOKButton = node }
                 if !title.isEmpty {
                     rawButtonTitles.append(title)
                 }
@@ -210,6 +218,9 @@ enum UnattendedAuthAX {
             texts: deduplicatePreservingOrder(texts),
             buttonTitles: deduplicatePreservingOrder(rawButtonTitles),
             passwordField: passwordField,
+            secureFieldCount: secureFieldCount,
+            // 其他规则使用去重标题，更新请求必须保留原始按钮数量，拒绝重复和无标题按钮。
+            explicitOKButton: buttonCount == 2 ? explicitOKButton : nil,
             approveButton: approveButton,
             permissionApproveButton: primaryPermissionApproveButton ?? fallbackPermissionApproveButton,
             usePasswordButton: usePasswordButton,

@@ -45,7 +45,7 @@
 
 - **隐私与安全**：系统设置「隐私与安全」内嵌权限修改弹层（`com.apple.settings.PrivacySecurity.extension` / `com.apple.systempreferences`），包括完全磁盘访问权限移除和「文件与文件夹」设置解锁。
 - **软件权限许可**：应用申请访问提醒事项、日历、通讯录、照片、文件夹等隐私权限时弹出的无密码“不允许 / 允许”系统许可弹窗（仅处理经 `anchor apple` 验签的 `com.apple.UserNotificationCenter`、`com.apple.tcc.AuthorizationPromptService` 或系统代理窗口；必须同时具备显式允许按钮与拒绝/取消按钮且文本匹配权限请求句式，排除 Gatekeeper / 恶意软件拦截弹窗，绝不回退 `kAXDefaultButtonAttribute` 也绝不模拟移动或点击系统鼠标，仅通过 `AXPress` 触发并做关闭复核）。
-- **密码与通行密钥**：浏览器或应用内嵌的通行密钥、Apple 密码与账号授权弹层（仅在输入或切换控件经 `anchor apple` 验证属于 `AuthenticationServices.Helper`、`AuthenticationServicesAgent`、`LocalAuthenticationRemoteService` 或 `AKAuthorizationRemoteViewService` 等 Apple 授权服务时才提交，绝不向普通应用或浏览器自身输入框写入密码）。
+- **密码与通行密钥**：浏览器或应用内嵌的通行密钥、Apple 密码与账号授权弹层（仅在输入或切换控件经 `anchor apple` 验证属于 `AuthenticationServices.Helper`、`AuthenticationServicesAgent`、`LocalAuthenticationRemoteService` 或 `AKAuthorizationRemoteViewService` 等 Apple 授权服务时才提交，绝不向普通应用或浏览器自身输入框写入密码）。同一开关也控制下方的[计划今晚更新](#计划今晚更新)。
 - **系统与应用保护覆盖**：默认关闭，升级旧配置时也须单独开启。仅尝试处理经 Apple 验签且具备已知系统入口或完整审阅结构的请求。依次通过原生按钮处理审阅，待 macOS 启用最终允许按钮后提交。系统在同一弹层内继续要求解锁时，仍验证密码框和按钮的系统进程身份。
 - **已弹出的请求**：开启无人值守授权前屏幕上已出现的授权弹窗。
 
@@ -61,6 +61,14 @@
 | --- | --- | --- |
 | 会话 | `id`、`startedAt`、`endedAt`、`deadline`、`stopReason`、`events` | 起止时间、可选截止时间、停止原因（手动关闭 / 到达截止时间 / 密码失效 / 密码已删除 / 模块已停用 / 应用退出）与该会话下的弹窗记录 |
 | 弹窗事件 | `id`、`timestamp`、`source`、`summary`、`outcome`、`detail` | 出现时间、请求来源、脱敏且限长 140 字符的公开提示摘要、处理结果（已自动批准 / 自动批准受阻，保留本人确认 / 保留本人确认 / 密码失效，已自动关闭）与具体说明 |
+
+### 计划今晚更新
+
+仅处理用户在 macOS「系统设置 → 软件更新」选择计划今晚更新后出现的中英文密码弹窗。受「密码与通行密钥」控制，开启前已出现的弹窗还受「已弹出的请求」控制。Volair 不发起更新，不选择安装时间。收到确认后，macOS 可能在夜间重启。
+
+系统设置必须提供同一张弹层和明确的「好 / 取消」按钮，唯一安全输入框须属于 `com.apple.Software-Update-Settings.extension`，两边都须通过 Apple 验签。写入和确认前分别核对原请求与控件，任一步失败都交给本人，不模拟键盘或重复提交。此规则不适用于立即安装、应用或移除后台安全改进。
+
+活动记录中的「软件更新」只说明授权处理结果。是否排定、下载或安装，分别以系统设置显示和 macOS 的更新记录为准。
 
 ## 验证范围与已知边界
 

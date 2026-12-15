@@ -508,7 +508,7 @@ struct UnattendedAuthView: View {
                     )
                     approvalOptionRow(
                         "密码与通行密钥",
-                        hint: "通行密钥、Apple 密码及应用内验证",
+                        hint: "通行密钥、Apple 密码、应用内验证及计划今晚更新 macOS",
                         key: \.approveCredentialAndAppAuth,
                         id: "credentialAndAppAuth"
                     )

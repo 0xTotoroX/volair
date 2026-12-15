@@ -11,6 +11,7 @@
 - Power/KeepAwakeController.swift：保存并恢复防锁屏开关，按模块生命周期管理亮屏断言和空闲活动，停用与退出时保留偏好。
 - Power/ShutdownController.swift：十秒倒计时、批量选择保存、开始时固定待退出进程、收起面板继续执行、取消后复位、强制退出有界回读与系统提交。
 - Power/ShutdownDriver.swift：常规应用枚举、退出前资格复核、温和退出与 SIGKILL 强制退出、原进程内核存活回读、CFPreferences 窗口恢复设置与 ByHost 列表清理、后台线程 System Events 动作与权限错误归类及纯内存预览。
+- Authorization/SoftwareUpdateAuthorization.swift：仅核验系统设置与软件更新扩展共同承载的「计划今晚更新」请求，提交前复核原控件，结果交给驱动确认。
 - Authorization/UnattendedAuthCredentials.swift：本机非同步钥匙串密码存储、OpenDirectory 本地口令核验及内存 / 固定值测试替身。
 - Authorization/UnattendedAuthAccessibility.swift：Apple 进程签名核验（`anchor apple`）、有界 AX 弹窗 / 嵌套弹层遍历、软件权限许可弹窗识别、焦点远程控件归属查询、窗口存活判定与受控键盘提交辅助函数。
 - Authorization/UnattendedAuthDriver.swift：无人值守授权事件监听（含系统管理员弹窗、隐私与安全、应用软件权限许可及通行密钥 / Apple 密码内嵌远程验证服务）、开启时补查、审批流程协调、控件所属进程验签与内存预览驱动。
