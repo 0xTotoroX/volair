@@ -139,8 +139,10 @@ struct PluginOrderManagerView: View {
             Text("菜单栏状态").font(.callout).foregroundStyle(.secondary)
             Spacer(minLength: 8)
             PanelChoiceMenu(title: "无人值守菜单栏状态", current: current.title) {
-                Picker("菜单栏状态", selection: Binding(get: { model.menuBar.unattended }, set: model.setUnattendedDisplay))
-                {
+                Picker(
+                    "菜单栏状态",
+                    selection: Binding(get: { model.menuBar.unattended }, set: { model.setUnattendedDisplay($0) })
+                ) {
                     ForEach(UnattendedDisplay.allCases) { mode in Text(mode.title).tag(mode) }
                 }
                 .pickerStyle(.inline)

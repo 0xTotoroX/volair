@@ -20,7 +20,7 @@ concurrency:
 jobs:
   validate:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,7 +32,8 @@ jobs:
       - name: Swift format
         run: xcrun swift-format lint --strict --recursive --configuration .swift-format Package.swift Sources Tests scripts/make-icon.swift scripts/verify-update.swift
       - name: Tests
-        run: swift test --explicit-target-dependency-import-check error
+        # AppKit tests share the main actor with the exhaustive module lifecycle checks.
+        run: swift test --no-parallel --explicit-target-dependency-import-check error
       - name: Build universal app with the latest stable Reminders Connector
         env:
           GH_TOKEN: ${{ github.token }}
