@@ -1,4 +1,4 @@
-# [INPUT]: Swift 源码、测试、格式配置与本地打包脚本。
+# [INPUT]: Swift 源码、测试、格式配置、打包脚本与只读发行查询凭据。
 # [OUTPUT]: macOS 构建与测试结果，不上传可分发应用或签名凭据。
 # [POS]: pull request / main 的只读验证入口。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -34,6 +34,8 @@ jobs:
       - name: Tests
         run: swift test --explicit-target-dependency-import-check error
       - name: Build universal app with the latest stable Reminders Connector
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/build.sh --universal
       - name: Packaged licenses
         run: |
@@ -41,4 +43,6 @@ jobs:
           cmp THIRD_PARTY_NOTICES.md dist/Vorsmate.app/Contents/Resources/License/THIRD_PARTY_NOTICES.md
           cmp LICENSES/macos-fan-control-MIT.txt dist/Vorsmate.app/Contents/Resources/License/LICENSES/macos-fan-control-MIT.txt
       - name: Package disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/package.sh
