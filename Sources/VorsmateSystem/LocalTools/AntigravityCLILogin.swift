@@ -55,7 +55,8 @@ package struct AntigravityCLILogin: Sendable {
         var env = ProcessInfo.processInfo.environment
         env["NO_COLOR"] = "1"
         env["LANG"] = "C"
-        let result = try await LocalToolProcess.run(executable, ["login", "--status"], environment: env, timeout: 10)
+        let result = try await LocalToolProcess.runCancellable(
+            executable, ["login", "--status"], environment: env, timeout: 10)
         try Task.checkCancellation()
         guard let account = verifiedAccount(from: result) else { throw AntigravityCLILoginError.unverified }
         return account

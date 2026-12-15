@@ -1,5 +1,5 @@
 // [INPUT]: AppKit 运行应用、Darwin 信号、CFPreferences 与固定系统动作回调。
-// [OUTPUT]: 可替换的关机驱动、真实应用温和与 SIGKILL 强制退出、内核回读和内存预览驱动。
+// [OUTPUT]: 只允许关机和重启进入系统电源回调的驱动、真实应用温和与 SIGKILL 强制退出、内核回读和内存预览驱动。
 // [POS]: 一键关机的系统边界；执行前再次核对进程身份，禁止任意命令或路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -84,9 +84,17 @@ public final class SystemShutdownDriver: ShutdownDriver {
         }
     }
     public func isRunning(_ app: RunningAppItem) -> Bool { !processes(app).isEmpty }
-    public func execute(_ action: ShutdownAction) async throws { try await systemAction(action) }
+    public func execute(_ action: ShutdownAction) async throws {
+        guard ShutdownAction.systemActions.contains(action) else { throw ShutdownFailure.message("此操作不涉及系统电源。") }
+        try await systemAction(action)
+    }
     public static func appleScript(_ action: ShutdownAction) async throws {
-        let command = action == .shutdown ? "shut down" : "restart"
+        let command: String
+        switch action {
+        case .shutdown: command = "shut down"
+        case .restart: command = "restart"
+        case .quitApps: throw ShutdownFailure.message("此操作不涉及系统电源。")
+        }
         let failure = await Task.detached(priority: .userInitiated) { () -> (Int?, String)? in
             var error: NSDictionary?
             let script = NSAppleScript(source: "tell application \"System Events\" to \(command)")

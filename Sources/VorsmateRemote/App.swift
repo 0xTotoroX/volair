@@ -1,5 +1,5 @@
 // [INPUT]: 宿主继承的控制管道，或显式的本地预览 / 验收入口。
-// [OUTPUT]: 可选插件进程，宿主管道断开后释放遥控器。
+// [OUTPUT]: 可选插件进程与面板按键回传，宿主管道断开后释放遥控器。
 // [POS]: 不注册登录项，不更改第三方偏好；裸开仅看预览。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -37,6 +37,11 @@ final class RemoteApp: NSObject, NSApplicationDelegate {
             guard HostIdentity.acceptsParent() else {
                 NSApp.terminate(nil)
                 return
+            }
+            if embeddedEditor {
+                monitor.onPanelKey = { [weak self] session, button in
+                    self?.reply(.panelKey(session: session, button: button))
+                }
             }
             if embeddedEditor && CommandLine.arguments.contains("--host-actions-v1") {
                 monitor.performHostAction = { action in
@@ -107,7 +112,10 @@ final class RemoteApp: NSObject, NSApplicationDelegate {
             }
             lastState = nil
             publishState()
+        case .navigatePanel(let session):
+            monitor.navigatePanel(observation == nil ? nil : session)
         case .stopObserving:
+            monitor.navigatePanel(nil)
             observation = nil
             lastState = nil
         case .inputPermission:

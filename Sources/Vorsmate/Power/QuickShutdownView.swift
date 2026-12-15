@@ -1,5 +1,5 @@
 // [INPUT]: ShutdownController 的应用清单、偏好与可取消执行状态。
-// [OUTPUT]: 系统总览的电源操作、倒计时及向下展开的应用选择和退出选项。
+// [OUTPUT]: 系统总览的关机、重启和仅退出软件、倒计时及向下展开的应用选择和退出选项。
 // [POS]: 系统分类的原地展开行，执行状态复用既有控制器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -42,7 +42,7 @@ struct ShutdownSummary: View {
                     Button("取消") {
                         controller.cancel()
                     }
-                    .accessibilityLabel("取消\(controller.pendingAction?.title ?? "")")
+                    .accessibilityLabel("取消\(controller.pendingAction?.verb ?? "")")
                     .accessibilityIdentifier("shutdown.summary.cancel")
                     .keyboardShortcut(.cancelAction)
                 } else if !controller.executing {
@@ -51,6 +51,10 @@ struct ShutdownSummary: View {
                             .accessibilityIdentifier("shutdown.summary.start")
                         Button("重启") { controller.start(.restart) }
                             .accessibilityIdentifier("shutdown.summary.restart")
+                        Divider()
+                        Button(ShutdownAction.quitApps.title) { controller.start(.quitApps) }
+                            .disabled(controller.appCount == 0)
+                            .accessibilityIdentifier("shutdown.summary.quitApps")
                     }
                     .accessibilityIdentifier("shutdown.summary.menu")
                 }
@@ -106,7 +110,8 @@ private struct QuickShutdownSettings: View {
                 withAnimation(reduceMotion ? nil : PanelMotion.disclosure) { options.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: options ? "chevron.down" : "chevron.right")
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(options ? 90 : 0))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -115,7 +120,7 @@ private struct QuickShutdownSettings: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelTitleButtonStyle())
             .accessibilityValue(options ? "已展开" : "已收起")
             .accessibilityIdentifier("shutdown.options")
             if options { settings }
@@ -136,8 +141,8 @@ private struct QuickShutdownSettings: View {
         let allSelected = !apps.isEmpty && apps.allSatisfy { !controller.policy.excludedBundleIDs.contains($0.id) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("提前退出").font(.headline)
-                    .help("未选的应用由系统在关机或重启时退出。")
+                Text("退出应用").font(.headline)
+                    .help("仅退出软件时，未选的应用继续运行。关机或重启时，系统仍会退出它们。")
                 Text("\(controller.appCount)/\(controller.apps.count)").monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel("已选 \(controller.appCount) 个，共 \(controller.apps.count) 个应用")
                 Spacer()
@@ -195,6 +200,8 @@ private struct QuickShutdownSettings: View {
                             Image(systemName: included ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 17, weight: .medium))
                                 .foregroundStyle(included ? Color.accentColor : Color.secondary)
+                                .contentTransition(.opacity)
+                                .animation(reduceMotion ? nil : PanelMotion.feedback, value: included)
                         }.frame(minHeight: 36).contentShape(Rectangle())
                         Group {
                             if busy {
@@ -222,7 +229,7 @@ private struct QuickShutdownSettings: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 12) {
             setting("强制退出应用", hint: "应用没有响应退出请求时强制结束。", key: \.forceCloseApps, id: "force")
-            setting("下次开机不恢复窗口", hint: "关闭后沿用 macOS 的窗口恢复设置。", key: \.disableReopenWindows, id: "windows")
+            setting("下次开机不恢复窗口", hint: "仅关机或重启时生效。关闭后沿用 macOS 的窗口恢复设置。", key: \.disableReopenWindows, id: "windows")
         }
         .disabled(busy)
     }
@@ -252,7 +259,7 @@ private struct QuickShutdownSettings: View {
     private var footer: some View {
         if let action = controller.pendingAction {
             if controller.canCancel {
-                Button("取消" + action.title) { controller.cancel() }
+                Button("取消" + action.verb) { controller.cancel() }
                     .buttonStyle(PanelCommandButtonStyle())
                     .accessibilityIdentifier("shutdown.cancel")
                     .frame(maxWidth: .infinity, alignment: .trailing)

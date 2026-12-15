@@ -1,5 +1,5 @@
 // [INPUT]: 应用已装配的模块、生命周期和模块本身的状态。
-// [OUTPUT]: 同一份登记提供启停、观察信号、可用性、分类指示和界面入口，待办登记提供一级页内容。
+// [OUTPUT]: 同一份登记提供启停、观察信号、可用性、分类指示和接收面板可见状态的界面入口，待办登记提供一级页内容，虚构账号只用于测试模式的额度展示。
 // [POS]: 面板应用的组合层；系统驱动与纯规则不依赖面板。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -88,7 +88,8 @@ extension AppModel {
                 indicator: { fan.error != nil || fan.snapshot.safetyPause != nil ? .error : .none },
                 row: { context in
                     FanView(
-                        model: fan, expanded: context.expanded, enablesHelperInstallation: enablesFanHelperInstallation)
+                        model: fan, expanded: context.expanded, panelVisible: context.panelVisible,
+                        enablesHelperInstallation: enablesFanHelperInstallation)
                 }),
             PanelPluginRegistration(
                 plugin: BuiltinPlugin(
@@ -208,6 +209,17 @@ extension AppModel {
                         if preview { return GitHubContributionsClient.preview() }
                         return try await GitHubContributionsClient.read()
                     }
+                }),
+            PanelPluginRegistration(
+                plugin: BuiltinPlugin(id: .agentQuota, deactivate: { [agentQuotaFeed] in agentQuotaFeed.clear() }),
+                row: { [weak self, preview, agentQuotaFeed] context in
+                    AgentQuotaSection(
+                        feed: agentQuotaFeed, preview: preview,
+                        previewEmail: preview ? self?.antigravity.currentCLIEmail ?? "alpha@example.com" : nil,
+                        visible: context.panelVisible,
+                        expanded: context.expanded,
+                        hidden: self?.hiddenAgentQuotaSources ?? [],
+                        setVisible: { [weak self] in self?.setQuotaSource($0, visible: $1) })
                 }),
             missionControlClose.registration,
             coverArchive.registration,

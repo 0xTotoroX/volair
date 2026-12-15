@@ -1,13 +1,15 @@
 // [INPUT]: 用户选择的城市、Open-Meteo、Nasdaq、CoinGecko 与 ExchangeRate-API 的 HTTPS 响应。
-// [OUTPUT]: 当前天气、当日温度范围，以及按来源时间标记的三项行情。
-// [POS]: Vos 工具页的网络读取层，可注入传输替身。
+// [OUTPUT]: 当前天气、观测地昼夜、当日温度范围，以及标注来源时间的纳斯达克 100、比特币美元价格和美元兑人民币行情。
+// [POS]: Volair 信息页的网络读取层，可注入传输替身。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import VorsmateCore
 
-public struct WeatherReading: Sendable {
+public struct WeatherReading: Equatable, Sendable {
     public let temperature: Double
     public let condition: String
+    public let weatherCode: Int
+    public let daylight: Bool?
     public let low: Double?
     public let high: Double?
     public let observedAt: Date
@@ -33,7 +35,7 @@ public enum MarketInstrument: CaseIterable, Sendable {
     }
 }
 
-public struct MarketQuote: Sendable {
+public struct MarketQuote: Equatable, Sendable {
     public let value: Double
     public let changePercent: Double?
     public let sourceTime: String
@@ -80,10 +82,12 @@ public struct WeatherMarketClient: Sendable {
             struct Current: Decodable {
                 let temperature: Double
                 let weatherCode: Int
+                let daylight: Int?
                 let time: TimeInterval
                 enum CodingKeys: String, CodingKey {
                     case temperature = "temperature_2m"
                     case weatherCode = "weather_code"
+                    case daylight = "is_day"
                     case time
                 }
             }
@@ -103,7 +107,7 @@ public struct WeatherMarketClient: Sendable {
             query: [
                 .init(name: "latitude", value: String(city.latitude)),
                 .init(name: "longitude", value: String(city.longitude)),
-                .init(name: "current", value: "temperature_2m,weather_code"),
+                .init(name: "current", value: "temperature_2m,weather_code,is_day"),
                 .init(name: "daily", value: "temperature_2m_min,temperature_2m_max"),
                 .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: "1"),
                 .init(name: "timeformat", value: "unixtime"),
@@ -111,6 +115,8 @@ public struct WeatherMarketClient: Sendable {
         return WeatherReading(
             temperature: forecast.current.temperature,
             condition: Self.condition(forecast.current.weatherCode),
+            weatherCode: forecast.current.weatherCode,
+            daylight: forecast.current.daylight.flatMap { [0: false, 1: true][$0] },
             low: forecast.daily?.low.first ?? nil,
             high: forecast.daily?.high.first ?? nil,
             observedAt: Date(timeIntervalSince1970: forecast.current.time))

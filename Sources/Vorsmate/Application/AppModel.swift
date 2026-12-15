@@ -1,5 +1,5 @@
 // [INPUT]: 系统驱动、PreferencesStore、SMAppService 与更新模型。
-// [OUTPUT]: 插件装配、配置与开关、iCloud 偏好回读、可见性分发、开发版与隔离预览和维护入口。
+// [OUTPUT]: 插件装配、本机菜单栏固定入口和显示偏好、行情内存采样上限、配置与开关、iCloud 偏好回读、可见性分发、开发版与隔离预览、跨插件登录变更时作废旧额度和维护入口。
 // [POS]: 应用组合入口；通过 PluginHost 控制各模块资源；关机先释放已授权助手再走系统事件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -12,6 +12,39 @@ import VorsmateSystem
 @MainActor
 final class AppModel: ObservableObject {
     let previewOptions: PreviewOptions
+    @Published private(set) var menuBar: MenuBarPreferences
+    @Published private(set) var pinnedPanel: PluginID?
+    private var panelReady = false
+    private var pinnedRefreshPending = false
+
+    var visiblePins: [PluginID] {
+        menuBar.pins.isEmpty ? [] : menuBar.visible(in: orderedEnabledPlugins)
+    }
+
+    func setPin(_ id: PluginID, pinned: Bool) {
+        guard !pinned || enabledPlugins.contains(id) else { return }
+        menuBar.setPin(id, pinned: pinned, defaults: preview ? nil : .standard)
+        if !pinned && pinnedPanel == id { showPin(nil) }
+    }
+
+    func setUnattendedDisplay(_ display: UnattendedDisplay) {
+        menuBar.setDisplay(display, defaults: preview ? nil : .standard)
+    }
+
+    func showPin(_ id: PluginID?) {
+        if let id, !visiblePins.contains(id) { return }
+        guard pinnedPanel != id else { return }
+        pinnedPanel = id
+        pinnedRefreshPending = id == .antigravity
+    }
+
+    // 菜单栏点入等同于主动打开列表。原生弹层就绪前不发请求。
+    func pinnedPanelAppeared() {
+        guard panelReady, panelVisible, pinnedRefreshPending, pinnedPanel == .antigravity else { return }
+        pinnedRefreshPending = false
+        antigravity.accountListOpened()
+    }
+
     var preview: Bool { previewOptions.enabled }
     let development: Bool
     let maintenance: Bool
@@ -100,8 +133,29 @@ final class AppModel: ObservableObject {
     let githubContributions = PanelFeed<GitHubContributionCalendar>(interval: .seconds(900))
     let marketFeeds = Dictionary(
         uniqueKeysWithValues: MarketInstrument.allCases.map { instrument in
-            (instrument, PanelFeed<MarketQuote>(interval: .seconds(instrument == .dollarYuan ? 3600 : 300)))
+            (
+                instrument,
+                PanelFeed<MarketQuote>(interval: .seconds(instrument == .dollarYuan ? 3600 : 300), historyLimit: 24)
+            )
         })
+    let agentQuotaFeed = AgentQuotaFeed()
+    var hiddenAgentQuotaSources: Set<String> { preferences.hiddenAgentQuotaSources }
+
+    func setQuotaSource(_ source: AgentQuotaSource, visible: Bool) {
+        do {
+            try save {
+                if visible {
+                    $0.hiddenAgentQuotaSources.remove(source.preferenceKey)
+                } else {
+                    $0.hiddenAgentQuotaSources.insert(source.preferenceKey)
+                }
+            }
+            if !visible { agentQuotaFeed.clear(source) }
+        } catch {
+            configurationError = error.localizedDescription
+        }
+    }
+
     var weatherCity: WeatherCity? { preferences.weatherCity }
 
     func selectWeatherCity(_ city: WeatherCity) {
@@ -134,6 +188,8 @@ final class AppModel: ObservableObject {
     lazy var openList = preview ? OpenListModel.preview() : OpenListModel()
     lazy var antigravity = AntigravityModel(
         preview: preview,
+        previewFailure: previewOptions.antigravityFailure,
+        loginChanged: { [agentQuotaFeed] in agentQuotaFeed.antigravityLoginChanged(changing: $0) },
         preferences: preferences.antigravity,
         history: preview ? nil : AntigravityQuotaHistory(defaults: .standard),
         sessionStore: preview ? nil : VolairGoogleSessionStore(),
@@ -179,6 +235,9 @@ final class AppModel: ObservableObject {
             if panelVisible {
                 observeChildModels()
             } else {
+                panelReady = false
+                showPin(nil)
+                agentQuotaFeed.hide()
                 childCancellables.removeAll()
                 plugins.panelDidChangeVisibility(false)
             }
@@ -197,6 +256,7 @@ final class AppModel: ObservableObject {
     init(previewOptions: PreviewOptions, development: Bool = false) {
         self.previewOptions = previewOptions
         let preview = previewOptions.enabled
+        menuBar = MenuBarPreferences(defaults: preview ? nil : .standard)
         self.development = development
         informationClient = preview ? .preview : WeatherMarketClient()
         self.canUseFanHelper = !development || FanServiceIdentity.teamID() != nil
@@ -294,7 +354,10 @@ final class AppModel: ObservableObject {
     func setPlugin(_ id: PluginID, enabled: Bool) {
         do {
             try plugins.setEnabled(enabled, for: id)
-            if !enabled { statusFeedback.clear(id) }
+            if !enabled {
+                if pinnedPanel == id { showPin(nil) }
+                statusFeedback.clear(id)
+            }
         } catch { configurationError = error.localizedDescription }
     }
 
@@ -369,6 +432,8 @@ final class AppModel: ObservableObject {
             }
         }
         plugins.panelDidChangeVisibility(true)
+        panelReady = true
+        pinnedPanelAppeared()
     }
     func stop() {
         cloudSync.stop()

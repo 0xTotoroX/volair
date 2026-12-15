@@ -1,5 +1,5 @@
 // [INPUT]: 只读诊断和可替换的 Typeless 应用操作。
-// [OUTPUT]: 快捷键页的检查摘要、诊断日志和按需恢复。
+// [OUTPUT]: 快捷键页的遥控器选择、检查摘要、诊断日志和按需恢复。
 // [POS]: 检查仅保存只读快照，恢复仍要明确确认；预览只使用内存。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -120,6 +120,7 @@ struct TypelessShortcutSettings: View {
                     Button("检查", action: model.check)
                         .buttonStyle(PanelCommandButtonStyle())
                         .accessibilityIdentifier("typeless.check")
+                        .panelTarget("typeless.check", action: model.check)
                 }
             }
             feedback
@@ -140,6 +141,7 @@ struct TypelessShortcutSettings: View {
                         Button("重新打开…", action: model.prepare)
                             .buttonStyle(PanelCommandButtonStyle())
                             .accessibilityIdentifier("typeless.prepare")
+                            .panelTarget("typeless.prepare", action: model.prepare)
                     }
                 }
             }
@@ -150,10 +152,14 @@ struct TypelessShortcutSettings: View {
                     .buttonStyle(PanelCommandButtonStyle())
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("typeless.cancel")
+                    .panelTarget("typeless.cancel", row: "typeless.choice", action: model.cancelConfirmation)
                 Spacer()
                 Button("确认重新打开") { Task { await model.confirm() } }
                     .buttonStyle(PanelCommandButtonStyle(tint: .accentColor))
                     .accessibilityIdentifier("typeless.confirm")
+                    .panelTarget("typeless.confirm", row: "typeless.choice", primary: false) {
+                        Task { await model.confirm() }
+                    }
             }
         case .exiting, .opening:
             ProgressView(model.phase == .exiting ? "正在等待 Typeless 退出" : "正在打开 Typeless")

@@ -123,6 +123,7 @@ struct UnattendedAuthView: View {
     let protectInteraction: (Bool) -> Void
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private enum DeadlineMode: Hashable {
         case none, duration, specificDate
 
@@ -474,7 +475,9 @@ struct UnattendedAuthView: View {
     private var approvalOptionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                optionsExpanded.toggle()
+                withAnimation(reduceMotion ? nil : PanelMotion.disclosure) {
+                    optionsExpanded.toggle()
+                }
             } label: {
                 HStack(spacing: 8) {
                     Text("自动批准选项")
@@ -483,13 +486,15 @@ struct UnattendedAuthView: View {
                     Text(controller.preferences.optionsSummaryText)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Image(systemName: optionsExpanded ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(optionsExpanded ? -180 : 0))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelTitleButtonStyle())
+            .accessibilityValue(optionsExpanded ? "已展开" : "已收起")
             .accessibilityIdentifier("unattendedAuth.optionsToggle")
 
             if optionsExpanded {

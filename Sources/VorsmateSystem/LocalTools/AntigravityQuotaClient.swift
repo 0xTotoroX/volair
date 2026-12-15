@@ -1,7 +1,8 @@
 // [INPUT]: 本机 Antigravity CLI (`agy usage --json`) 的结构化额度输出与可注入进程边界。
 // [OUTPUT]: 当前登录的纯结构化额度快照（不伪造账号或套餐身份）与结构化失败分类。
-// [POS]: VorsmateSystem/LocalTools 的只读额度适配器，依赖 LocalToolProcess 且不经过 shell。
+// [POS]: VorsmateSystem/LocalTools 的只读额度适配器，收到完整成功回包即返回，子进程自行收尾，不经过 shell。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import Darwin
 import Foundation
 
 package enum AntigravityAccountScope: Equatable, Sendable {
@@ -88,13 +89,12 @@ package struct AntigravityQuotaClient: Sendable {
 
     private let timeout: TimeInterval
     private let locateExecutable: LocateExecutable
-    private let run: Run
+    private let run: @Sendable (URL, [String: String], TimeInterval) async throws -> AntigravityQuotaSnapshot
 
     package init(timeout: TimeInterval = defaultTimeout) {
-        self.init(
-            timeout: timeout,
-            locateExecutable: { Self.resolveTrustedExecutable() },
-            run: LocalToolProcess.run)
+        self.timeout = timeout
+        locateExecutable = { Self.resolveTrustedExecutable() }
+        run = Self.readUsage
     }
 
     init(
@@ -104,7 +104,11 @@ package struct AntigravityQuotaClient: Sendable {
     ) {
         self.timeout = timeout
         self.locateExecutable = locateExecutable
-        self.run = run
+        self.run = { executable, environment, timeout in
+            let result = try await run(executable, ["usage", "--json"], environment, timeout)
+            guard result.status == 0 else { throw Self.classifyFailure(output: result.output) }
+            return try Self.decode(result.output)
+        }
     }
 
     package func read() async throws -> AntigravityQuotaSnapshot {
@@ -117,20 +121,65 @@ package struct AntigravityQuotaClient: Sendable {
         environment["NO_COLOR"] = "1"
         environment["TERM"] = "dumb"
 
-        let result: LocalToolResult
+        environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
         do {
-            result = try await run(executable, ["usage", "--json"], environment, timeout)
+            let result = try await run(executable, environment, timeout)
+            try Task.checkCancellation()
+            return result
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as AntigravityQuotaError {
+            throw error
         } catch {
             throw AntigravityQuotaError.unavailable
         }
-        try Task.checkCancellation()
+    }
 
-        guard result.status == 0 else {
-            throw Self.classifyFailure(output: result.output)
+    // agy 会在写完成功回包后继续收尾。只接受完整的 usage 结果，不能以首段输出判断成败。
+    static func readUsage(_ executable: URL, environment: [String: String], timeout: TimeInterval)
+        async throws -> AntigravityQuotaSnapshot
+    {
+        let child = Process()
+        let pipe = Pipe()
+        child.executableURL = executable
+        child.arguments = ["usage", "--json"]
+        child.environment = environment
+        child.standardInput = FileHandle.nullDevice
+        child.standardOutput = pipe
+        child.standardError = pipe
+        let reader = pipe.fileHandleForReading
+        let fd = reader.fileDescriptor
+        guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) == 0 else { throw AntigravityQuotaError.unavailable }
+        try child.run()
+        var completed = false
+        defer {
+            try? reader.close()
+            if child.isRunning {
+                if !completed { child.terminate() }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
+                    if child.isRunning { child.terminate() }
+                }
+            }
         }
-        return try Self.decode(result.output)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
+        var buffer = Data()
+        var bytes = [UInt8](repeating: 0, count: 8192)
+        while ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            let count = Darwin.read(fd, &bytes, bytes.count)
+            if count < 0 && (errno == EAGAIN || errno == EINTR) {
+                try await Task.sleep(for: .milliseconds(40))
+                continue
+            }
+            if count == 0 { return try decode(String(decoding: buffer, as: UTF8.self)) }
+            guard count > 0, buffer.count + count <= 1_048_576 else { break }
+            buffer.append(contentsOf: bytes.prefix(count))
+            if buffer.last == 10, let snapshot = try? decode(String(decoding: buffer, as: UTF8.self)) {
+                completed = true
+                return snapshot
+            }
+        }
+        throw AntigravityQuotaError.unavailable
     }
 
     static func trustedCandidateURLs(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {

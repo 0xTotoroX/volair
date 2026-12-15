@@ -4,8 +4,8 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
-public struct GitHubContributionCalendar: Sendable {
-    public struct Day: Decodable, Sendable {
+public struct GitHubContributionCalendar: Equatable, Sendable {
+    public struct Day: Decodable, Equatable, Sendable {
         public enum Level: String, Codable, CaseIterable, Sendable {
             case empty = "NONE"
             case low = "FIRST_QUARTILE"

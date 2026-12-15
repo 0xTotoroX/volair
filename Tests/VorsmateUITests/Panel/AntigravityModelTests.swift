@@ -1,5 +1,5 @@
 // [INPUT]: 内存预览选项、模块生命周期与完全离线的双账号 A/B 替身执行器。
-// [OUTPUT]: 登录、账号切换勾选、额度内外圈归属、预览隔离、单行刷新、历史读数和乱序响应的回归验证。
+// [OUTPUT]: 登录、账号切换勾选、额度内外圈归属、预览隔离、展开账号列表刷新与取消、单行刷新、历史读数和乱序响应的回归验证。
 // [POS]: 测试 Volair AntigravityModel，不启动 CLI、真实浏览器或桌面应用。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -687,4 +687,95 @@ func singleCLIWindowSurvivesReopen() throws {
             email: account.email, source: .cli, groups: groups, readAt: Date().addingTimeInterval(-1), freshness: .live)
     )
     #expect(history.restore(account).groups == groups)
+}
+
+@MainActor
+@Test("仅主动展开账号列表才更新当前 CLI 账号，收起取消，重新展开不接受旧回复")
+func antigravityQuotaFollowsDisclosure() async throws {
+    let a = try #require(AntigravityAccount(email: "first@example.com"))
+    let b = try #require(AntigravityAccount(email: "second@example.com"))
+    let current = SendableBox(a)
+    let calls = SendableBox(0)
+    let first = AsyncGate()
+    let cancelled = SendableBox(false)
+    let model = AntigravityModel(
+        preview: false, preferences: .init(accounts: [a, b]), readCLIAccount: { current.get() },
+        refreshWebAccount: { account, mode in
+            #expect(mode == .nativeOnly)
+            let attempt = calls.incrementAndGet()
+            if attempt == 1 {
+                await first.wait()
+                cancelled.set(Task.isCancelled)
+            }
+            return .init(
+                email: account.email, source: .cli,
+                groups: [
+                    .init(
+                        name: "Gemini Models",
+                        windows: [
+                            .init(name: "Weekly Limit Remaining", remainingFraction: Double(attempt) / 10)
+                        ])
+                ], readAt: .now, freshness: .live)
+        })
+    model.activate()
+    defer { model.deactivate() }
+    await waitUntil { model.currentCLIEmail == a.email }
+    #expect(calls.get() == 0)
+    model.panelDidChangeVisibility(true)
+    await Task.yield()
+    #expect(calls.get() == 0 && !model.webAccounts[0].refreshing)
+    model.accountListOpened()
+    #expect(model.checkingQuotaAccount)
+    await waitUntil { calls.get() == 1 }
+    #expect(!model.checkingQuotaAccount)
+    #expect(model.webAccounts.map(\.refreshing) == [true, false])
+    model.accountListClosed()
+    #expect(model.webAccounts.allSatisfy { !$0.refreshing })
+    model.accountListOpened()
+    await waitUntil { model.webAccounts[0].readAt != nil }
+    let row = model.webAccounts[0]
+    #expect(row.groups.first?.windows.first?.remainingFraction == 0.2)
+    await first.open()
+    await waitUntil { cancelled.get() }
+    #expect(cancelled.get() && calls.get() == 2)
+    model.panelDidChangeVisibility(false)
+    current.set(b)
+    model.panelDidChangeVisibility(true)
+    model.accountListOpened()
+    await waitUntil { model.webAccounts[1].readAt != nil }
+    #expect(model.webAccounts[0] == row)
+    #expect(model.webAccounts[1].groups.first?.windows.first?.remainingFraction == 0.3)
+    #expect(calls.get() == 3)
+}
+
+@MainActor
+@Test("展开账号列表时已有手动刷新，沿用原请求，收起不取消手动操作")
+func antigravityPanelPreservesManualRefresh() async throws {
+    let account = try #require(AntigravityAccount(email: "manual@example.com"))
+    let gate = AsyncGate()
+    let checks = SendableBox(0)
+    let model = AntigravityModel(
+        preview: false, preferences: .init(accounts: [account]), readCLIAccount: { account },
+        readDesktopAccount: {
+            _ = checks.incrementAndGet()
+            return account.email
+        },
+        refreshWebAccount: { _, mode in
+            #expect(mode == .nativeOrWeb)
+            await gate.wait()
+            #expect(!Task.isCancelled)
+            throw AntigravityQuotaError.unavailable
+        })
+    model.activate()
+    defer { model.deactivate() }
+    await waitUntil { checks.get() == 1 }
+    model.refreshWebAccount(email: account.email)
+    model.panelDidChangeVisibility(true)
+    model.accountListOpened()
+    await waitUntil { checks.get() == 2 }
+    model.panelDidChangeVisibility(false)
+    #expect(model.webAccounts[0].refreshing)
+    await gate.open()
+    await waitUntil { !model.webAccounts[0].refreshing }
+    #expect(model.webAccounts[0].error != nil)
 }

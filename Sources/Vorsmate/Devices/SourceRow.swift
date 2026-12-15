@@ -1,5 +1,5 @@
 // [INPUT]: 单个输入源的名称、就绪状态、真实选中项与目标位置。
-// [OUTPUT]: 原生行内容、轻微抬起与可中断的弹簧落位、辅助功能选择和排序。
+// [OUTPUT]: 原生行内容、回读后勾选反馈、轻微抬起与可中断的弹簧落位、辅助功能选择和排序。
 // [POS]: SourceListView 的纯展示单元，不保存配置、不访问系统设备。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -37,6 +37,7 @@ final class SourceRow: NSView {
         state.textColor = .secondaryLabelColor
         tick.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "当前使用")
         tick.contentTintColor = .controlAccentColor
+        tick.wantsLayer = true
         remove.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "移除离线项目")?
             .withSymbolConfiguration(.init(pointSize: PanelControlMetrics.fontSize, weight: .medium))
         remove.isBordered = false
@@ -65,7 +66,16 @@ final class SourceRow: NSView {
         name.stringValue = source.name
         name.textColor = online ? .labelColor : .secondaryLabelColor
         state.stringValue = online ? snapshot.availability[source.id]?.label ?? "" : "离线"
-        tick.isHidden = snapshot.selectedID != source.id
+        let selected = snapshot.selectedID == source.id
+        let appeared = tick.isHidden && selected
+        tick.isHidden = !selected
+        if appeared, window != nil, !reduceMotion {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.25
+            fade.toValue = 1
+            fade.duration = 0.14
+            tick.layer?.add(fade, forKey: "source-selected")
+        }
         remove.isHidden = online || lockedID == source.id
         setAccessibilityLabel("\(source.name)，优先级 \(index + 1)")
         setAccessibilityValue(tick.isHidden ? state.stringValue : "当前使用")

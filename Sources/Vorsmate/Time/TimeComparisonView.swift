@@ -1,5 +1,5 @@
 // [INPUT]: 面板可见状态、单项展开绑定、交互保护回调、系统时钟／时区变化与 TimeComparison。
-// [OUTPUT]: 两地时间摘要，原地展开双时钟、日期编辑、对比时区切换与当天滑杆，关闭面板恢复现在。
+// [OUTPUT]: 悬停时扫过表盘的单色图标、可用遥控器展开的两地时间摘要与同步指针表盘，原地展开双时钟、并排日期、对比时区切换与共享游标的双时区刻度，关闭面板恢复现在。
 // [POS]: 信息页复用标准摘要和单层内联卡片，按模块顺序展示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -11,6 +11,7 @@ struct TimeComparisonView: View {
     var protectInteraction: (Bool) -> Void = { _ in }
 
     @AppStorage("vorsmate.time.comparisonZone") private var comparisonZoneRaw = ComparisonZone.pacific.rawValue
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedDate: Date?
     @State private var editingRegion = ClockRegion.local
     @State private var localTimeZone = TimeZone.current
@@ -66,14 +67,29 @@ struct TimeComparisonView: View {
                 isExpanded.toggle()
             } label: {
                 PanelSummaryRow(
-                    title: PluginID.time.title, symbol: PluginID.time.symbol, status: status)
+                    title: PluginID.time.title, symbol: PluginID.time.symbol, status: status, accessoryWidth: 82
+                )
+                .environment(\.panelClockReading, value.local)
+                .overlay(alignment: .trailing) {
+                    if !isExpanded {
+                        HStack(spacing: 6) {
+                            ClockFace(time: value.local)
+                            ClockFace(time: value.pacific)
+                        }
+                        .padding(.trailing, horizontalPadding)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    }
+                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelTitleButtonStyle())
             .accessibilityLabel(PluginID.time.title)
             .accessibilityValue(
                 "\(accessibilityPrefix)当地 \(value.local.time)，\(comparisonZone.title) \(value.pacific.time)，\(value.dayLabel)，\(isExpanded ? "已展开" : "已收起")"
             )
             .accessibilityIdentifier("time.expand")
+            .panelTarget("time.expand") { isExpanded.toggle() }
 
             if isExpanded {
                 comparisonDetail(value, at: date)
@@ -113,24 +129,17 @@ struct TimeComparisonView: View {
                 }
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
+                .frame(minHeight: PanelControlMetrics.height)
+                .animation(reduceMotion ? nil : PanelMotion.feedback, value: selectedDate != nil)
 
                 dateEditor(region: editingRegion, date: date)
-                HStack(spacing: 10) {
-                    Image(systemName: "clock")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Slider(
-                        value: Binding(
-                            get: { day.minute(at: date) },
-                            set: { selectedDate = day.instant(at: $0) }
-                        ), in: 0...day.lastMinute
-                    )
-                    .accessibilityLabel("对齐\(editingRegion == .local ? "当地" : comparisonZone.title)当天时间")
-                    .accessibilityValue(
-                        "当地 \(value.local.time)，\(comparisonZone.title) \(value.pacific.time)，\(value.dayLabel)"
-                    )
-                    .accessibilityIdentifier("time.slider")
-                }
+                TimeAlignmentStrip(
+                    day: day, localZone: localTimeZone, comparison: comparisonZone, region: editingRegion,
+                    value: value,
+                    minute: Binding(
+                        get: { day.minute(at: date).rounded(.down) },
+                        set: { selectedDate = day.instant(at: $0) }),
+                    tracking: protectInteraction)
             }
         }
     }
@@ -143,23 +152,30 @@ struct TimeComparisonView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title).font(.system(size: 13)).foregroundStyle(.secondary)
-                    if active {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .opacity(active ? 1 : 0)
+                        .animation(reduceMotion ? nil : PanelMotion.feedback, value: active)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if showsDate {
+                        Text("\(reading.month)月\(reading.day)日")
+                            .font(.callout).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
-                Text(reading.time).font(.system(size: 26, weight: .medium)).monospacedDigit()
-                if showsDate {
-                    Text("\(reading.month)月\(reading.day)日").font(.system(size: 13)).foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(height: 17)
+                HStack(spacing: 12) {
+                    Text(reading.time).font(.system(size: 26, weight: .medium, design: .rounded)).monospacedDigit()
+                    ClockFace(time: reading).accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 7)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelTitleButtonStyle())
         .help("对齐\(title)日期和时间 · \(reading.abbreviation)")
         .accessibilityLabel("编辑\(title)时间")
         .accessibilityValue("\(reading.date) \(reading.time)")
@@ -215,5 +231,41 @@ struct TimeComparisonView: View {
     private func shiftDay(_ amount: Int, date: Date, region: ClockRegion) {
         selectedDate = region.calendar(localTimeZone: localTimeZone, comparisonZone: comparisonZone).date(
             byAdding: .day, value: amount, to: selectedDate ?? date)
+    }
+}
+
+private struct ClockFace: View {
+    let time: ClockReading
+
+    var body: some View {
+        let daytime = (6..<18).contains(time.hour)
+        let ink = Color(red: 0.12, green: 0.18, blue: 0.32)
+        let foreground = daytime ? ink : Color.white
+        Canvas { context, size in
+            let radius = size.width / 2
+            context.translateBy(x: radius, y: radius)
+            let dial = Path(
+                ellipseIn: CGRect(x: -radius + 0.5, y: -radius + 0.5, width: size.width - 1, height: size.height - 1))
+            context.fill(dial, with: .color(daytime ? .white : ink))
+            context.stroke(dial, with: .color(.primary.opacity(0.18)), lineWidth: 1)
+            func line(_ turns: Double, from: CGFloat, to: CGFloat, width: CGFloat, color: Color) {
+                var pen = context
+                pen.rotate(by: .degrees(turns * 360))
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: -from))
+                path.addLine(to: CGPoint(x: 0, y: -to))
+                pen.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
+            }
+            for i in 0..<12 {
+                let major = i.isMultiple(of: 3)
+                line(
+                    Double(i) / 12, from: radius - 3, to: radius - (major ? 5 : 3.5), width: major ? 1.5 : 1,
+                    color: foreground.opacity(major ? 0.75 : 0.4))
+            }
+            let minute = Double(time.minute) / 60
+            line((Double(time.hour % 12) + minute) / 12, from: -1, to: radius * 0.44, width: 2.4, color: foreground)
+            line(minute, from: -2, to: radius * 0.69, width: 1.5, color: foreground)
+            context.fill(Path(ellipseIn: CGRect(x: -1.7, y: -1.7, width: 3.4, height: 3.4)), with: .color(.orange))
+        }.frame(width: 34, height: 34)
     }
 }

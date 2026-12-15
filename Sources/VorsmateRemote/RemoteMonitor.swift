@@ -1,5 +1,5 @@
 // [INPUT]: RC003 专用 HID 管理器、系统安全输入状态、设备映射租约与蓝牙语音连接。
-// [OUTPUT]: 实际按键、蓝牙状态、电量、独立的动作派发和菜单栏活动回执。
+// [OUTPUT]: 面板导航或常规按键、蓝牙状态、电量、独立的动作派发和菜单栏活动回执。
 // [POS]: 主运行循环串行处理报告；安全输入时中止手势并交还原生音量键。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -44,6 +44,15 @@ final class RemoteMonitor: ObservableObject {
     private(set) var preview: Bool
     private var profileError: String?
     private var gestures = RemoteGestures()
+    private var panelSession: UUID?
+    var onPanelKey: (UUID, RemoteButton) -> Void = { _, _ in }
+
+    func navigatePanel(_ session: UUID?) {
+        guard session != panelSession else { return }
+        cancelGestures()
+        panelSession = session
+        tick()
+    }
     private var pending: [(RemoteStroke, RemoteAction)] = []
     private var sending = false
     private var saving = false
@@ -428,7 +437,8 @@ final class RemoteMonitor: ObservableObject {
             cancelGestures()
         }
         let keyboardStatus = secureInput ? "安全输入已开启，普通键受限" : "遥控器就绪"
-        let desired = effective.deviceMap(canPost: CGPreflightPostEventAccess(), secureInput: secureInput)
+        let desired = effective.deviceMap(
+            canPost: CGPreflightPostEventAccess(), secureInput: secureInput, panel: panelSession != nil)
         if sourceID == current && lease.isSuppressed() {
             if activeMap == desired {
                 remapAfterRelease = false
@@ -463,6 +473,7 @@ final class RemoteMonitor: ObservableObject {
         else { return }
         if refreshFrontmost() { tick() }
         guard self.sourceID == sourceID else { return }
+        let previous = rawPressed
         if rawPressed != pressed {
             voice.physicalKeyChanged(down: pressed.contains(.voice))
             rawPressed = pressed
@@ -474,7 +485,14 @@ final class RemoteMonitor: ObservableObject {
             return
         }
         pending.removeAll { $0.0.repeated && !pressed.contains($0.0.button) }
-        let claimed = pressed.filter { activeMap[UInt64(7) << 32 | UInt64($0.usage)] == 0 }
+        var claimed = pressed.filter { activeMap[UInt64(7) << 32 | UInt64($0.usage)] == 0 }
+        if let panelSession {
+            let input = claimed.filter(\.isPanelControl)
+            claimed.subtract(input)
+            if let key = RemoteButton.panelPress(input, previous: previous, secureInput: IsSecureEventInputEnabled()) {
+                onPanelKey(panelSession, key)
+            }
+        }
         let reportTime = timestamp > 0 ? Int(Double(timestamp) * Self.nanosecondsPerTick / 1_000_000) : now
         let actions = gestures.ingest(claimed, at: min(reportTime, now), profile: effective)
         scheduleDeadline()

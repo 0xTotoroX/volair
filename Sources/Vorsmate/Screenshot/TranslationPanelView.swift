@@ -17,6 +17,7 @@ struct TranslationSectionView: View {
         case apiKey
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var apiKeyInput = ""
     @FocusState private var editingField: EditingField?
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
@@ -117,9 +118,10 @@ struct TranslationSectionView: View {
             .panelDisclosureFirstRow(.translate)
 
             if model.preferences.engine == .openAICompatible {
-                openAIConfigFields
+                openAIConfigFields.transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : PanelMotion.disclosure, value: model.preferences.engine)
     }
 
     private var openAIConfigFields: some View {

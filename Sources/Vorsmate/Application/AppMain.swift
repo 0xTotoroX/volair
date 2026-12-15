@@ -1,5 +1,5 @@
-// [INPUT]: AppKit 生命周期、PanelView 的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
-// [OUTPUT]: 原生菜单栏、开发实例交接、自动化交互保护、独立预览、按需图床、本机命令和只读 JSON 检查。
+// [INPUT]: AppKit 生命周期、PanelView 测得的目标面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
+// [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、遥控器和自动化交互保护、独立预览、按需图床、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -110,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let previewOptions: PreviewOptions
     private var item: NSStatusItem?
     private let popover = NSPopover()
+    private let strip = MenuBarStrip(frame: .zero)
     private var model: AppModel?
     private var previewWindow: NSWindow?
     private var panelHeight: CGFloat = 360
@@ -148,6 +149,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let maximumHeight = min(760, max(320, (NSScreen.main?.visibleFrame.height ?? 800) - 72))
         let view = PanelView(
             model: model, maximumHeight: maximumHeight,
+            remoteActivity: { [weak self] in
+                guard let self, !self.dismissal.trackingMenu else { return false }
+                self.dismissal.navigationActivity()
+                return true
+            },
             protectInteraction: { [weak self] active in
                 guard let self else { return }
                 if self.panelEditing && !active && !self.panelAutomation.isActive {
@@ -156,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self.panelEditing = active
                 self.updateDismissalBehavior()
             },
-            onHeightChange: { [weak self] height, animate in self?.resizePanel(to: height, animate: animate) })
+            onHeightChange: { [weak self] height in self?.resizePanel(to: height) })
         let host = NSHostingController(rootView: view)
         // 面板按可滚动视口定高，宿主不能再按整份活动记录调整弹窗。
         host.sizingOptions = []
@@ -189,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         statusItemActivity = Publishers.MergeMany([
             model.unattendedAuth.objectWillChange, model.shutdown.objectWillChange,
             model.statusFeedback.objectWillChange, model.remote.objectWillChange, model.plugins.objectWillChange,
-            model.translation.objectWillChange,
+            model.translation.objectWillChange, model.objectWillChange,
         ])
         .receive(on: DispatchQueue.main)
         .sink { [weak self] in self?.updateStatusItem() }
@@ -246,12 +252,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             dismissal.resumeOutsideDismissal()
         }
     }
-    private func resizePanel(to height: CGFloat, animate: Bool) {
+    private func resizePanel(to height: CGFloat) {
         guard abs(panelHeight - height) > 0.5 else { return }
         panelHeight = height
         let size = NSSize(width: 386, height: height)
         let previous = popover.animates
-        popover.animates = animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // 开关弹层仍遵循系统偏好，内容切换直接采用新尺寸。
+        popover.animates = false
         popover.contentSize = size
         popover.animates = previous
         if let window = previewWindow {
@@ -278,17 +285,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                     executing: shutdown.executing, submitting: shutdown.submitting) ?? $0,
                 symbol: "power", section: .quickShutdown, title: $0)
         }
-        let authorization = unattended.menuBarTitle.map {
-            StatusCue(unattended.fullStatusText, symbol: "checkmark.shield", section: .unattendedAuth, title: $0)
-        }
+        let display = model.menuBar.unattended
         let disabled = model.plugins.disabledPlugins
+        let showAuth = display != .panelOnly && !disabled.contains(.unattendedAuth)
+        let authorization = unattended.menuBarTitle.flatMap { title -> StatusCue? in
+            guard showAuth, display.showsTitle(deadline: unattended.deadline, now: unattended.now) else { return nil }
+            return StatusCue(
+                unattended.fullStatusText, symbol: "checkmark.shield", section: .unattendedAuth, title: title)
+        }
         let issue: StatusCue?
         if !disabled.contains(.quickShutdown), let error = shutdown.error {
             issue = .failure(error, section: .quickShutdown)
-        } else if unattended.isEnabled && !unattended.accessibilityTrusted {
+        } else if showAuth && unattended.isEnabled && !unattended.accessibilityTrusted {
             issue = .failure("无人值守授权暂停：需要辅助功能权限", section: .unattendedAuth)
-        } else if !disabled.contains(.unattendedAuth), unattended.passwordInvalidated {
+        } else if showAuth && unattended.passwordInvalidated {
             issue = .failure("无人值守授权的密码已失效", section: .unattendedAuth)
+        } else if showAuth && unattended.errorMessage != nil {
+            issue = .failure("无人值守授权异常，请在面板查看详情", section: .unattendedAuth)
         } else if model.previewOptions.statusFailure {
             issue = .failure("需要输入监控权限", section: .remote)
         } else if !disabled.contains(.remote), let error = model.remote.issue {
@@ -301,9 +314,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             issue = nil
         }
         let status = StatusPresentation(
-            power: power, unattended: authorization, voice: feedback.voice, receipt: feedback.receipt,
-            issue: issue, progress: feedback.progress, appName: model.preview ? "Volair 预览" : "Volair")
-        guard status != statusPresentation else { return }
+            power: power, unattended: authorization, voice: feedback.voice, receipt: display.filter(feedback.receipt),
+            issue: issue, progress: display.filter(feedback.progress), appName: model.preview ? "Volair 预览" : "Volair")
+        let pins = model.visiblePins
+        let pinsChanged = pins != strip.ids
+        if status == statusPresentation && !pinsChanged {
+            alignPanelAnchor()
+            return
+        }
         statusPresentation = status
 
         let label = [model.preview ? "预览" : nil, status.title].compactMap { $0 }.joined(separator: " · ")
@@ -315,11 +333,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 ofSize: defaultStatusFont?.pointSize ?? NSFont.systemFontSize, weight: .regular)
         let imagePosition: NSControl.ImagePosition = label.isEmpty ? .imageOnly : .imageLeading
         let image = status.symbol.map(statusSymbol) ?? BrandIcon.template
-        if item.length != length { item.length = length }
-        if button.font != font { button.font = font }
-        if button.title != label { button.title = label }
-        if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
-        if button.image !== image { button.image = image }
+        if pinsChanged {
+            button.setAccessibilityCustomActions(
+                pins.map { id in
+                    NSAccessibilityCustomAction(name: "打开\(id.title)") { [weak self] in
+                        MainActor.assumeIsolated {
+                            guard let self, self.model?.visiblePins.contains(id) == true else { return false }
+                            self.openPin(id)
+                            return true
+                        }
+                    }
+                })
+        }
+        if pins.isEmpty {
+            if strip.superview != nil {
+                strip.removeFromSuperview()
+                strip.configure(ids: [], image: image, title: label, font: font, height: button.bounds.height)
+            }
+            if item.length != length { item.length = length }
+            if button.font != font { button.font = font }
+            if button.title != label { button.title = label }
+            if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
+            if button.image !== image { button.image = image }
+        } else {
+            strip.configure(ids: pins, image: image, title: label, font: font, height: button.bounds.height)
+            if strip.superview == nil { strip.install(on: button) }
+            if item.length != strip.frame.width { item.length = strip.frame.width }
+        }
+        alignPanelAnchor()
         if button.toolTip != status.description { button.toolTip = status.description }
         if button.accessibilityLabel() != status.description { button.setAccessibilityLabel(status.description) }
     }
@@ -342,21 +383,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return image
     }
 
+    private func openPin(_ id: PluginID) {
+        guard let model, model.visiblePins.contains(id) else { return }
+        if popover.isShown && model.pinnedPanel == id {
+            popover.performClose(nil)
+            return
+        }
+        model.showPin(id)
+        if !popover.isShown { showPanel() }
+    }
+
+    private func alignPanelAnchor() {
+        guard popover.isShown, let button = item?.button else { return }
+        let rect = strip.superview == nil ? button.bounds : strip.rect(for: model?.pinnedPanel)
+        guard rect != popover.positioningRect else { return }
+        // 与内容定高共用无动画定位，避免切换入口时整窗横移。
+        let previous = popover.animates
+        popover.animates = false
+        popover.positioningRect = rect
+        popover.animates = previous
+    }
+
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         let isRightClick =
             event?.type == .rightMouseUp
             || (event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true)
+        if !isRightClick, event?.type != .keyDown, event?.type != .keyUp,
+            strip.superview === sender, let id = strip.pin(atScreenPoint: NSEvent.mouseLocation)
+        {
+            openPin(id)
+            return
+        }
         if isRightClick {
-            if statusPresentation?.destination != nil {
+            if statusPresentation?.destination != nil || model?.unattendedAuth.isEnabled == true {
                 showStatusMenu(from: sender)
             }
             return
         }
-        if popover.isShown {
+        if popover.isShown && model?.pinnedPanel == nil {
             popover.performClose(nil)
         } else {
-            showPanel()
+            model?.showPin(nil)
+            if !popover.isShown { showPanel() }
             if let destination = statusPresentation?.panelOpeningDestination {
                 model?.statusDestination.send(destination)
             }
@@ -375,7 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             statusItem.isEnabled = false
             menu.addItem(statusItem)
             let cancelItem = NSMenuItem(
-                title: "取消\(action.title)",
+                title: "取消\(action.verb)",
                 action: #selector(cancelShutdownFromMenu),
                 keyEquivalent: ""
             )
@@ -424,14 +493,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
     @objc private func openStatusFromMenu() {
         if !popover.isShown { showPanel() }
-        if let destination = statusPresentation?.destination { model?.statusDestination.send(destination) }
+        if let destination = statusPresentation?.destination
+            ?? (model?.unattendedAuth.isEnabled == true ? .unattendedAuth : nil)
+        {
+            model?.statusDestination.send(destination)
+        }
     }
     private func showPanel(makeKey: Bool = true) {
         guard let button = item?.button else { return }
         model?.panelVisible = true
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.behavior = dismissal.behavior
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        let anchor = strip.superview == nil ? button.bounds : strip.rect(for: model?.pinnedPanel)
+        popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
         if makeKey { popover.contentViewController?.view.window?.makeKey() }
         popover.contentViewController?.view.window?.makeFirstResponder(nil)
         dismissal.start(popover: popover, anchor: button)

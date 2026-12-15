@@ -1,6 +1,6 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 恢复上次的分类和展开项、填满实际弹窗的滚动区，以及原生弹窗的目标高度。
-// [POS]: 日常管理主界面，提供固定分类栏、按内容定高的原地展开、首行定位和面板级设置导航。
+// [OUTPUT]: 分类与插件独立悬停的单行顶栏、独立固定入口、恢复上次的分类和展开项、填满实际弹窗的滚动区，以及按当前内容一次提交的弹窗高度。
+// [POS]: 日常管理主界面，提供由海鸥落在选中图标位的单行分类栏、按内容定高的原地展开、首行定位和遥控器设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
 import SwiftUI
@@ -10,8 +10,10 @@ import VorsmateSystem
 struct PanelView: View {
     @ObservedObject var model: AppModel
     let maximumHeight: CGFloat
+    let remoteActivity: () -> Bool
+    @StateObject private var navigation = PanelNavigation()
     var protectInteraction: (Bool) -> Void
-    var onHeightChange: (CGFloat, Bool) -> Void
+    var onHeightChange: (CGFloat) -> Void
     @AppStorage("vorsmate.panel.selectedCategory") private var selectedCategoryRaw = PluginCategory.information.rawValue
     @AppStorage("vorsmate.panel.expandedSection") private var expandedSectionRaw = ""
     @State private var previewCategoryOverride: PluginCategory?
@@ -27,22 +29,27 @@ struct PanelView: View {
         }
     }
 
-    private enum SettingsPage: Hashable {
-        case modules, shortcuts, cloudSync
+    private enum SettingsPage: Hashable, Sendable {
+        case menu, modules, shortcuts, cloudSync
     }
-    private enum ScrollPage: Hashable {
+    private enum ScrollPage: Hashable, Sendable {
         case category(PluginCategory)
+        case pinned(PluginID)
         case settings(SettingsPage)
+
+        var pin: PluginID? {
+            if case .pinned(let id) = self { return id }
+            return nil
+        }
     }
     @State private var settingsPage: SettingsPage?
-    @State private var overviewHeaderHeight: CGFloat = 100
+    @State private var overviewHeaderHeight: CGFloat = 50
     private struct ScrollMeasurement: Equatable {
         let page: ScrollPage
         let section: PluginID?
         let height: CGFloat
     }
     @State private var scrollMeasurement: ScrollMeasurement?
-    @State private var followsDisclosure = false
     @State private var viewportAtLimit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -55,11 +62,13 @@ struct PanelView: View {
     init(
         model: AppModel,
         maximumHeight: CGFloat,
+        remoteActivity: @escaping () -> Bool = { true },
         protectInteraction: @escaping (Bool) -> Void,
-        onHeightChange: @escaping (CGFloat, Bool) -> Void
+        onHeightChange: @escaping (CGFloat) -> Void
     ) {
         self.model = model
         self.maximumHeight = maximumHeight
+        self.remoteActivity = remoteActivity
         self.protectInteraction = protectInteraction
         self.onHeightChange = onHeightChange
         _previewExpandedSection = State(initialValue: model.previewOptions.initialSection)
@@ -90,7 +99,7 @@ struct PanelView: View {
             } else {
                 overviewScroll(order: order, categories: categories, category: category)
                     .background {
-                        if settingsPage == nil, categories.count > 1 {
+                        if settingsPage == nil, model.pinnedPanel == nil, categories.count > 1 {
                             CategoryScrollReceiver { step in
                                 guard let current = categories.firstIndex(of: category),
                                     categories.indices.contains(current + step)
@@ -107,12 +116,53 @@ struct PanelView: View {
         .onChange(of: order, initial: true) { _, enabled in
             if let expandedSection, !enabled.contains(expandedSection) { self.expandedSection = nil }
         }
+        .environment(\.panelNavigation, navigation)
+        .environment(\.panelFocus, navigation.focus)
+        .environment(\.panelMenu, navigation.menu)
+        .onPreferenceChange(PanelTargets.self) { [weak navigation] targets in
+            MainActor.assumeIsolated { navigation?.targets = targets }
+        }
+        .onChange(of: model.panelVisible && model.enabledPlugins.contains(.remote), initial: true) { _, active in
+            if !active {
+                navigation.focus = nil
+                navigation.menu = nil
+                if settingsPage == .menu { settingsPage = nil }
+            }
+        }
+        .onChange(of: model.pinnedPanel) { _, id in
+            if id != nil { settingsPage = nil }
+            navigation.focus = nil
+            navigation.menu = nil
+        }
+        .onChange(of: model.visiblePins) { _, pins in
+            if let id = model.pinnedPanel, !pins.contains(id) { model.showPin(nil) }
+        }
+        .onChange(of: settingsPage) { _, _ in navigation.menu = nil }
         .onChange(of: model.panelVisible) { _, visible in
-            if !visible {
-                settingsPage = nil
+            if !visible { settingsPage = nil }
+        }
+        .onReceive(model.remote.panelKeys) { key in
+            guard model.panelVisible, NSApp.modalWindow == nil, remoteActivity() else { return }
+            if key == .back {
+                if let menu = navigation.menu {
+                    navigation.focus = menu
+                    navigation.menu = nil
+                } else if model.pinnedPanel != nil {
+                    model.showPin(nil)
+                } else if settingsPage != nil {
+                    settingsPage = nil
+                    navigation.focus = nil
+                } else if expandedSection != nil {
+                    expandedSection = nil
+                } else {
+                    navigation.focus = nil
+                }
+            } else {
+                navigation.press(key)
             }
         }
         .onReceive(model.statusDestination) { section in
+            model.showPin(nil)
             if model.orderedOverviewPlugins.contains(section) {
                 settingsPage = nil
                 selectCategory(section.defaultCategory)
@@ -126,7 +176,9 @@ struct PanelView: View {
     private func overviewScroll(order: [PluginID], categories: [PluginCategory], category: PluginCategory) -> some View
     {
         let page: ScrollPage =
-            if let settingsPage {
+            if let id = model.pinnedPanel {
+                .pinned(id)
+            } else if let settingsPage {
                 .settings(settingsPage)
             } else { .category(category) }
         let showsOverview = page == .category(category)
@@ -136,8 +188,7 @@ struct PanelView: View {
         let viewport = max(1, maximumHeight - headerHeight)
         // 切页、展开或收起后只采用新内容的测量值，测量前沿用当前面板高度。
         let measured = scrollMeasurement.flatMap { $0.page == page && $0.section == measuredSection ? $0 : nil }
-        let scrollHeight = min(max(1, measuredPanelHeight - headerHeight), viewport)
-        let tracksRows = followsDisclosure && scrollMeasurement?.page == page && !reduceMotion
+        let targetHeight = measured.map { min(maximumHeight, headerHeight + $0.height) }
         let revealSection = viewportAtLimit ? measured?.section : nil
 
         return VStack(spacing: 0) {
@@ -156,6 +207,10 @@ struct PanelView: View {
                         switch page {
                         case .category(let category):
                             categoryContent(order: order, category: category)
+                        case .pinned(let id):
+                            pinnedContent(id)
+                        case .settings(.menu):
+                            remoteMenu
                         case .settings(.modules):
                             PluginOrderManagerView(model: model) { settingsPage = nil }
                         case .settings(.shortcuts):
@@ -172,9 +227,10 @@ struct PanelView: View {
                     .onGeometryChange(for: ScrollMeasurement.self) {
                         ScrollMeasurement(page: page, section: measuredSection, height: ceil($0.size.height))
                     } action: { measurement in
-                        followsDisclosure =
-                            showsOverview && scrollMeasurement?.page == page
-                            && scrollMeasurement?.section != measurement.section
+                        // 切换固定入口时，旧行消失前的最后一次测量可能晚于新页到达。
+                        guard measurement.page.pin == model.pinnedPanel, scrollMeasurement != measurement else {
+                            return
+                        }
                         scrollMeasurement = measurement
                     }
                 }
@@ -186,6 +242,9 @@ struct PanelView: View {
                 } action: { atLimit in
                     viewportAtLimit = atLimit
                 }
+                .onChange(of: navigation.focus) { _, focus in
+                    if let focus { scrollProxy.scrollTo(PanelTarget.Anchor(id: focus)) }
+                }
                 .task(id: revealSection) {
                     guard let measured, let section = revealSection, measured.height > viewport else { return }
                     await Task.yield()
@@ -195,89 +254,138 @@ struct PanelView: View {
                 }
             }
         }
-        .background(alignment: .top) {
-            // 把期望高度交给 AppKit；滚动区本身始终填满系统实际分配的空间。
-            Color.clear
-                .modifier(PanelHeightRequest(height: headerHeight + scrollHeight))
-                .animation(tracksRows ? PanelMotion.moduleDisclosure : nil, value: scrollHeight)
-                .onGeometryChange(for: CGFloat.self) {
-                    ceil($0.size.height)
-                } action: { height in
-                    if height > 0 { onHeightChange(min(height, maximumHeight), !tracksRows && !reduceMotion) }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+        // 只提交当前内容的目标高度，避免每帧调整玻璃弹层时再次触发布局。
+        .onChange(of: targetHeight, initial: true) { _, height in
+            if let height, height > 0, model.panelVisible { onHeightChange(height) }
         }
     }
 
-    private func overviewHeader(categories: [PluginCategory], category: PluginCategory) -> some View {
-        return VStack(spacing: 0) {
-            ZStack {
-                Image(nsImage: BrandIcon.panelMark)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: BrandIcon.panelMarkSize, height: BrandIcon.panelMarkSize)
-                    .accessibilityLabel("Volair")
-
-                HStack(spacing: 8) {
-                    Spacer()
-                    if model.preview {
-                        Text("预览").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Menu {
-                        Button("功能模块…") {
-                            expandedSection = nil
-                            settingsPage = .modules
-                        }
-                        .accessibilityIdentifier("plugins.order")
-                        Button("快捷键…") {
-                            expandedSection = nil
-                            settingsPage = .shortcuts
-                        }
-                        .accessibilityIdentifier("shortcuts.open")
-                        Button("iCloud 备份与同步…") {
-                            expandedSection = nil
-                            settingsPage = .cloudSync
-                        }
-                        .accessibilityIdentifier("icloud.open")
-
-                        if model.canManageLogin {
-                            Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
-                        }
-                        if !model.preview && !model.development {
-                            UpdateMenuItem(model: model.updates)
-                        }
-                        Button("关于 Volair") {
-                            NSApp.orderFrontStandardAboutPanel(options: [
-                                .applicationName: "Volair",
-                                .applicationVersion: Bundle.main.object(
-                                    forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-                            ])
-                        }
-                        Button("退出 Volair") { NSApp.terminate(nil) }.keyboardShortcut("q")
-                        if model.maintenance {
-                            Button("停用风扇助手") { model.fan.uninstallHelper() }.disabled(model.fan.busy)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundStyle(.secondary)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel("更多")
-                    .accessibilityIdentifier("settings")
+    private func pinnedContent(_ id: PluginID) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button {
+                    model.showPin(nil)
+                } label: {
+                    Label("Volair", systemImage: "chevron.left")
+                }
+                .buttonStyle(PanelBorderlessButtonStyle())
+                .accessibilityIdentifier("pin.back")
+                .panelTarget("pin.back") { model.showPin(nil) }
+                Spacer()
+                if id == .tasks { Text(id.title).font(.headline) }
+            }.padding(.horizontal, 4)
+            if id == .tasks {
+                pluginView(id)
+            } else {
+                PanelSectionCard {
+                    pluginView(id)
+                        .environment(\.panelModuleExpanded, true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 18)
-            .padding(.top, 7)
-            .padding(.bottom, 3)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .onAppear { model.pinnedPanelAppeared() }
+    }
 
+    private var remoteMenu: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                settingsPage = nil
+            } label: {
+                Label("Volair", systemImage: "chevron.left")
+            }
+            .buttonStyle(PanelBorderlessButtonStyle())
+            .panelTarget("menu.back") { settingsPage = nil }
+            PanelSectionCard {
+                VStack(spacing: 0) {
+                    settingsLink(.modules, "功能模块", "square.grid.2x2")
+                    settingsLink(.shortcuts, "快捷键", "keyboard")
+                    settingsLink(.cloudSync, "iCloud 备份与同步", "icloud")
+                }.padding(8)
+            }
+        }.padding(16)
+    }
+
+    private func settingsLink(_ page: SettingsPage, _ title: String, _ symbol: String) -> some View {
+        Button {
+            settingsPage = page
+        } label: {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }.padding(10).contentShape(Rectangle())
+        }
+        .buttonStyle(PanelTitleButtonStyle())
+        .panelTarget("menu.\(page)") { settingsPage = page }
+    }
+
+    private func overviewHeader(categories: [PluginCategory], category: PluginCategory) -> some View {
+        HStack(spacing: 7) {
             if categories.count > 1 {
                 categoryBar(categories, selected: category)
+            } else {
+                Image(nsImage: BrandIcon.template)
+                    .resizable().scaledToFit()
+                    .frame(width: 26, height: 26)
+                    .accessibilityHidden(true)
+                Text("Volair").font(.system(size: 15, weight: .semibold))
+                Spacer()
             }
+            Menu {
+                Button("功能模块…") {
+                    expandedSection = nil
+                    settingsPage = .modules
+                }
+                .accessibilityIdentifier("plugins.order")
+                Button("快捷键…") {
+                    expandedSection = nil
+                    settingsPage = .shortcuts
+                }
+                .accessibilityIdentifier("shortcuts.open")
+                Button("iCloud 备份与同步…") {
+                    expandedSection = nil
+                    settingsPage = .cloudSync
+                }
+                .accessibilityIdentifier("icloud.open")
 
+                if model.canManageLogin {
+                    Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
+                }
+                if !model.preview && !model.development {
+                    UpdateMenuItem(model: model.updates)
+                }
+                Button("关于 Volair") {
+                    NSApp.orderFrontStandardAboutPanel(options: [
+                        .applicationName: "Volair",
+                        .applicationVersion: Bundle.main.object(
+                            forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                    ])
+                }
+                Button("退出 Volair") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                if model.maintenance {
+                    Button("停用风扇助手") { model.fan.uninstallHelper() }.disabled(model.fan.busy)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("更多")
+            .accessibilityIdentifier("settings")
+            .panelTarget("settings", row: "categories", primary: categories.count <= 1) {
+                expandedSection = nil
+                settingsPage = .menu
+            }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private func categoryContent(order: [PluginID], category: PluginCategory) -> some View {
@@ -327,7 +435,6 @@ struct PanelView: View {
                         .environment(\.panelModuleExpanded, expandedSection == id)
                         .clipped()
                 }
-                .animation(reduceMotion ? nil : PanelMotion.moduleDisclosure, value: expandedSection)
                 .id(category)
                 PanelSectionCard { rows }
                     .padding(.horizontal, 16)
@@ -345,6 +452,8 @@ struct PanelView: View {
         expandedSection = nil
     }
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     private func categoryBar(_ visibleCategories: [PluginCategory], selected: PluginCategory) -> some View {
         let tabs = HStack(spacing: 3) {
             ForEach(visibleCategories) { category in
@@ -354,47 +463,76 @@ struct PanelView: View {
                 Button {
                     selectCategory(category)
                 } label: {
-                    Image(systemName: category.symbol)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .overlay(alignment: .topTrailing) {
-                            if hasError {
-                                Circle()
-                                    .fill(Color.red)
-                                    .frame(width: 5, height: 5)
-                                    .padding(.top, 5)
-                                    .padding(.trailing, 8)
+                    HStack(spacing: 5) {
+                        ZStack {
+                            if !isSelected {
+                                PanelCategoryIcon(category: category)
+                                    .foregroundStyle(.secondary)
+                                    .transition(.opacity)
                             }
                         }
-                        .contentShape(Rectangle())
+                        .frame(width: 21, height: 18)
+                        .anchorPreference(key: CategoryIconAnchors.self, value: .center) { [category: $0] }
+                        Text(category.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(
+                        isSelected
+                            ? (scheme == .dark || contrast == .increased ? Color.primary : Color.accentColor)
+                            : Color.secondary
+                    )
+                    .animation(reduceMotion ? nil : PanelMotion.feedback, value: isSelected)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .overlay(alignment: .topTrailing) {
+                        if hasError {
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 5, height: 5)
+                                .padding(.top, 5)
+                                .padding(.trailing, 8)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelTitleButtonStyle())
                 .help(status.isEmpty ? category.title : "\(category.title) · \(status)")
                 .accessibilityLabel(category.title)
-                .accessibilityValue(category == .tasks ? model.tasks.summaryValue ?? model.tasks.summaryStatus : status)
+                .accessibilityValue(status)
                 .accessibilityIdentifier("panel.category.\(category.rawValue)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .panelIconHoverRegion()
+                .panelTarget("category.\(category.rawValue)", row: "categories", primary: isSelected) {
+                    selectCategory(category)
+                }
             }
         }
-        return PanelSectionCard(cornerRadius: 11) {
-            tabs.padding(3)
+        return tabs.overlayPreferenceValue(CategoryIconAnchors.self) { anchors in
+            GeometryReader { geometry in
+                CategoryGull(selected: selected, centers: anchors.mapValues { geometry[$0] })
+            }
+            .allowsHitTesting(false)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
     }
 
-    private func pluginView(_ id: PluginID) -> AnyView? {
+    private func pluginView(_ id: PluginID) -> some View {
         model.panelPlugin(id)?.row(
             PanelPluginRegistration.RowContext(
                 expanded: expansion(for: id), panelVisible: model.panelVisible,
                 configurationAvailable: model.configurationError == nil,
-                protectInteraction: protectInteraction))
+                protectInteraction: protectInteraction)
+        )
+        .panelIconHoverRegion()
     }
 
     private func expansion(for section: PluginID) -> Binding<Bool> {
-        Binding(
+        if model.pinnedPanel == section {
+            return Binding(
+                get: { model.pinnedPanel == section },
+                set: { open in
+                    if !open && model.pinnedPanel == section { model.showPin(nil) }
+                })
+        }
+        return Binding(
             get: { expandedSection == section },
             set: { open in
                 guard open || expandedSection == section else { return }
@@ -402,20 +540,6 @@ struct PanelView: View {
             })
     }
 
-}
-
-// 展开期间逐帧向原生弹窗报告内容所需高度。
-private struct PanelHeightRequest: AnimatableModifier {
-    var height: CGFloat
-
-    nonisolated var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.frame(width: 386, height: height, alignment: .top)
-    }
 }
 
 private struct PanelMaterial: ViewModifier {

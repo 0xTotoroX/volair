@@ -1,4 +1,4 @@
-// [INPUT]: 插件键位档案、安全输入状态、RC003 Report 1 的三个小端键值。
+// [INPUT]: 插件键位档案、临时面板导航、安全输入状态、RC003 Report 1 的三个小端键值。
 // [OUTPUT]: 实体按钮、互斥手势的动作、Typeless 快捷键预设和可回读的独立配置。
 // [POS]: 默认仅启用确定键；迁移工具写入用户的完整配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -10,6 +10,18 @@ public enum RemoteButton: String, CaseIterable, Codable, Sendable, Identifiable 
     case home
     case volumeDown = "volume_down"
     case menu, tv
+    package var isPanelControl: Bool {
+        switch self {
+        case .up, .down, .left, .right, .ok, .back: true
+        default: false
+        }
+    }
+    package static func panelPress(_ input: Set<Self>, previous: Set<Self>, secureInput: Bool) -> Self? {
+        guard !secureInput, input.count == 1, let key = input.first, key.isPanelControl,
+            !previous.contains(key)
+        else { return nil }
+        return key
+    }
     public var id: Self { self }
     public var name: String {
         switch self {
@@ -180,11 +192,13 @@ public struct RemoteProfile: Codable, Equatable, Sendable {
     }
     public var deviceMap: [UInt64: UInt64] { deviceMap(canPost: true) }
 
-    package func deviceMap(canPost: Bool, secureInput: Bool = false) -> [UInt64: UInt64] {
+    package func deviceMap(canPost: Bool, secureInput: Bool = false, panel: Bool = false) -> [UInt64: UInt64] {
         var values: [UInt64: UInt64] = [:]
         for button in RemoteButton.allCases {
             let source = UInt64(7) << 32 | UInt64(button.usage)
-            if button == .voice {
+            if panel && !secureInput && button.isPanelControl {
+                values[source] = 0
+            } else if button == .voice {
                 if voiceFn { values[source] = 0xff_0000_0003 }
             } else if let binding = buttons[button.rawValue] {
                 // 安全输入期间收不到手势报告，只让系统直接处理与原生功能一致的音量键。

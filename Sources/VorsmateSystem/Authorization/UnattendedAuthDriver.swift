@@ -1,5 +1,5 @@
 // [INPUT]: UnattendedAuthAX 辅助功能 / 验签工具、NSWorkspace 与锁屏/唤醒通知。
-// [OUTPUT]: 授权弹窗模型、原生窗口去重、计划今晚更新、隐私与保护审阅的事件监听、获准处理和失败诊断。
+// [OUTPUT]: 授权弹窗模型、原生窗口去重、手表可选的管理员密码授权、计划今晚更新、隐私与保护审阅的事件监听、获准处理和失败诊断。
 // [POS]: VorsmateSystem 无人值守授权驱动核心；已有弹窗遵循用户选项，未匹配请求留给本人或忽略，受阻绝不伪装已批准。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -416,6 +416,16 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
                 return .leftForUser(reason: "原授权请求已关闭或已更换")
             }
         }
+        if tracked.category == .systemAdmin {
+            switch UnattendedAuthAX.watchChoice(inspected.texts) {
+            case .ordinary: break
+            case .manual: return .leftForUser(reason: "请本人使用 Apple Watch 或按系统提示确认")
+            case .passwordOffered:
+                return await handleWatchAlternative(
+                    tracked, original: inspected, password: password, monitoringID: capturedMonitoringID,
+                    deadline: deadline, stillAllowed: stillAllowed)
+            }
+        }
         if inspected.passwordField == nil, let usePasswordButton = inspected.usePasswordButton {
             guard
                 verifiedControlPID(for: usePasswordButton, category: controlCategory, fallbackHostPID: tracked.pid)
@@ -466,6 +476,79 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
         }
 
         return await verifyDialogDismissed(tracked, monitoringID: capturedMonitoringID, submittedField: passwordField)
+    }
+
+    // 仅处理系统同时提供密码的管理员弹窗。手表确认可能先完成，每次等待后都重新核对原请求。
+    private func handleWatchAlternative(
+        _ tracked: TrackedDialog, original: UnattendedAuthInspectedDialog, password: String,
+        monitoringID expectedID: UUID, deadline: Date?, stillAllowed: @MainActor () -> Bool
+    ) async -> AuthDialogApprovalResult {
+        guard let field = original.passwordField, let button = original.approveButton,
+            let title = UnattendedAuthAX.explicitApprovalTitle(button),
+            let originalField = tracked.identity.control, CFEqual(originalField, field)
+        else { return .leftForUser(reason: "未确认 Apple Watch 提示中的密码选项，请本人确认") }
+
+        func validate() -> AuthDialogApprovalResult? {
+            if let stopped = checkSubmissionAllowed(monitoringID: expectedID, deadline: deadline) { return stopped }
+            guard stillAllowed(), !isScreenCurrentlyLocked() else {
+                return .leftForUser(reason: "自动授权条件已变化，请本人确认")
+            }
+            if let unavailable = checkWindowPresentOrStop(tracked) { return unavailable }
+            let current = UnattendedAuthAX.inspectWindow(tracked.window)
+            guard current.texts == original.texts,
+                let currentField = current.passwordField, CFEqual(currentField, field),
+                let currentButton = current.approveButton, CFEqual(currentButton, button),
+                UnattendedAuthAX.explicitApprovalTitle(currentButton) == title,
+                verifiedControlPID(for: field, category: .systemAdmin, fallbackHostPID: tracked.pid) == tracked.pid,
+                verifiedControlPID(for: button, category: .systemAdmin, fallbackHostPID: tracked.pid) == tracked.pid
+            else { return .leftForUser(reason: "Apple Watch 授权窗口已变化，请本人确认") }
+            return nil
+        }
+
+        return await Self.performWatchPasswordChoice(
+            validate: validate,
+            writeOnce: {
+                UnattendedAuthAX.isEnabled(field)
+                    && AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, password as CFTypeRef)
+                        == .success
+            },
+            buttonReady: { UnattendedAuthAX.isEnabled(button) },
+            pressOnce: { AXUIElementPerformAction(button, kAXPressAction as CFString) == .success },
+            verify: {
+                await self.verifyDialogDismissed(
+                    tracked, monitoringID: expectedID,
+                    approvedDetail: "已使用系统提供的密码选项提交，弹窗已关闭", submittedField: field)
+            })
+    }
+
+    // 等候系统初始化并列选项。只等按钮就绪，不重复输入或提交。测试替身不接触密码。
+    static func performWatchPasswordChoice(
+        validate: () -> AuthDialogApprovalResult?,
+        writeOnce: () -> Bool, buttonReady: () -> Bool, pressOnce: () -> Bool,
+        verify: () async -> AuthDialogApprovalResult,
+        wait: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async -> AuthDialogApprovalResult {
+        do {
+            try await wait(.milliseconds(300))
+            try Task.checkCancellation()
+            if let stopped = validate() { return stopped }
+            guard writeOnce() else {
+                return .blocked(reason: "系统密码框暂不可用，请使用 Apple Watch 或密码确认")
+            }
+            for _ in 0..<8 {
+                try await wait(.milliseconds(125))
+                try Task.checkCancellation()
+                if let stopped = validate() { return stopped }
+                guard buttonReady() else { continue }
+                guard pressOnce() else {
+                    return .blocked(reason: "系统未接受确认操作，请本人确认")
+                }
+                return await verify()
+            }
+            return .leftForUser(reason: "系统确认按钮尚未就绪，请使用 Apple Watch 或密码确认")
+        } catch {
+            return .leftForUser(reason: "已取消，未提交授权")
+        }
     }
 
     public nonisolated static func isVerifiedAppleProcess(pid: pid_t) -> Bool {
@@ -1403,7 +1486,9 @@ public final class SystemUnattendedAuthDriver: UnattendedAuthSystemDriver {
             || (inspected.permissionApproveButton != nil
                 && Self.matchesAppPermissionPrompt(texts: inspected.texts, buttonTitles: inspected.buttonTitles))
         var effectiveCategory = category
-        if category == .systemAdmin && !hasPassword && !isTouchIDOnly && matchesPermission {
+        if category == .systemAdmin && !hasPassword && !isTouchIDOnly && matchesPermission,
+            UnattendedAuthAX.watchChoice(inspected.texts) == .ordinary
+        {
             effectiveCategory = .appPermissions
         }
         if category == .systemAdmin || category == .credentialAndAppAuth,

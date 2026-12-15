@@ -1,5 +1,5 @@
 // [INPUT]: 可手动推进的时钟与记录动作的 ShutdownDriver 替身。
-// [OUTPUT]: 菜单栏十秒倒计时、收起继续执行、应用退出回读、取消、提交阶段、防重、排除与错误流程测试。
+// [OUTPUT]: 仅退出软件与电源动作隔离、菜单栏十秒倒计时、收起继续执行、应用退出回读、取消、提交阶段、防重、排除与错误流程测试。
 // [POS]: 关机安全回归，绝不创建真实驱动或调用系统动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -10,7 +10,74 @@ import VorsmateSystem
 @Suite("一键关机安全流程")
 @MainActor
 struct ShutdownTests {
-    @Test("完整倒计时、重新扫描、排除应用、先温和后强制且只执行一次", arguments: ShutdownAction.allCases)
+    @Test("仅退出软件锁定已选进程，收起仍执行，不写窗口设置、不动风扇和电源")
+    func quitSelectedOnly() async {
+        let clock = ShutdownClock()
+        let driver = ShutdownMock()
+        var policy = ShutdownPolicy()
+        policy.excludedBundleIDs = ["keep"]
+        let controller = ShutdownController(
+            driver: driver, policy: policy, sleep: { try await clock.sleep($0) },
+            prepareSystemAction: { Issue.record("不应准备系统动作") },
+            recoverPreparedAction: { Issue.record("不应恢复风扇") })
+        controller.activate()
+        controller.panelDidChangeVisibility(true)
+        controller.start(.quitApps)
+        controller.start(.shutdown)
+        #expect(controller.menuBarTitle == "10 秒后退出软件")
+        #expect(controller.pendingAction == .quitApps && controller.canCancel)
+        driver.apps.append(.init(bundleID: "late", name: "稍后打开", pids: [9]))
+        controller.panelDidChangeVisibility(false)
+        for _ in 0..<ShutdownController.countdownSeconds { await clock.advance() }
+        #expect(driver.events == ["quit:close"])
+        #expect(controller.executing && !controller.submitting)
+        await clock.advance()
+        await settle()
+        #expect(driver.events == ["quit:close", "force:close"])
+        #expect(controller.apps.map(\.id) == ["keep", "late"])
+        #expect(controller.message == "模拟完成 · 已退出 1 个应用")
+        #expect(controller.pendingAction == nil && !controller.executing && !controller.submitting)
+        #expect(controller.menuBarTitle == nil)
+    }
+
+    @Test("仅退出软件允许取消，不强制时如实提示未退出应用")
+    func quitOnlyGuardrails() async {
+        let driver = ShutdownMock()
+        var policy = ShutdownPolicy()
+        policy.forceCloseApps = false
+        let controller = ShutdownController(driver: driver, policy: policy, sleep: { _ in })
+        controller.activate()
+        controller.setIncluded(false, ids: ["close", "keep"])
+        controller.start(.quitApps)
+        #expect(controller.countdown == nil && driver.events.isEmpty)
+        controller.setIncluded(true, ids: ["close"])
+        controller.start(.quitApps)
+        controller.cancel()
+        await settle()
+        #expect(controller.pendingAction == nil && driver.events.isEmpty)
+        controller.start(.quitApps)
+        await settle()
+        #expect(driver.events == ["quit:close"])
+        #expect(controller.error == "「文稿」仍在运行。")
+        #expect(controller.message == nil)
+        #expect(ShutdownAction.systemActions == [.shutdown, .restart])
+    }
+
+    @Test("仅退出软件在温和退出阶段取消后不再强制结束")
+    func quitOnlyCancelDuringCleanup() async {
+        let clock = ShutdownClock()
+        let driver = ShutdownMock()
+        let controller = ShutdownController(driver: driver, sleep: { try await clock.sleep($0) })
+        controller.activate()
+        controller.start(.quitApps)
+        for _ in 0..<ShutdownController.countdownSeconds { await clock.advance() }
+        controller.cancel()
+        await settle()
+        #expect(driver.events == ["quit:close", "quit:keep"])
+        #expect(controller.pendingAction == nil && !controller.executing && controller.message == nil)
+    }
+
+    @Test("完整倒计时、重新扫描、排除应用、先温和后强制且只执行一次", arguments: ShutdownAction.systemActions)
     func execute(action: ShutdownAction) async {
         let clock = ShutdownClock()
         let driver = ShutdownMock()
@@ -260,7 +327,7 @@ struct ShutdownTests {
         #expect(controller.appCount == 3)
         #expect(driver.events.isEmpty)
     }
-    @Test("System Events 错误文案区分授权拒绝与一般失败", arguments: ShutdownAction.allCases)
+    @Test("System Events 错误文案区分授权拒绝与一般失败", arguments: ShutdownAction.systemActions)
     func appleScriptErrorFormatting(action: ShutdownAction) {
         let denied = SystemShutdownDriver.appleScriptErrorMessage(code: -1743, detail: "Not authorized", action: action)
         #expect(denied.contains("未获授权控制 System Events"))

@@ -1,8 +1,9 @@
 // [INPUT]: 同目录的配套签名应用（支持 Volair 与旧包名）、PluginHost 开关与显隐通知。
-// [OUTPUT]: 可选插件发现、保存回执、菜单栏活动、遥控器摘要与预设菜单及行内编辑保护。
+// [OUTPUT]: 可选插件发现、面板按键、保存回执、菜单栏活动、遥控器摘要与预设菜单及行内编辑保护。
 // [POS]: 控制管道随宿主退出关闭；宿主不获取输入监控权限。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
+import Combine
 import Security
 import SwiftUI
 import VorsmateCore
@@ -20,6 +21,13 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     @Published private(set) var pending: UUID?
     private var discovery: Task<Void, Never>?
     private var observing = false
+    private var panelSession: UUID?
+    let panelKeys = PassthroughSubject<RemoteButton, Never>()
+
+    private func observePanel() {
+        send(.observe)
+        if let panelSession { send(.navigatePanel(panelSession)) }
+    }
     private(set) var face: NSImage?
     var voiceReadiness: (Bool?) -> Void = { _ in }
     var onActivity: (RemoteActivity) -> Void = { _ in }
@@ -132,7 +140,12 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
     }
 
     func panelDidChangeVisibility(_ visible: Bool) {
-        if visible { beginEditing() } else { endEditing() }
+        if visible {
+            if panelSession == nil { panelSession = UUID() }
+            beginEditing()
+        } else {
+            endEditing()
+        }
     }
 
     private var supportsEditor: Bool {
@@ -154,11 +167,12 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         if child == nil {
             launch()
         } else if !stopping {
-            send(.observe)
+            observePanel()
         }
     }
 
     func endEditing() {
+        panelSession = nil
         observing = false
         if child != nil, supportsEditor { send(.stopObserving) }
         editor = nil
@@ -197,6 +211,9 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
 
     private func receive(_ reply: RemoteEditorReply) {
         switch reply {
+        case .panelKey(let session, let key):
+            guard observing, session == panelSession, key.isPanelControl else { return }
+            panelKeys.send(key)
         case .state(let state):
             activeProfileLabel = state.frontApp.flatMap { state.profile.applications?[$0]?.name } ?? "默认方案"
             if observing { editor = state }
@@ -291,7 +308,7 @@ final class RemoteCompanion: ObservableObject, VorsmatePlugin {
         issue = nil
         if observing && supportsEditor {
             editorError = nil
-            send(.observe)
+            observePanel()
         }
         Task { [weak self] in
             do {

@@ -1,5 +1,5 @@
 // [INPUT]: Foundation 与现有 Channel 标识。
-// [OUTPUT]: 内置与可选插件的稳定标识、顺序、默认分类与界面元数据。
+// [OUTPUT]: 内置与可选插件的稳定标识、顺序、默认分类与轮廓图标等界面元数据。
 // [POS]: 注册表与配置共用的插件身份；不持有运行资源。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -47,7 +47,7 @@ public enum PluginID: String, Codable, CaseIterable, Sendable, Identifiable {
     case time, inputSource, audioInput, audioOutput, fan, quickShutdown, unattendedAuth, keepAwake, remote, translate,
         tasks
     case weather, markets, windowDrag, coverArchive, openList, missionControlClose, moleCleanup, githubContributions,
-        antigravity, imageHost
+        antigravity, agentQuota, imageHost
 
     public var id: Self { self }
 
@@ -78,6 +78,7 @@ public enum PluginID: String, Codable, CaseIterable, Sendable, Identifiable {
         case .coverArchive: ("收藏封面", "music.note.list", .tools)
         case .moleCleanup: ("清理系统垃圾", "internaldrive", .tools)
         case .openList: ("网盘", "externaldrive.connected.to.line.below", .tools)
+        case .agentQuota: ("Agent 额度", "chart.bar", .information)
         case .antigravity: ("Antigravity", "gauge.medium", .tools)
         }
     }

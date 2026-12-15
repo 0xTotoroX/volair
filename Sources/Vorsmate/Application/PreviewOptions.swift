@@ -1,5 +1,5 @@
 // [INPUT]: 应用启动参数、模块分类和默认偏好。
-// [OUTPUT]: 内存预览的入口、模块开关与样例选项。
+// [OUTPUT]: 内存预览的入口、模块开关与样例选项，包括账号额度更新失败对照。
 // [POS]: 预览参数的唯一解析点，普通启动不会应用预览偏好。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import VorsmateCore
@@ -31,14 +31,16 @@ struct PreviewOptions {
     private var windowDrag: Bool { flags.contains("--preview-window-drag") }
     private var information: Bool { flags.contains("--preview-information") }
     private var githubContributions: Bool { flags.contains("--preview-github-contributions") }
-    var antigravity: Bool { flags.contains("--preview-antigravity") }
+    var antigravityFailure: Bool { flags.contains("--preview-antigravity-failure") }
+    var antigravity: Bool { flags.contains("--preview-antigravity") || antigravityFailure }
     private var translation: Bool { flags.contains("--preview-translate") }
     private var toolIntegrations: Bool { flags.contains("--preview-tool-integrations") }
     private var tasks: Bool { flags.contains("--preview-tasks") || tasksDetail || offlineTasks }
 
     var initialSection: PluginID? {
-        if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
         if flags.contains("--preview-image-host") { return .imageHost }
+        if flags.contains("--preview-unattended-detail") { return .unattendedAuth }
+        if flags.contains("--preview-agent-quota") { return .agentQuota }
         if antigravity { return .antigravity }
         return nil
     }
@@ -72,6 +74,7 @@ struct PreviewOptions {
             preferences.weatherCity = WeatherCity(name: "示例市", latitude: 0, longitude: 0)
         }
         if githubContributions { preferences.githubContributionsEnabled = true }
+        if initialSection == .agentQuota { preferences.agentQuotaEnabled = true }
         if antigravity { preferences.antigravityEnabled = true }
         if translation || translationWindow { preferences.translateEnabled = true }
         if tasks { preferences.tasksEnabled = true }

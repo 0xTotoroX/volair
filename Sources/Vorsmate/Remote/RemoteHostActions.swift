@@ -120,6 +120,7 @@ extension AppModel {
             watchChannel(controller, mode: .locked, selectedID: id)
         case .power(let action):
             try require(.quickShutdown)
+            guard ShutdownAction.systemActions.contains(action) else { throw HostActionError(message: "此操作仅在面板提供") }
             guard shutdown.pendingAction == nil, !shutdown.executing else {
                 throw HostActionError(message: "已有电源操作进行中")
             }
@@ -133,7 +134,7 @@ extension AppModel {
     func cancelPowerWithFeedback() {
         guard shutdown.canCancel, let action = shutdown.pendingAction else { return }
         shutdown.cancel()
-        statusFeedback.show(StatusCue("已取消\(action.title)", symbol: "xmark.circle", section: .quickShutdown))
+        statusFeedback.show(StatusCue("已取消\(action.verb)", symbol: "xmark.circle", section: .quickShutdown))
     }
 
     private func watchChannel(

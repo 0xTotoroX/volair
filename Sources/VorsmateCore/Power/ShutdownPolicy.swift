@@ -1,12 +1,20 @@
 // [INPUT]: Foundation Codable 与 Darwin 进程标识。
-// [OUTPUT]: 关机 / 重启动作、清理偏好、按 Bundle ID 聚合的应用条目与菜单栏状态格式化。
+// [OUTPUT]: 关机 / 重启 / 仅退出软件、清理偏好、按 Bundle ID 聚合的应用条目与菜单栏状态格式化。
 // [POS]: 一键关机的纯数据契约，不访问进程或执行系统命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 
 public enum ShutdownAction: String, Codable, CaseIterable, Sendable {
-    case shutdown, restart
-    public var title: String { self == .shutdown ? "关机" : "重启" }
+    case shutdown, restart, quitApps
+    public static let systemActions: [Self] = [.shutdown, .restart]
+    public var title: String {
+        switch self {
+        case .shutdown: "关机"
+        case .restart: "重启"
+        case .quitApps: "仅退出软件"
+        }
+    }
+    public var verb: String { self == .quitApps ? "退出软件" : title }
 }
 
 public enum ShutdownStatusFormatter {
@@ -16,9 +24,9 @@ public enum ShutdownStatusFormatter {
         executing: Bool,
         submitting: Bool
     ) -> String? {
-        if submitting, let action { return "正在\(action.title)" }
+        if submitting, let action { return "正在\(action.verb)" }
         if executing { return "正在退出应用" }
-        if let countdown, let action { return "\(countdown) 秒后\(action.title)" }
+        if let countdown, let action { return "\(countdown) 秒后\(action.verb)" }
         return nil
     }
 
@@ -28,9 +36,9 @@ public enum ShutdownStatusFormatter {
         executing: Bool,
         submitting: Bool
     ) -> String? {
-        if submitting, let action { return "正在提交\(action.title)请求" }
-        if executing, let action { return "正在退出应用 · 右键取消\(action.title)" }
-        if let countdown, let action { return "\(countdown) 秒后\(action.title) · 右键取消" }
+        if submitting, let action { return "正在提交\(action.verb)请求" }
+        if executing, let action { return "正在退出应用 · 右键取消\(action.verb)" }
+        if let countdown, let action { return "\(countdown) 秒后\(action.verb) · 右键取消" }
         return nil
     }
 }

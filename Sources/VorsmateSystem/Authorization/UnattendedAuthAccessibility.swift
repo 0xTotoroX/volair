@@ -1,5 +1,5 @@
 // [INPUT]: ApplicationServices 辅助功能元素、CoreGraphics 键盘事件与 Security 代码签名核验。
-// [OUTPUT]: Apple 进程验签、授权弹窗遍历、安全输入框计数与具名确认按钮、隐私及保护审阅请求识别、窗口存活判定与密码提交辅助函数。
+// [OUTPUT]: Apple 进程验签、授权弹窗遍历、安全输入框计数与具名确认按钮、手表与密码并列提示、隐私及保护审阅请求识别、窗口存活判定与密码提交辅助函数。
 // [POS]: VorsmateSystem 无人值守授权底层 AX / 签名工具；仅供无人值守授权驱动和专用规则调用，不读取密码框内容。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -73,6 +73,27 @@ enum UnattendedAuthAX {
             || prompt.contains("change files & folders settings")
             || ((prompt.contains(" change ") || prompt.contains("更改") || prompt.contains("修改"))
                 && (prompt.contains("settings") || prompt.contains("设置")))
+    }
+
+    enum WatchChoice: Equatable {
+        case ordinary, passwordOffered, manual
+    }
+
+    static func watchChoice(_ texts: [String]) -> WatchChoice {
+        let prompt = texts.joined().lowercased().filter { !$0.isWhitespace && !$0.isNewline }
+        guard prompt.contains("applewatch") else { return .ordinary }
+        let alternatives = [
+            "applewatch批准或输入密码", "applewatch批准或输入你的密码",
+            "applewatch批准或輸入密碼", "applewatch核准或輸入密碼",
+            "applewatchtoapproveorenteryourpassword", "applewatchorenteryourpassword",
+            "approvewithapplewatchorenteryourpassword", "approvewithyourapplewatchorenteryourpassword",
+        ]
+        return alternatives.contains(where: prompt.contains) ? .passwordOffered : .manual
+    }
+
+    static func explicitApprovalTitle(_ element: AXUIElement) -> String? {
+        let title = buttonTitle(for: element)
+        return approveButtonTitles.contains(title) ? title : nil
     }
 
     static func isEnabled(_ element: AXUIElement) -> Bool {

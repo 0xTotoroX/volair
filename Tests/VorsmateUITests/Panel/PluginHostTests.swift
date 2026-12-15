@@ -1,5 +1,5 @@
 // [INPUT]: 内置与可选资源计数插件、AppModel、PanelView 与临时配置存储。
-// [OUTPUT]: 全组合顺序、幂等启停、持久化失败、防锁屏恢复、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
+// [OUTPUT]: 全组合顺序、幂等启停、持久化失败、防锁屏恢复、同一身份的额度缓存、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
 // [POS]: 内置宿主生命周期与主面板组织回归，不调用设备 API。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -288,4 +288,33 @@ private final class PluginProbe: VorsmatePlugin {
         self.visible = visible
         if visible { shows += 1 }
     }
+}
+
+@MainActor
+@Test("同一已核实账号重查时保留上次读数，隐藏时清除并忽略迟到结果")
+func agentQuotaVisibilityAndCache() async throws {
+    let model = AppModel(previewOptions: PreviewOptions(arguments: ["--preview", "--preview-agent-quota"]))
+    defer { model.stop() }
+    let feed = model.agentQuotaFeed
+    await feed.refresh(.copilot, identify: { "test-account" }, read: { _ in AgentQuotaSource.copilot.preview })
+    await feed.refresh(.codex, identify: { "test-account" }, read: { _ in AgentQuotaSource.codex.preview })
+    await feed.refresh(
+        .copilot, identify: { "test-account" },
+        read: { _ in
+            #expect(feed.readings[.copilot]?.limits == AgentQuotaSource.copilot.preview)
+            model.setQuotaSource(.copilot, visible: false)
+            return AgentQuotaSource.copilot.preview
+        })
+    #expect(model.hiddenAgentQuotaSources == ["copilot"])
+    #expect(feed.readings[.copilot] == nil && feed.pending[.copilot] == nil)
+    let previous = try #require(feed.readings[.codex])
+    await feed.refresh(.codex, identify: { "test-account" }, read: { _ in [] })
+    #expect(feed.readings[.codex]?.date == previous.date)
+    #expect(feed.readings[.codex]?.limits == previous.limits)
+    #expect(feed.readings[.codex]?.failed == true)
+    await feed.refresh(.codex, identify: { "test-account" }, read: { _ in AgentQuotaSource.codex.preview })
+    #expect(feed.readings[.codex]?.failed == false)
+    model.setQuotaSource(.copilot, visible: true)
+    #expect(model.hiddenAgentQuotaSources.isEmpty)
+    #expect(feed.readings[.copilot] == nil)
 }

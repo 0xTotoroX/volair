@@ -1,5 +1,5 @@
 // [INPUT]: 账号行、按模型与时间窗口返回的额度，以及行内操作。
-// [OUTPUT]: 圆心标出模型组的额度双环，右侧显示带周期的百分比，重置时间可悬停查看。
+// [OUTPUT]: 按余量连续变色的双环和分周期读数。仅本次有效结果显示分窗口重置倒计时，历史与失败状态供辅助功能读取。
 // [POS]: Antigravity 面板的额度排列和显示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -28,6 +28,7 @@ enum AntigravityQuotaPool: String, CaseIterable, Sendable {
 }
 
 struct AntigravityQuotaGrid<AccountControls: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let accounts: [AntigravityWebAccountRowState]
     @ViewBuilder let accountControls: (AntigravityWebAccountRowState) -> AccountControls
     private let outerDiameter: CGFloat = 64
@@ -44,7 +45,7 @@ struct AntigravityQuotaGrid<AccountControls: View>: View {
                         quotaDial(pool, for: account)
                     }
                 }
-                if let error = account.error, !account.quotaUnavailable {
+                if let error = account.error, !account.quotaUnavailable, !account.refreshing {
                     Text(error)
                         .font(.callout)
                         .foregroundStyle(.red)
@@ -63,9 +64,9 @@ struct AntigravityQuotaGrid<AccountControls: View>: View {
         let outerPercentage = readings.outer?.remainingFraction.formatted(format)
         let innerState = innerPercentage.map { "剩余 \($0)" } ?? "无读数"
         let outerState = outerPercentage.map { "剩余 \($0)" } ?? "无读数"
-        let label = "\(pool.title)，内圈 5 小时\(innerState)，外圈每周\(outerState)"
+        let label = "\(pool.title)，\(account.readout.spokenTitle)，内圈 5 小时\(innerState)，外圈每周\(outerState)"
         let resets =
-            account.freshness == .live
+            account.readout.hasCurrentReading
             ? [
                 readings.inner?.resetHint.map { "5h \($0)" },
                 readings.outer?.resetHint.map { "7d \($0)" },
@@ -86,8 +87,8 @@ struct AntigravityQuotaGrid<AccountControls: View>: View {
             .frame(width: outerDiameter, height: outerDiameter)
 
             VStack(spacing: 4) {
-                dialValue("5h", percentage: innerPercentage, exhausted: readings.inner?.isExhausted == true)
-                dialValue("7d", percentage: outerPercentage, exhausted: readings.outer?.isExhausted == true)
+                dialValue("5h", percentage: innerPercentage, window: readings.inner, account: account)
+                dialValue("7d", percentage: outerPercentage, window: readings.outer, account: account)
             }
         }
         .contentShape(Rectangle())
@@ -98,35 +99,38 @@ struct AntigravityQuotaGrid<AccountControls: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func dialValue(_ window: String, percentage: String?, exhausted: Bool) -> some View {
-        HStack(spacing: 5) {
-            Text(window)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(width: 18, alignment: .leading)
-            Text(percentage ?? "—")
-                .font(.system(size: 13, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(exhausted ? Color.red : percentage == nil ? .secondary : .primary)
-                .lineLimit(1)
-                .frame(width: 43, alignment: .trailing)
+    private func dialValue(
+        _ period: String, percentage: String?, window: AntigravityQuotaWindowReading?,
+        account: AntigravityWebAccountRowState
+    ) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            HStack(spacing: 5) {
+                Text(period)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, alignment: .leading)
+                Text(percentage ?? "—")
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(PanelPalette.quotaText(fraction: window?.remainingFraction))
+                    .lineLimit(1)
+                    .frame(width: 43, alignment: .trailing)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : PanelMotion.disclosureText, value: percentage)
+            }
+            if account.readout.hasCurrentReading, let date = QuotaReset.deadline(window, readAt: account.readAt) {
+                QuotaResetLabel(date: date, approximate: window?.resetAt == nil)
+                    .frame(width: 66, alignment: .trailing)
+            }
         }
     }
 
     private func quotaRing(_ reading: AntigravityQuotaWindowReading, diameter: CGFloat) -> some View {
         ZStack {
             Circle().stroke(.secondary.opacity(0.16), lineWidth: 3)
-            Circle()
-                .trim(from: 0, to: reading.remainingFraction)
-                .stroke(ringTint(for: reading.remainingFraction), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+            QuotaFill(form: .ring, fraction: reading.remainingFraction)
+                .animation(reduceMotion ? nil : PanelMotion.quotaChange, value: reading.remainingFraction)
         }
         .frame(width: diameter, height: diameter)
-    }
-
-    private func ringTint(for fraction: Double) -> Color {
-        if fraction <= 0.12 { return .red }
-        if fraction <= 0.35 { return .orange }
-        return .green
     }
 }

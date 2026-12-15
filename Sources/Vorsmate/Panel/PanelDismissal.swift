@@ -1,5 +1,5 @@
 // [INPUT]: NSPopover、菜单栏按钮、鼠标位置与本应用的原生菜单跟踪通知。
-// [OUTPUT]: 菜单和受保护编辑期间保持面板；编辑结束后等待真实指针移动再恢复悬停收起。
+// [OUTPUT]: 键盘、遥控器、菜单和受保护编辑期间保持面板；编辑结束后等待真实指针移动再恢复悬停收起。
 // [POS]: 只管理面板显隐，不停止设备管理或风扇续期；关闭后移除全部观察者。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -38,9 +38,7 @@ final class PanelDismissal: NSObject {
             self, selector: #selector(menuEnded(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
         keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
-                self?.keyboardActive = true
-                self?.lastPointer = NSEvent.mouseLocation
-                self?.outsideSince = nil
+                self?.navigationActivity()
             }
             return event
         }
@@ -51,6 +49,14 @@ final class PanelDismissal: NSObject {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         checkPointer()
+    }
+
+    var trackingMenu: Bool { !menus.isEmpty }
+
+    func navigationActivity() {
+        keyboardActive = true
+        lastPointer = NSEvent.mouseLocation
+        outsideSince = nil
     }
 
     func stop() {

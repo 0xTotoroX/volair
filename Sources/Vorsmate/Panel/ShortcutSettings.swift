@@ -1,5 +1,5 @@
 // [INPUT]: 截图和窗口拖动偏好、Typeless 检查模型与面板交互保护回调。
-// [OUTPUT]: 快捷键页的查看、录入与 Typeless 检查入口。
+// [OUTPUT]: 支持遥控器选择的快捷键页查看、录入与 Typeless 检查入口。
 // [POS]: 复用现有热键注册和听写诊断。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -13,9 +13,10 @@ struct ShortcutSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Button(action: back) { Label("Vorsmate", systemImage: "chevron.left") }
+                Button(action: back) { Label("Volair", systemImage: "chevron.left") }
                     .buttonStyle(PanelBorderlessButtonStyle())
                     .accessibilityIdentifier("shortcuts.back")
+                    .panelTarget("shortcuts.back", action: back)
                 Text("快捷键").font(.title2.weight(.semibold))
             }
             .padding(.horizontal, 20)
@@ -38,6 +39,13 @@ struct ShortcutSettingsView: View {
                             .labelsHidden()
                         }
                         .accessibilityIdentifier("windowDrag.modifier")
+                        .panelChoices("windowDrag.modifier") {
+                            ForEach(WindowDragModifier.allCases, id: \.self) { modifier in
+                                RemoteOption((model.windowDrag.modifier == modifier ? "✓ " : "") + modifier.title) {
+                                    model.setWindowDragModifier(modifier)
+                                }
+                            }
+                        }
                     }
                     TypelessShortcutSettings(model: model.typelessRecovery)
                 }
@@ -54,6 +62,21 @@ struct ScreenshotShortcutSettings: View {
     let protectInteraction: (Bool) -> Void
     @State private var recordingShortcut = false
     @State private var recordingMessage: String?
+
+    private func cancel() {
+        recordingMessage = nil
+        recordingShortcut = false
+    }
+    private func record() {
+        recordingMessage = nil
+        recordingShortcut = true
+    }
+    private func clear() {
+        recordingMessage = nil
+        var next = model.preferences
+        next.screenshotShortcut.enabled = false
+        model.updatePreferences(next)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -88,29 +111,21 @@ struct ScreenshotShortcutSettings: View {
                             .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1)
                     )
 
-                    Button("取消") {
-                        recordingMessage = nil
-                        recordingShortcut = false
-                    }
-                    .buttonStyle(PanelCommandButtonStyle())
+                    Button("取消", action: cancel)
+                        .buttonStyle(PanelCommandButtonStyle())
+                        .panelTarget("screenshot.cancel", action: cancel)
                 } else {
                     let shortcut = model.preferences.screenshotShortcut
                     PanelChoiceMenu(title: "截图快捷键", current: "设置") {
                         Text(shortcut.displayTitle)
-                        Button("录入") {
-                            recordingMessage = nil
-                            recordingShortcut = true
-                        }
-                        if shortcut.enabled && shortcut.isValid {
-                            Button("清除") {
-                                recordingMessage = nil
-                                var next = model.preferences
-                                next.screenshotShortcut.enabled = false
-                                model.updatePreferences(next)
-                            }
-                        }
+                        Button("录入", action: record)
+                        if shortcut.enabled && shortcut.isValid { Button("清除", action: clear) }
                     }
                     .accessibilityIdentifier("translate.screenshotShortcut.edit")
+                    .panelChoices("screenshot.edit") {
+                        RemoteOption("录入", action: record)
+                        if shortcut.enabled && shortcut.isValid { RemoteOption("清除", action: clear) }
+                    }
                 }
             }
 

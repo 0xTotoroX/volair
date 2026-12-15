@@ -1,5 +1,5 @@
 // [INPUT]: 应用包内的 StatusIcon.pdf 单色矢量资源。
-// [OUTPUT]: 26 × 18 点菜单栏模板图标与 42 点面板居中图标，随系统明暗背景着色。
+// [OUTPUT]: 菜单栏与面板共用的 26 × 18 点模板图标，随系统明暗背景着色。
 // [POS]: 菜单栏与面板顶部共用单色展翼标记；应用图标使用同轮廓的钴蓝海鸥。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -11,8 +11,6 @@ enum BrandIcon {
         image.isTemplate = true
         return image
     }()
-    static let panelMarkSize: CGFloat = 42
-    static let panelMark: NSImage = loadTemplate(size: panelMarkSize)
 
     private static let markURL = Bundle.main.url(forResource: "StatusIcon", withExtension: "pdf")
 

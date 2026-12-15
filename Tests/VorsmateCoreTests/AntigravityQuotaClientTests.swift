@@ -263,3 +263,22 @@ func antigravityTrustedExecutableResolution() throws {
         fileManager: fm)
     #expect(noneFound == nil)
 }
+
+@Test("Antigravity 分段输出的有效结果无需等待进程退出")
+func antigravityQuotaBeforeExit() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let executable = root.appending(path: "fixture")
+    let script = """
+        #!/bin/sh
+        printf '%s' '{"status":"SUCCESS","command":{"name":"usage",'
+        /bin/sleep 0.1
+        echo '"data":{"groups":[{"name":"Gemini Models","buckets":[]}]}}}'
+        exec /bin/sleep 2
+        """
+    try Data(script.utf8).write(to: executable)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    let snapshot = try await AntigravityQuotaClient.readUsage(executable, environment: [:], timeout: 1)
+    #expect(snapshot.groups.map(\.name) == ["Gemini Models"])
+}

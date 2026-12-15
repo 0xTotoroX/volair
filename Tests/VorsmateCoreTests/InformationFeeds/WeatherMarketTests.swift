@@ -1,6 +1,6 @@
 // [INPUT]: 固定的天气、指数、比特币美元报价和外汇响应。
-// [OUTPUT]: 验证天气取当前时刻、行情来源日期与百分数，缺失价格保留不可用状态。
-// [POS]: Vos 信息模块的数据边界测试，不请求外部服务。
+// [OUTPUT]: 验证天气取当前时刻与观测地昼夜、行情来源日期与百分数，缺失价格保留不可用状态。
+// [POS]: Volair 信息模块的数据边界测试，不请求外部服务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import Testing
@@ -21,9 +21,22 @@ struct WeatherMarketTests {
                     .utf8)
         }
         let reading = try await client.weather(in: WeatherCity(name: "示例", latitude: 30.1, longitude: 121))
+        #expect(reading.daylight == nil && reading.weatherCode == 71)
         #expect(reading.temperature == 0 && reading.condition == "降雪")
         #expect(reading.low == -2 && reading.high == 3)
         #expect(reading.observedAt == Date(timeIntervalSince1970: 1_600_000_000))
+    }
+
+    @Test("采用观测地昼夜，未知值不推断", arguments: [0, 1, 2])
+    func daylight(flag: Int) async throws {
+        let client = WeatherMarketClient { request in
+            let url = try #require(request.url)
+            let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            #expect(query.contains(.init(name: "current", value: "temperature_2m,weather_code,is_day")))
+            return Data(#"{"current":{"temperature_2m":12,"weather_code":2,"time":1600000000,"is_day":\#(flag)}}"#.utf8)
+        }
+        let reading = try await client.weather(in: WeatherCity(name: "示例", latitude: 30.1, longitude: 121))
+        #expect(reading.daylight == [0: false, 1: true][flag])
     }
 
     @Test("休市日期、日涨幅和参考汇率各自保留来源语义")

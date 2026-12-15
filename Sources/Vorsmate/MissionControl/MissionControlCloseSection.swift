@@ -1,5 +1,5 @@
 // [INPUT]: 关闭窗口模块生命周期和辅助功能权限状态。
-// [OUTPUT]: 后台模块登记和工具页的权限／重试入口。
+// [OUTPUT]: 后台模块登记、固定入口的状态和工具页的权限／重试入口。
 // [POS]: 模块管理页共用 PluginHost 的持久化开关。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -38,7 +38,7 @@ private struct MissionControlCloseSection: View {
 
     private var subtitle: String {
         switch monitor.status {
-        case .ready: ""
+        case .ready: "运行中"
         case .permissionRequired: "需要辅助功能权限"
         case .unavailable: "鼠标监听未启动"
         case .inactive: "已停用"

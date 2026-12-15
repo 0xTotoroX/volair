@@ -1,5 +1,5 @@
 // [INPUT]: FanModel 实测状态、单项展开绑定、PanelInlineCard/PanelInlineNotice 原语与主线程内的 SwiftUI 模式提交。
-// [OUTPUT]: 单风扇和多风扇档位菜单与实测读数；展开后可按风扇查看和调速。
+// [OUTPUT]: 悬停时按实测比例转动的镂空风扇图标、单风扇和多风扇档位菜单与实测读数；展开后可按风扇查看和调速。
 // [POS]: 总览中的风扇模块，档位由总览菜单管理，展开区承载各台风扇的状态与参数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -40,6 +40,7 @@ enum FanControlChoice: CaseIterable, Hashable {
 struct FanView: View {
     @ObservedObject var model: FanModel
     @Binding var expanded: Bool
+    var panelVisible: Bool
     var enablesHelperInstallation = true
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
@@ -73,7 +74,7 @@ struct FanView: View {
         let hasDetails = !model.helperEnabled || model.competingApp != nil || !controls.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             PanelActionSummaryRow(
-                title: "风扇", symbol: "fan",
+                title: PluginID.fan.title, symbol: PluginID.fan.symbol,
                 status: showsModes ? reading : status,
                 value: showsModes ? nil : reading,
                 pending: model.busy,
@@ -87,6 +88,9 @@ struct FanView: View {
                         .disabled(model.busy)
                 }
             }
+            .environment(
+                \.panelFanSpeed, panelVisible && model.error == nil ? PanelRotor.speed(for: model.snapshot.fans) : 0
+            )
             .help(
                 model.snapshot.controlTemperature.map { "核心热点温度；增强散热参考温度为 \(Int($0))°C，按持续升温调速。" }
                     ?? "核心热点温度。此 Mac 暂无已核验的增强参考温度，自动模式由系统控制。")

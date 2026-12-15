@@ -13,7 +13,7 @@ struct RemotePanel: View {
         let gesture: RemoteGesture
     }
 
-    private enum ActionCategory: String, CaseIterable {
+    private enum ActionCategory: String, CaseIterable, Sendable {
         case tools = "工具"
         case system = "系统"
         case media = "媒体"
@@ -28,7 +28,7 @@ struct RemotePanel: View {
         }
     }
 
-    private enum ActionPage: Hashable {
+    private enum ActionPage: Hashable, Sendable {
         case list(ActionCategory)
         case drive, typeless, fan
         case device(Channel)
@@ -94,8 +94,18 @@ struct RemotePanel: View {
                 Button("重新连接") { plugin.beginEditing() }
                     .buttonStyle(PanelCommandButtonStyle())
             } else {
-                ProgressView("正在读取按键配置").controlSize(.small)
-                    .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
+                PanelLoadingShape {
+                    VStack(spacing: 16) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            HStack(spacing: 14) {
+                                ForEach(0..<4, id: \.self) { _ in Capsule().frame(height: 8) }
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("正在读取按键配置")
+                .panelDisclosureFirstRow(.remote, when: revealsFirstRow)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -192,6 +202,7 @@ struct RemotePanel: View {
                     detail(editing, binding: binding, state: state)
                         .id(editing)
                         .padding(.vertical, 8)
+                        .transition(.opacity)
                 }
             }
         }
@@ -416,7 +427,7 @@ struct RemotePanel: View {
                         deviceActions(
                             channel, sources: sources, target: target, selected: action.hostAction, revision: revision)
                     case .power:
-                        ForEach(ShutdownAction.allCases, id: \.self) { command in
+                        ForEach(ShutdownAction.systemActions, id: \.self) { command in
                             hostActionButton(
                                 .power(command), selected: action.hostAction, target: target, revision: revision)
                         }
@@ -425,6 +436,7 @@ struct RemotePanel: View {
                 }
             }
             .id(actionPage)
+            .panelPageChange(actionPage)
         }
     }
 
@@ -438,6 +450,7 @@ struct RemotePanel: View {
                     Text(category.rawValue)
                         .font(PanelControlMetrics.font)
                         .foregroundStyle(category == selected ? Color.accentColor : .secondary)
+                        .animation(reduceMotion ? nil : PanelMotion.feedback, value: category == selected)
                         .frame(maxWidth: .infinity)
                         .frame(height: PanelControlMetrics.height)
                         .contentShape(Rectangle())

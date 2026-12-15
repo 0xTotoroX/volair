@@ -7,6 +7,7 @@ import VorsmateCore
 import VorsmateSystem
 
 struct ChannelView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var controller: ChannelController
     @Binding var expanded: Bool
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
@@ -99,6 +100,7 @@ struct ChannelView: View {
             }
             SourceList(controller: controller)
                 .opacity(controller.mode == "off" ? 0.65 : 1)
+                .animation(reduceMotion ? nil : PanelMotion.feedback, value: controller.mode == "off")
                 .frame(
                     height: (priorityCount > 8 ? 7.5 : CGFloat(priorityCount)) * SourceListView.rowHeight
                 )

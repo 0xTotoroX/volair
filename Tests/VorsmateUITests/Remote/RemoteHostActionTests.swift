@@ -23,6 +23,8 @@ func remoteHostActionDispatch() throws {
     model.setPlugin(.keepAwake, enabled: false)
     #expect(throws: (any Error).self) { try model.performRemoteAction(.toggleKeepAwake) }
 
+    #expect(throws: (any Error).self) { try model.performRemoteAction(.power(.quitApps)) }
+    #expect(model.shutdown.pendingAction == nil)
     try model.performRemoteAction(.power(.restart))
     #expect(model.shutdown.pendingAction == .restart)
     #expect(model.shutdown.countdown == ShutdownController.countdownSeconds)

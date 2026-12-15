@@ -13,7 +13,7 @@ struct PluginPreferencesTests {
         var value = try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
         #expect(value.disabledAtRuntime.contains(.imageHost))
         value.disabledAtRuntime.remove(.imageHost)
-        value.pluginOrder = [.coverArchive, .imageHost, .openList, .antigravity]
+        value.pluginOrder = [.coverArchive, .imageHost, .openList, .agentQuota]
         let data = try JSONEncoder().encode(value)
         let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(fields["pluginOrder"] as? [String] == ["coverArchive", "openList"])
@@ -32,10 +32,25 @@ struct PluginPreferencesTests {
             #expect(
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                    .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .imageHost,
+                    .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
                 ])
             #expect(value.weatherCity == nil)
         }
+    }
+
+    @Test("Agent 额度默认关闭，单独保存开关和位置，旧版排序仍可读取")
+    func agentQuotaOrder() throws {
+        var settings = Preferences()
+        #expect(settings.disabledAtRuntime.contains(.agentQuota))
+        #expect(settings.hiddenAgentQuotaSources.isEmpty)
+        settings.hiddenAgentQuotaSources = ["copilot", "future-source"]
+        settings.disabledAtRuntime.remove(.agentQuota)
+        settings.pluginOrder = [.agentQuota, .antigravity, .time, .githubContributions]
+        let encoded = try JSONEncoder().encode(settings)
+        let fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(fields["pluginOrder"] as? [String] == ["time"])
+        #expect(fields["agentQuotaOrderIndex"] as? Int == 0)
+        #expect(try JSONDecoder().decode(Preferences.self, from: encoded) == settings)
     }
 
     @Test("Antigravity 启停和排序往返时保持旧版插件数组可读")
@@ -114,7 +129,7 @@ struct PluginPreferencesTests {
         #expect(
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
-                .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .imageHost,
+                .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -141,7 +156,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
-            .moleCleanup, .githubContributions, .antigravity, .imageHost,
+            .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -170,7 +185,7 @@ struct PluginPreferencesTests {
 
         #expect(
             PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [
-                .time, .weather, .markets, .githubContributions,
+                .time, .weather, .markets, .githubContributions, .agentQuota,
             ])
         #expect(PluginCategory.tasks.orderedPlugins(in: PluginID.allCases) == [.tasks])
         #expect(
@@ -208,7 +223,7 @@ struct PluginPreferencesTests {
         var prefs = Preferences()
         prefs.pluginOrder = [.tasks, .markets, .fan, .time, .weather]
         let before = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .githubContributions])
+        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .githubContributions, .agentQuota])
         #expect(PluginCategory.tasks.orderedPlugins(in: before) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: category, by: -1) == prefs.pluginOrder)
         #expect(
@@ -217,7 +232,7 @@ struct PluginPreferencesTests {
                 == prefs.pluginOrder)
         prefs.pluginOrder = prefs.reorderedPluginOrder(moving: .time, within: category, by: -1)
         let after = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .githubContributions])
+        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .githubContributions, .agentQuota])
         #expect(PluginCategory.system.orderedPlugins(in: after) == PluginCategory.system.orderedPlugins(in: before))
         #expect(PluginCategory.tasks.orderedPlugins(in: after) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: .tasks, by: -1) == prefs.pluginOrder)

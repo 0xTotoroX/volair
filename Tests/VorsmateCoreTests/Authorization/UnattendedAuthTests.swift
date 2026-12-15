@@ -2296,3 +2296,82 @@ private final class FakeUnattendedAuthDriver: UnattendedAuthSystemDriver {
         onWake?()
     }
 }
+
+@Test("Apple Watch 管理员请求仅接受明确并列的密码选项")
+func appleWatchPasswordChoices() {
+    for prompt in [
+        "使用 Apple Watch 批准或输入密码以继续使用“sfltool”。",
+        "使用Apple Watch批准或输入你的密码", "使用 Apple Watch 核准或輸入密碼",
+        "Use your Apple Watch to approve or enter your password to continue.",
+        "Approve with Apple Watch or enter your password.",
+    ] {
+        #expect(UnattendedAuthAX.watchChoice([prompt]) == .passwordOffered)
+    }
+    #expect(UnattendedAuthAX.watchChoice(["使用 Apple Watch", "批准或输入密码"]) == .passwordOffered)
+    for prompt in ["使用 Apple Watch 批准", "Double-click your Apple Watch side button", "Apple Watch 无法使用"] {
+        #expect(UnattendedAuthAX.watchChoice([prompt]) == .manual)
+    }
+    #expect(UnattendedAuthAX.watchChoice(["输入密码以继续。"]) == .ordinary)
+    #expect(UnattendedAuthAX.watchChoice(["使用触控 ID 或输入密码"]) == .ordinary)
+}
+
+@MainActor
+@Test("Apple Watch 并列弹窗等待按钮就绪，不重复输入和提交，结果取自实际关闭复核")
+func appleWatchPasswordWaitsForReadiness() async {
+    var writes = 0
+    var presses = 0
+    var checks = 0
+    let result = await SystemUnattendedAuthDriver.performWatchPasswordChoice(
+        validate: { nil },
+        writeOnce: {
+            writes += 1
+            return true
+        },
+        buttonReady: {
+            checks += 1
+            return checks == 3
+        },
+        pressOnce: {
+            presses += 1
+            return true
+        },
+        verify: { .blocked(reason: "仍在等待本人确认") }, wait: { _ in })
+    #expect(checks == 3 && writes == 1 && presses == 1)
+    #expect(result == .blocked(reason: "仍在等待本人确认"))
+}
+
+@MainActor
+@Test("Apple Watch 已处理、窗口变化、按钮未启用或取消时不触发提交", arguments: [0, 1, 2, 3])
+func appleWatchPasswordStopsSafely(_ scenario: Int) async {
+    var writes = 0
+    var waits = 0
+    let result = await SystemUnattendedAuthDriver.performWatchPasswordChoice(
+        validate: {
+            if scenario == 0 { return .leftForUser(reason: "手表已处理") }
+            if scenario == 1 && writes == 1 { return .leftForUser(reason: "窗口已更换") }
+            return nil
+        },
+        writeOnce: {
+            writes += 1
+            return true
+        },
+        buttonReady: { scenario != 2 },
+        pressOnce: {
+            Issue.record("不能提交")
+            return false
+        },
+        verify: {
+            Issue.record("不能记为批准")
+            return .approved(detail: nil)
+        },
+        wait: { _ in
+            waits += 1
+            if scenario == 3 { throw CancellationError() }
+        })
+    #expect(writes == (scenario == 0 || scenario == 3 ? 0 : 1))
+    #expect(waits == [1, 2, 9, 1][scenario])
+    guard case .leftForUser = result else {
+        Issue.record("未提交的窗口只能记为交回本人")
+        return
+    }
+}

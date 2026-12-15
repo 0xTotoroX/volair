@@ -1,5 +1,5 @@
 // [INPUT]: ShutdownDriver、ShutdownPolicy、可注入的异步等待与保存回调。
-// [OUTPUT]: 菜单栏十秒倒计时、可取消的任务、应用退出与有界回读和一次性系统动作的提交回执。
+// [OUTPUT]: 菜单栏十秒倒计时、可取消的任务、应用退出与有界回读；仅退出软件到此结束，电源操作另走一次性系统提交。
 // [POS]: 主线程一键关机运行时；收起面板不取消倒计时，停用时取消未提交动作，不访问真实驱动之外的系统。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -40,7 +40,7 @@ public final class ShutdownController: ObservableObject {
     public var status: String {
         if submitting, let pendingAction { return "正在提交\(pendingAction.title)请求" }
         if executing { return "正在退出应用" }
-        if countdown != nil, let pendingAction { return "准备\(pendingAction.title)" }
+        if countdown != nil, let pendingAction { return "准备\(pendingAction.verb)" }
         return "就绪"
     }
     public init(
@@ -106,10 +106,14 @@ public final class ShutdownController: ObservableObject {
         guard active, countdown == nil, !executing else { return }
         message = nil
         error = nil
-        pendingAction = action
-        countdown = Self.countdownSeconds
         let policy = self.policy
         let planned = apps.filter { !policy.excludedBundleIDs.contains($0.id) }
+        guard action != .quitApps || !planned.isEmpty else {
+            message = "没有选中要退出的应用"
+            return
+        }
+        pendingAction = action
+        countdown = Self.countdownSeconds
         logger.info("\(action.rawValue, privacy: .public) countdown started; selected apps: \(planned.count)")
         let token = generation
         task = Task { [weak self, sleep] in
@@ -134,7 +138,7 @@ public final class ShutdownController: ObservableObject {
                 guard self.generation == token else { return }
                 var remaining = targets.filter { self.driver.isRunning($0) }
                 if !policy.forceCloseApps { try Self.requireExited(remaining, before: action, afterForce: false) }
-                if policy.disableReopenWindows { try self.driver.disableReopenWindows() }
+                if action != .quitApps && policy.disableReopenWindows { try self.driver.disableReopenWindows() }
                 for app in remaining { self.driver.terminate(app, force: true) }
                 remaining.removeAll { !self.driver.isRunning($0) }
                 // AppKit / SIGKILL 发出后进程可能还在内核回收，给原进程最多两秒完成退出。
@@ -144,35 +148,14 @@ public final class ShutdownController: ObservableObject {
                     remaining.removeAll { !self.driver.isRunning($0) }
                 }
                 try Self.requireExited(remaining, before: action, afterForce: true)
-                var didPrepare = false
-                if let prepareSystemAction = self.prepareSystemAction {
-                    didPrepare = true
-                    do {
-                        try await prepareSystemAction()
-                        try Task.checkCancellation()
-                        guard self.active, self.generation == token else {
-                            throw CancellationError()
-                        }
-                    } catch {
-                        self.recoverPreparedAction?()
-                        throw error
-                    }
+                if action == .quitApps {
+                    let prefix = self.driver.isPreview ? "模拟完成 · " : ""
+                    self.message = prefix + (targets.isEmpty ? "所选应用已退出" : "已退出 \(targets.count) 个应用")
+                } else {
+                    try await self.submitSystemAction(action, token: token)
                 }
-                self.submitting = true
-                self.logger.info("Submitting \(action.rawValue, privacy: .public) request")
-                do {
-                    try await self.driver.execute(action)
-                } catch {
-                    if didPrepare {
-                        self.recoverPreparedAction?()
-                    }
-                    throw error
-                }
-                guard self.generation == token else { return }
-                self.message = self.driver.isPreview ? "已完成模拟\(action.title)" : "已提交\(action.title)请求"
-                self.logger.info("Received submission acknowledgement for \(action.rawValue, privacy: .public)")
             } catch is CancellationError {
-                // 隐藏或停用已经同步清除了状态。
+                // 取消或停用已经同步清除了状态。
             } catch {
                 guard let self, self.generation == token else { return }
                 self.error = error.localizedDescription
@@ -187,13 +170,45 @@ public final class ShutdownController: ObservableObject {
             self.refresh()
         }
     }
+
+    private func submitSystemAction(_ action: ShutdownAction, token: Int) async throws {
+        var didPrepare = false
+        if let prepareSystemAction = self.prepareSystemAction {
+            didPrepare = true
+            do {
+                try await prepareSystemAction()
+                try Task.checkCancellation()
+                guard self.active, self.generation == token else {
+                    throw CancellationError()
+                }
+            } catch {
+                self.recoverPreparedAction?()
+                throw error
+            }
+        }
+        self.submitting = true
+        self.logger.info("Submitting \(action.rawValue, privacy: .public) request")
+        do {
+            try await self.driver.execute(action)
+        } catch {
+            if didPrepare {
+                self.recoverPreparedAction?()
+            }
+            throw error
+        }
+        guard self.generation == token else { return }
+        self.message = self.driver.isPreview ? "已完成模拟\(action.title)" : "已提交\(action.title)请求"
+        self.logger.info("Received submission acknowledgement for \(action.rawValue, privacy: .public)")
+    }
+
     private static func requireExited(_ apps: [RunningAppItem], before action: ShutdownAction, afterForce: Bool) throws
     {
         guard !apps.isEmpty else { return }
         let names = apps.prefix(2).map { "「" + $0.name + "」" }.joined(separator: "、")
         let rest = apps.count > 2 ? "等 \(apps.count) 个应用" : ""
         let stage = afterForce ? "强制退出后，" : ""
-        throw ShutdownFailure.message("\(stage)\(names)\(rest)仍在运行，已停止\(action.title)。")
+        let outcome = action == .quitApps ? "。" : "，已停止\(action.title)。"
+        throw ShutdownFailure.message("\(stage)\(names)\(rest)仍在运行\(outcome)")
     }
     public func cancel() {
         guard !submitting else { return }

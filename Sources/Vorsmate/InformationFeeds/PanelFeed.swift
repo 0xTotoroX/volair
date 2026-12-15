@@ -1,5 +1,5 @@
 // [INPUT]: 可见视图的结构化任务、每个来源的读取函数与刷新间隔。
-// [OUTPUT]: 单项最近读数、失败原因、手动重试与按单调时钟限频的刷新。
+// [OUTPUT]: 去重后的单项最近读数、可选的有限样本、失败原因、手动重试与按单调时钟限频的刷新。
 // [POS]: 各信息页模块独立保留读数，隔离预览使用比特币样例；视图消失时 SwiftUI 取消任务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -7,7 +7,7 @@ import Foundation
 import VorsmateSystem
 
 @MainActor
-final class PanelFeed<Value: Sendable>: ObservableObject {
+final class PanelFeed<Value: Sendable & Equatable>: ObservableObject {
     @Published private(set) var value: Value?
     @Published private(set) var failed = false
     private(set) var failureDescription: String?
@@ -15,20 +15,25 @@ final class PanelFeed<Value: Sendable>: ObservableObject {
     private var nextUpdate: ContinuousClock.Instant?
     private var revision = 0
 
-    init(interval: Duration) {
+    private let historyLimit: Int
+    private(set) var history: [Value] = []
+
+    init(interval: Duration, historyLimit: Int = 0) {
+        self.historyLimit = historyLimit
         self.interval = interval
     }
 
     func clear() {
         requestRefresh()
-        value = nil
+        history.removeAll()
+        if value != nil { value = nil }
         failureDescription = nil
     }
 
     func requestRefresh() {
         revision += 1
         nextUpdate = nil
-        failed = false
+        if failed { failed = false }
     }
 
     func watch(_ fetch: @Sendable () async throws -> Value) async {
@@ -42,13 +47,21 @@ final class PanelFeed<Value: Sendable>: ObservableObject {
             do {
                 let fresh = try await fetch()
                 guard !Task.isCancelled, revision == current else { return }
-                value = fresh
+                let hadFailure = failureDescription != nil
                 failureDescription = nil
-                failed = false
+                if historyLimit > 0, fresh != value {
+                    history.append(fresh)
+                    if history.count > historyLimit { history.removeFirst() }
+                }
+                if fresh != value || hadFailure { value = fresh }
+                if failed { failed = false }
             } catch {
                 guard !Task.isCancelled, revision == current else { return }
-                failureDescription = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                failed = true
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                if !failed || message != failureDescription {
+                    failureDescription = message
+                    failed = true
+                }
             }
             nextUpdate = clock.now.advanced(by: failed ? min(interval, .seconds(60)) : interval)
         }
@@ -61,7 +74,7 @@ extension WeatherMarketClient {
         switch request.url?.host {
         case "api.open-meteo.com":
             json =
-                #"{"current":{"temperature_2m":19,"weather_code":2,"time":1795752000},"daily":{"temperature_2m_min":[12],"temperature_2m_max":[21]}}"#
+                #"{"current":{"temperature_2m":19,"weather_code":2,"is_day":1,"time":1795752000},"daily":{"temperature_2m_min":[12],"temperature_2m_max":[21]}}"#
         case "geocoding-api.open-meteo.com":
             json = #"{"results":[{"name":"示例市","latitude":0,"longitude":0}]}"#
         case "api.nasdaq.com":

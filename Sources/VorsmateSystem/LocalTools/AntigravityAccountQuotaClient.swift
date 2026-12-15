@@ -1,9 +1,10 @@
 // [INPUT]: 普通 agy 的 usage 读数、官方状态栏的账号与额度，以及已保存的官网位置。
-// [OUTPUT]: 已核对到所请求邮箱、由 CLI 或官网实际返回的额度。官网读取仅供主动刷新。
-// [POS]: Volair 账号行刷新入口；切号后发起新的本机查询，手动刷新可共用在途查询。
+// [OUTPUT]: 账号行与信息页共享同一套 CLI 身份和额度校验，保留核验过的原始窗口和重置时刻。官网读取仅供主动刷新。
+// [POS]: Volair 账号行刷新入口；打开面板或切号后并行核验本机用量和状态栏，手动刷新可共用在途查询。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
 import VorsmateCore
+import os
 
 package enum AntigravityQuotaRefreshMode: Equatable, Sendable {
     case nativeOnly
@@ -42,18 +43,19 @@ package actor AntigravityAccountQuotaClient {
         for account: AntigravityAccount, mode: AntigravityQuotaRefreshMode = .nativeOrWeb
     ) async throws -> AntigravityAccountQuotaReading {
         try Task.checkCancellation()
-        let current =
-            if mode == .nativeOnly {
-                await Self.queryNative(local: local, currentEmail: currentEmail)
-            } else {
-                await sharedNativeResult()
-            }
+        if mode == .nativeOnly {
+            // 面板打开及切号已有目标邮箱，直接以状态栏里的实际邮箱和额度核验。
+            let reading = try await local()
+            try Task.checkCancellation()
+            guard reading.normalizedEmail == account.email else { throw AntigravityQuotaError.unavailable }
+            return reading
+        }
+        let current = await sharedNativeResult()
         try Task.checkCancellation()
         switch current {
         case .reading(let reading) where reading.normalizedEmail == account.email: return reading
         case .failure(let email, let reason) where email == account.email: throw reason
         default:
-            guard mode == .nativeOrWeb else { throw AntigravityQuotaError.unavailable }
             return try await web(account)
         }
     }
@@ -95,6 +97,17 @@ package actor AntigravityAccountQuotaClient {
     }
 
     static func readCurrentCLI() async throws -> AntigravityAccountQuotaReading {
+        try await readVerifiedCLI().reading
+    }
+
+    static func readVerifiedCLI() async throws -> (
+        usage: AntigravityQuotaSnapshot, reading: AntigravityAccountQuotaReading
+    ) {
+        // 两个进程同时启动。usage 确定窗口集合后，状态栏才可交回包含全部窗口的一帧。
+        let required = OSAllocatedUnfairLock(initialState: Set<String>?.none)
+        async let status = AntigravityCLIIdentityClient().readStatus {
+            required.withLock { $0 }
+        }
         let usage = try await AntigravityQuotaClient().read()
         let ids = Set(
             usage.groups.filter { AntigravityWebQuotaParser.requiredGroupNames.contains($0.name) }
@@ -103,8 +116,8 @@ package actor AntigravityAccountQuotaClient {
                 }
                 .compactMap(\.id))
         guard !ids.isEmpty else { throw AntigravityQuotaError.unavailable }
-        let status = try await AntigravityCLIIdentityClient().readStatus(requiredBuckets: ids)
-        return try verifiedReading(usage: usage, status: status)
+        required.withLock { $0 = ids }
+        return (usage, try await verifiedReading(usage: usage, status: status))
     }
 
     static func verifiedReading(usage: AntigravityQuotaSnapshot, status: AntigravityStatusLinePayload) throws
@@ -142,7 +155,8 @@ package actor AntigravityAccountQuotaClient {
                     reset = nil
                 }
                 let hint = reset.map { "重置时间 \($0.formatted(date: .abbreviated, time: .shortened))" }
-                return AntigravityQuotaWindowReading(name: windowName, remainingFraction: value, resetHint: hint)
+                return AntigravityQuotaWindowReading(
+                    name: windowName, remainingFraction: value, resetHint: hint, resetAt: reset)
             }
             guard !windows.isEmpty else { return nil }
             return AntigravityQuotaGroupReading(name: name, windows: windows)
@@ -164,16 +178,18 @@ package struct AntigravityQuotaWindowReading: Codable, Equatable, Sendable {
     package let name: String
     package let remainingFraction: Double
     package let resetHint: String?
+    package let resetAt: Date?
 
     package var isExhausted: Bool {
         remainingFraction == 0
     }
 
-    package init(name: String, remainingFraction: Double, resetHint: String? = nil) {
+    package init(name: String, remainingFraction: Double, resetHint: String? = nil, resetAt: Date? = nil) {
         self.name = name
         self.remainingFraction = min(max(remainingFraction, 0), 1)
         let hint = resetHint?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.resetHint = hint?.isEmpty == false ? hint : nil
+        self.resetAt = resetAt
     }
 }
 
