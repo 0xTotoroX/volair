@@ -160,7 +160,8 @@ struct TaskInteractionTests {
             adjust: { out in
                 actions.append(out ? "out" : "in")
                 return true
-            }, save: { _ in actions.append("save") }, cancel: { actions.append("cancel") })
+            }, save: { command in actions.append(command ? "command-save" : "save") },
+            cancel: { actions.append("cancel") })
         let coordinator = input.makeCoordinator()
         let field = NSTextField()
         let editor = NSTextView()

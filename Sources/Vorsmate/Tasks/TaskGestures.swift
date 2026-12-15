@@ -169,7 +169,7 @@ struct TaskInput: NSViewRepresentable {
             case #selector(NSResponder.insertTab(_:)): return owner.adjust?(false) ?? false
             case #selector(NSResponder.insertBacktab(_:)): return owner.adjust?(true) ?? false
             case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-                owner.save(NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+                owner.save(NSApp?.currentEvent?.modifierFlags.contains(.command) == true)
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
                 owner.cancel()
