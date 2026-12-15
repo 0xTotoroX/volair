@@ -90,7 +90,7 @@ Swift 6 · Swift Package Manager · SwiftUI / AppKit · Sparkle · TIS · CoreAu
 
 - [iCloud 备份与同步](docs/icloud.md)默认关闭。同步可移植偏好和遥控器键位，设备选择、控制档位、凭据和授权只留本机。按独立版本写入 iCloud Drive，冲突保留原版本供用户选择。
 - [应用更新](docs/updates.md)用 `updates` 分支的固定签名 feed，不调用 GitHub API 或 `/latest`。Sparkle 分别验证 feed 与安装包的 Ed25519 签名。忽略旧会话回调，取消与失败可重试，安装前由用户确认，实际安装不强制中断。不修改 `settings.json` 或注销助手。启动一分钟后及每 12 小时检查。检查 20 秒、下载无进展 60 秒、准备 120 秒截止。
-- 正式包从验收标签用 `bash scripts/prepare-release.sh vX.Y.Z` 独立构建。主应用使用签名 DMG，1.0.0 另备旧入口兼容 DMG，Air 两端各用独立 ZIP，提醒事项连接器随主应用分发。发布说明仅列英中功能变化。两份签名清单均在 `updates` 分支。
+- 正式包从验收标签用 `bash scripts/prepare-release.sh vX.Y.Z` 独立构建。主应用使用签名 DMG，1.0.0 另备旧入口兼容 DMG。提醒事项连接器随主应用分发，Air 两端独立安装。按[发布文案与审核](docs/updates.md#发布文案与审核)核对各端变化、附件和完整双语稿。两份签名清单均在 `updates` 分支。
 
 ## 地图
 
