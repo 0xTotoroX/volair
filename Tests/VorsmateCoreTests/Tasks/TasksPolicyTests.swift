@@ -308,7 +308,7 @@ struct TasksPolicyTests {
     func summaryFormatter() {
         #expect(TasksSummaryFormatter.statusText(state: .disabled) == "未启用")
         #expect(TasksSummaryFormatter.statusText(state: .connecting) == "连接中")
-        #expect(TasksSummaryFormatter.statusText(state: .connected) == "Project")
+        #expect(TasksSummaryFormatter.statusText(state: .connected) == "已连接")
         #expect(TasksSummaryFormatter.statusText(state: .offline) == "未连接")
 
         #expect(TasksSummaryFormatter.valueText(state: .connected, incompleteCount: 3) == "3 项未完成")
@@ -316,7 +316,7 @@ struct TasksPolicyTests {
     }
 }
 
-private actor MockTasksHubTransport: TasksHubTransport {
+actor MockTasksHubTransport: TasksHubTransport {
     private enum Outcome {
         case response(Int, Data)
         case failure(Error)
@@ -372,5 +372,52 @@ private struct ConnectorHealthTransport: TasksHubTransport {
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil))
         return (Data((body ?? "").utf8), response)
+    }
+}
+
+extension TasksPolicyTests {
+    @Test("子项按本机顺序跟随父项，图片字段损坏不会丢任务或关闭排序")
+    func nativeProjection() throws {
+        let bytes = Data(
+            #"{"parents":{"a":"","b":"a","c":""},"images":17,"order":["b","c","a"],"version":"v1","canMove":true,"canParent":true}"#
+                .utf8)
+        let extras = try JSONDecoder().decode(ReminderExtras.self, from: bytes)
+        let items = ["A", "B", "C", "other"].map { ProjectReminderEntry(item: ReminderItem(id: $0, title: $0)) }
+        #expect(extras.arranged(items).map(\.id) == ["C", "A", "B", "other"])
+        #expect(extras.images == nil)
+        #expect(extras.canMove && extras.canParent)
+        let absent = try JSONDecoder().decode(
+            ReminderExtras.self, from: Data(#"{"parents":"bad","images":{"a":["file"]}}"#.utf8))
+        #expect(absent.arranged(items) == items)
+        #expect(absent.images?["a"] == ["file"])
+        #expect(!absent.canParent && !absent.canMove)
+    }
+
+    @Test("增强读取失败仍可用原连接器读写；只通过回环服务提交版本和相邻项")
+    func independentNativeTransport() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appending(path: "runtime.json")
+        try Data(#"{"url":"http://127.0.0.1:41937","port":41937,"token":"fixture-connector-token"}"#.utf8).write(
+            to: file)
+        let transport = MockTasksHubTransport()
+        let client = TasksHubClient(runtimeFileURL: file, transport: transport)
+        let item = ReminderItem(id: "a", title: "A", listID: "l")
+        var op = ReminderOperation("move", item: item)
+        op.anchorId = "b"
+        op.after = false
+        op.expectedVersion = "old"
+        await transport.enqueue(statusCode: 409, data: Data())
+        await #expect(throws: TasksHubError.httpError(409)) { _ = try await client.native(op) }
+        await transport.enqueue(statusCode: 200, data: Data("{}".utf8))
+        try await client.setCompleted(itemID: "a", completed: true)
+        let requests = await transport.recordedRequests()
+        #expect(requests.count == 2)
+        #expect(requests[0].url?.path == "/api/reminders/native")
+        #expect(requests[1].url?.path == "/api/reminders/items/a")
+        let sent = try JSONSerialization.jsonObject(with: try #require(requests[0].httpBody)) as? [String: Any]
+        #expect(sent?["expectedVersion"] as? String == "old")
+        #expect(sent?["anchorId"] as? String == "b")
     }
 }

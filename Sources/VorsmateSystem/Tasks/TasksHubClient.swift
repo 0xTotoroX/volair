@@ -1,5 +1,5 @@
 // [INPUT]: Foundation URLSession、HubRuntimeInfo 与 ReminderTree 模型。
-// [OUTPUT]: 本机配对的待办读取、服务构建号和带原状态核对的写入请求。
+// [OUTPUT]: 本机配对的待办读取、服务构建号、可选原生操作和带原状态核对的写入、目录和移动请求。
 // [POS]: VorsmateSystem 待办连接层；仅访问本机回环 Hub，未启动或配置缺失时返回安全错误。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Foundation
@@ -81,6 +81,12 @@ public struct TasksHubSnapshot: Sendable {
 }
 
 public protocol TasksHubClientProtocol: Sendable {
+    func change(_ edit: TaskWrite) async throws -> ReminderItem?
+    func catalog(_ edit: TaskCatalogEdit) async throws -> String
+    func setSection(_ id: String, section: String?) async throws
+    func deleteCreated(_ item: ReminderItem) async throws
+
+    func native(_ operation: ReminderOperation) async throws -> ReminderOperationResult
     func fetchSnapshot(includeCompleted: Bool) async throws -> TasksHubSnapshot
     func fetchTree(includeCompleted: Bool) async throws -> ReminderTree
     func setCompleted(itemID: String, completed: Bool) async throws
@@ -89,6 +95,25 @@ public protocol TasksHubClientProtocol: Sendable {
 }
 
 extension TasksHubClientProtocol {
+    public func change(_ edit: TaskWrite) async throws -> ReminderItem? {
+        switch edit {
+        case .add(let title, let notes, let list, let key) where notes.isEmpty:
+            try await createItem(title: title, listID: list, requestID: key)
+        case .complete(let item, let done): try await setCompleted(itemID: item.id, completed: done)
+        case .edit(let original, let title, let notes) where notes == (original.notes ?? ""):
+            try await renameItem(itemID: original.id, title: title, expectedTitle: original.title)
+        default: throw TasksHubError.httpError(404)
+        }
+        return nil
+    }
+    public func catalog(_ edit: TaskCatalogEdit) async throws -> String { throw TasksHubError.httpError(404) }
+    public func setSection(_ id: String, section: String?) async throws { throw TasksHubError.httpError(404) }
+    public func deleteCreated(_ item: ReminderItem) async throws { throw TasksHubError.httpError(404) }
+
+    public func native(_ operation: ReminderOperation) async throws -> ReminderOperationResult {
+        throw TasksHubError.httpError(404)
+    }
+
     public func fetchSnapshot(includeCompleted: Bool) async throws -> TasksHubSnapshot {
         try await TasksHubSnapshot(tree: fetchTree(includeCompleted: includeCompleted))
     }
@@ -176,6 +201,34 @@ public struct TasksHubClient: TasksHubClientProtocol {
         request.httpBody = try JSONEncoder().encode(
             CreateItemPayload(title: trimmedTitle, listID: listID, requestID: requestID.uuidString.lowercased()))
         _ = try await perform(request)
+    }
+
+    public func native(_ operation: ReminderOperation) async throws -> ReminderOperationResult {
+        let (baseURL, token) = try loadRuntime()
+        var request = authorizedRequest(
+            url: baseURL.appending(path: "api/reminders/native"), method: "POST", token: token)
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        request.httpBody = try encoder.encode(operation)
+        let data = try await perform(request)
+        guard let result = try? JSONDecoder().decode(ReminderOperationResult.self, from: data) else {
+            throw TasksHubError.invalidResponse
+        }
+        return result
+    }
+
+    func sendJSON(_ path: String, method: String = "POST", payload: [String: Any]) async throws -> [String: Any] {
+        let (baseURL, token) = try loadRuntime()
+        var request = authorizedRequest(url: baseURL.appending(path: path), method: method, token: token)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let data = try await perform(request)
+        guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw TasksHubError.invalidResponse
+        }
+        return result
     }
 
     private func loadRuntime() throws -> (URL, String) {

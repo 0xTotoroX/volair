@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
 import Foundation
+import SwiftUI
 import Testing
 import VorsmateCore
 import VorsmateSystem
@@ -13,6 +14,38 @@ import VorsmateSystem
 @Suite("待办插件状态机与生命周期")
 @MainActor
 struct TasksModelTests {
+    @Test("原生附件故障不影响标题和完成，旧版不触发额外请求")
+    func isolatedNativeOperations() async throws {
+        let mock = MockTasksHubClient()
+        await mock.setConnectorBuild(17)
+        let model = TasksModel(client: mock)
+        model.activate()
+        model.panelDidChangeVisibility(true)
+        defer { model.deactivate() }
+        await waitUntil { model.connectionState == .connected }
+        #expect(await mock.nativeRequests == 0)
+        await mock.setConnectorBuild(18)
+        model.refresh()
+        await waitUntil { model.nativeLists["list-palboo"] != nil }
+        let item = try #require(model.projection.buckets.first?.items.first?.item)
+        #expect(await model.preview(item, imageID: "photo") == nil)
+        #expect(model.connectionState == .connected)
+        #expect(model.projection.totalIncompleteCount == 1)
+        let host = NSHostingView(rootView: TasksPageView(model: model).frame(width: 386))
+        #expect(host.fittingSize.width <= 386.5)
+        #expect(host.fittingSize.height > 0)
+        var change = ReminderOperation("removeImage", item: item)
+        change.imageId = "photo"
+        change.expectedImages = ["photo"]
+        model.changeNative(change)
+        await waitUntil { !model.mutating }
+        #expect(model.actionError != nil)
+        #expect(model.connectionState == .connected)
+        model.completeItem(item)
+        await waitUntil { model.projection.totalIncompleteCount == 0 }
+        #expect(await mock.completedIDs == ["item-1"])
+    }
+
     @Test("默认关闭不发起请求，启用后按面板显隐启停轮询，停用立即取消并忽略迟到响应")
     func pluginHostLifecycleAndZeroOverhead() async throws {
         let mock = MockTasksHubClient()
@@ -245,6 +278,16 @@ struct TasksModelTests {
 }
 
 private actor MockTasksHubClient: TasksHubClientProtocol {
+    private(set) var nativeRequests = 0
+    func native(_ operation: ReminderOperation) async throws -> ReminderOperationResult {
+        nativeRequests += 1
+        guard operation.action == "read" else { throw TasksHubError.httpError(409) }
+        return try JSONDecoder().decode(
+            ReminderOperationResult.self,
+            from: Data(
+                #"{"lists":{"list-palboo":{"images":{"item-1":["photo"]},"canRemove":true,"canAdd":true,"parents":{"item-1":""},"order":["item-1"]}}}"#
+                    .utf8))
+    }
     struct CreatedItem: Equatable {
         let title: String
         let listID: String

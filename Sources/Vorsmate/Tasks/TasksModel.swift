@@ -1,5 +1,5 @@
 // [INPUT]: TasksHubClientProtocol、ProjectTasksProjection、VorsmatePlugin 生命周期与独立连接器启动入口。
-// [OUTPUT]: 面板可见时轮询、Project 待办投影、按清单写入权限更新事项，以及速记保存回执。
+// [OUTPUT]: 面板可见时轮询、全部群组与未分组清单、完成记录和可选图片、原生父子层级和位置的独立读写，含 Volair 示例清单。
 // [POS]: AppModel 装配的可选工具模块；默认关闭，停用时立即取消全部轮询与在途请求。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -14,6 +14,12 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     @Published private(set) var active = false
     @Published private(set) var connectionState: TasksConnectionState = .disabled
     @Published private(set) var projection = ProjectTasksProjection()
+    @Published private(set) var tree = ReminderTree(schemaVersion: 2)
+    var outline: TaskOutline { TaskOutline(tree: tree, layouts: nativeLists) }
+    var supportsCatalog: Bool { (serviceBuild ?? 0) >= 11 }
+    var supportsGroupRename: Bool { (serviceBuild ?? 0) >= 12 }
+    @Published private(set) var nativeLists: [String: ReminderExtras] = [:]
+
     @Published private(set) var loading = false
     @Published private(set) var mutating = false
     @Published private(set) var actionError: String?
@@ -40,12 +46,19 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     private var fetchTask: Task<Void, Never>?
     private var mutationTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
-    private struct PendingCreation: Hashable {
-        let listID: String
-        let title: String
+    private var pendingCreations: [NewReminder: UUID] = [:]
+    private var pendingCatalog: [String: UUID] = [:]
+    private var completedTogether: [String: [String]] = [:]
+    private let rememberFamilies: Bool
+    private let familiesKey = "volair.reminders.completionFamilies"
+    private var undoSteps: [TaskChange] = []
+    private var redoSteps: [TaskChange] = []
+    var canUndo: Bool { !undoSteps.isEmpty && !mutating }
+    var canRedo: Bool { !redoSteps.isEmpty && !mutating }
+    var undoRequiresDeletion: Bool {
+        if case .erase = undoSteps.last { return true }
+        return false
     }
-
-    private var pendingCreations: [PendingCreation: UUID] = [:]
 
     init(
         preview: Bool = false,
@@ -53,6 +66,10 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         client: (any TasksHubClientProtocol)? = nil,
         pollInterval: Duration = .seconds(15)
     ) {
+        self.rememberFamilies = !preview && client == nil
+        if rememberFamilies {
+            completedTogether = UserDefaults.standard.dictionary(forKey: familiesKey) as? [String: [String]] ?? [:]
+        }
         if let client {
             self.client = client
         } else if preview {
@@ -84,6 +101,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     func deactivate() {
         guard active || fetchTask != nil || mutationTask != nil || pollTask != nil else { return }
         active = false
+        nativeLists = [:]
         panelVisible = false
         lifecycleGeneration &+= 1
         fetchGeneration &+= 1
@@ -97,6 +115,11 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         mutating = false
         actionError = nil
         projection = ProjectTasksProjection()
+        tree = ReminderTree(schemaVersion: 2)
+        pendingCatalog = [:]
+        pendingCreations = [:]
+        undoSteps = []
+        redoSteps = []
         connectionState = .disabled
         serviceBuild = nil
         connectorNeedsUpgrade = false
@@ -138,6 +161,11 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
 
     func panelDidChangeVisibility(_ visible: Bool) {
         panelVisible = visible
+        if !visible, connectionState == .connected {
+            fetchGeneration &+= 1
+            fetchTask?.cancel()
+            fetchTask = nil
+        }
         guard active else { return }
         if visible {
             startFetch(showLoading: connectionState != .connected)
@@ -146,48 +174,159 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     }
 
     func completeItem(
-        _ item: ReminderItem,
-        beforeRemoving: @escaping @MainActor () async -> Void = {},
+        _ item: ReminderItem, beforeRemoving: @escaping @MainActor () async -> Void = {},
         onFinished: @escaping @MainActor () -> Void = {}
     ) {
-        guard isWritable(listID: item.listID) else {
+        let current = outline
+        guard active, !mutating, let row = current.item(item.id), row.listID == item.listID,
+            row.completed == item.completed, current.writable(row.listID ?? "")
+        else {
             onFinished()
             return
         }
-        mutate(
-            onSaved: { [weak self] in
-                await beforeRemoving()
-                guard !Task.isCancelled else { return }
-                self?.removeCompletedItem(item.id)
-            },
-            onFinished: onFinished,
-            write: { [client] in try await client.setCompleted(itemID: item.id, completed: true) })
+        let list = row.listID ?? ""
+        if (serviceBuild ?? 0) >= 18
+            && (current.layout(list)?.parents?[row.id.lowercased()] == nil || current.layout(list)?.isStale == true)
+        {
+            actionError = "尚未读到父子关系，请刷新后再试。"
+            onFinished()
+            return
+        }
+        var root = row
+        var rows = [row]
+        if row.completed, let pid = current.place(row).parent, let parent = current.item(pid), parent.completed {
+            root = parent
+            rows = [parent, row]
+        } else if current.place(row).parent == nil {
+            let children = current.childItems(row)
+            if row.completed {
+                let ids = Set(completedTogether[row.id] ?? [])
+                rows += children.filter { $0.completed && ids.contains($0.id) }
+            } else {
+                rows = children.filter { !$0.completed } + [row]
+            }
+        }
+        let batch = CompletionGroup(
+            root: root.id, children: Set(current.childItems(root).map(\.id)), parent: current.place(root).parent,
+            previous: completedTogether[root.id] ?? [],
+            next: row.completed ? [] : rows.filter { $0.id != row.id }.map(\.id), rows: rows)
+        execute(.complete(batch), beforeRemoving: beforeRemoving, onFinished: onFinished)
     }
 
     func addItem(title: String, listID: String, onSaved: @escaping @MainActor () -> Void = {}) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, isWritable(listID: listID) else { return }
-        guard active, !mutating else { return }
-        let creation = PendingCreation(listID: listID, title: trimmed)
-        let requestID = pendingCreations[creation] ?? UUID()
-        pendingCreations[creation] = requestID
-        mutate(
-            onSaved: { [weak self] in
-                self?.pendingCreations[creation] = nil
-                onSaved()
-            },
-            write: { [client] in
-                try await client.createItem(title: trimmed, listID: listID, requestID: requestID)
-            })
+        add(title: title, notes: "", to: TaskPlace(list: listID), onSaved: onSaved)
+    }
+
+    func add(title: String, notes: String = "", to place: TaskPlace, onSaved: @escaping @MainActor () -> Void = {}) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, isWritable(listID: place.list) else { return }
+        execute(.create(NewReminder(title: title, notes: notes, place: place)), onSaved: onSaved)
     }
 
     func renameItem(_ item: ReminderItem, to title: String, onSaved: @escaping @MainActor () -> Void) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, isWritable(listID: item.listID) else { return }
-        let edited = item.replacingDisplayTitle(with: trimmed)
-        mutate(onSaved: onSaved) { [client] in
-            try await client.renameItem(itemID: item.id, title: edited, expectedTitle: item.title)
+        editItem(item, title: title, notes: item.notes ?? "", onSaved: onSaved)
+    }
+    func editItem(_ item: ReminderItem, title: String, notes: String, onSaved: @escaping @MainActor () -> Void = {}) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, isWritable(listID: item.listID) else { return }
+        execute(.edit(item, item.replacingDisplayTitle(with: title), notes), onSaved: onSaved)
+    }
+
+    func place(
+        _ item: ReminderItem, at target: TaskPlace, title: String? = nil, onSaved: @escaping @MainActor () -> Void = {}
+    ) {
+        let current = outline
+        guard current.canPlace(item, at: target) else {
+            actionError = "请检查列表权限、父项和当前层级。"
+            return
         }
+        execute(
+            .move(item, current.place(item), target, title.map { item.replacingDisplayTitle(with: $0) }),
+            onSaved: onSaved)
+    }
+
+    func order(_ item: ReminderItem, beside anchor: ReminderItem, after: Bool) {
+        guard let version = outline.layout(item.listID ?? "")?.version else { return }
+        execute(.order(item, anchor, after, version))
+    }
+
+    func catalog(_ edit: TaskCatalogEdit, onSaved: @escaping @MainActor () -> Void) {
+        let key = [
+            edit.action.rawValue, edit.listID, edit.group ?? "", edit.section ?? "", edit.original ?? "", edit.title,
+        ].joined(separator: "\u{0}")
+        let request = pendingCatalog[key] ?? edit.requestID
+        pendingCatalog[key] = request
+        let guarded = TaskCatalogEdit(
+            edit.action, list: edit.listID, group: edit.group, section: edit.section, original: edit.original,
+            title: edit.title, requestID: request)
+        execute(
+            .catalog(guarded),
+            onSaved: { [weak self] in
+                self?.pendingCatalog[key] = nil
+                onSaved()
+            })
+    }
+
+    func undo(confirmRemoval: Bool = false) {
+        guard let step = undoSteps.last, !undoRequiresDeletion || confirmRemoval else { return }
+        execute(step, replay: .undo)
+    }
+    func redo() { if let step = redoSteps.last { execute(step, replay: .redo) } }
+    private enum Replay { case undo, redo }
+    private func execute(
+        _ change: TaskChange, replay: Replay? = nil, beforeRemoving: @escaping @MainActor () async -> Void = {},
+        onFinished: @escaping @MainActor () -> Void = {}, onSaved: @escaping @MainActor () -> Void = {}
+    ) {
+        guard active, !mutating else {
+            onFinished()
+            return
+        }
+        let writer = TaskWriter(client: client, outline: outline)
+        let request: UUID
+        if case .create(let value) = change {
+            request = pendingCreations[value] ?? UUID()
+            pendingCreations[value] = request
+        } else {
+            request = UUID()
+        }
+        mutate(
+            onSaved: { [weak self] in
+                if case .complete(let batch) = change {
+                    await beforeRemoving()
+                    guard !Task.isCancelled, let self else { return }
+                    var snapshot = self.tree
+                    for item in batch.rows {
+                        if let i = snapshot.items.firstIndex(where: { $0.id == item.id }) {
+                            snapshot.items[i].completed = !item.completed
+                        }
+                    }
+                    self.apply(tree: snapshot)
+                }
+                onSaved()
+            }, onFinished: onFinished,
+            write: { [weak self] in
+                let inverse = try await writer.apply(change, requestID: request)
+                guard let self, !Task.isCancelled, self.active else { return }
+                if case .create(let value) = change { self.pendingCreations[value] = nil }
+                if case .complete(let batch) = change {
+                    self.completedTogether[batch.root] = batch.next.isEmpty ? nil : batch.next
+                    if self.rememberFamilies {
+                        UserDefaults.standard.set(self.completedTogether, forKey: self.familiesKey)
+                    }
+                }
+                switch replay {
+                case .undo:
+                    _ = self.undoSteps.popLast()
+                    if let inverse { self.redoSteps.append(inverse) }
+                case .redo:
+                    _ = self.redoSteps.popLast()
+                    if let inverse { self.undoSteps.append(inverse) }
+                case nil:
+                    self.redoSteps.removeAll()
+                    if let inverse { self.undoSteps.append(inverse) } else { self.undoSteps.removeAll() }
+                }
+                if self.undoSteps.count > 30 { self.undoSteps.removeFirst() }
+            })
     }
 
     private func isWritable(listID: String?) -> Bool {
@@ -212,31 +351,25 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
                 await onSaved()
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
-                let tree = try await client.fetchTree(includeCompleted: false)
+                let tree = try await client.fetchTree(includeCompleted: true)
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
-                self.apply(tree: tree)
+                let layouts = await self.readNativeLists(tree)
+                guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
+                self.apply(tree: tree, layouts: layouts)
             } catch {
                 guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation else { return }
                 self.mutating = false
                 self.mutationTask = nil
                 if error is CancellationError { return }
                 self.handleFailure(error)
-                if (error as? TasksHubError) == .httpError(409) { self.startFetch(showLoading: false) }
+                if (error as? TasksHubError) == .httpError(409) || error is TaskEditError {
+                    self.startFetch(showLoading: false, preserveError: true)
+                }
                 return
             }
             self.mutating = false
             self.mutationTask = nil
         }
-    }
-
-    private func removeCompletedItem(_ id: String) {
-        let buckets = projection.buckets.compactMap { bucket -> ProjectReminderBucket? in
-            let items = bucket.items.filter { $0.id != id }
-            return items.isEmpty ? nil : ProjectReminderBucket(list: bucket.list, items: items)
-        }
-        projection = ProjectTasksProjection(
-            projectLists: projection.projectLists, buckets: buckets,
-            totalIncompleteCount: buckets.reduce(0) { $0 + $1.items.count })
     }
 
     private func beginMutation() {
@@ -248,7 +381,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         mutating = true
     }
 
-    private func startFetch(showLoading: Bool) {
+    private func startFetch(showLoading: Bool, preserveError: Bool = false) {
         guard active, !mutating else { return }
         fetchGeneration &+= 1
         let generation = lifecycleGeneration
@@ -263,7 +396,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         fetchTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let snapshot = try await client.fetchSnapshot(includeCompleted: false)
+                let snapshot = try await client.fetchSnapshot(includeCompleted: true)
                 guard !Task.isCancelled,
                     self.active,
                     self.lifecycleGeneration == generation,
@@ -271,7 +404,13 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
                 else { return }
                 if let build = snapshot.connectorBuild { self.serviceBuild = build }
                 self.updateConnectorStatus()
-                self.apply(tree: snapshot.tree)
+                let layouts = await self.readNativeLists(snapshot.tree)
+                guard !Task.isCancelled, self.active, self.lifecycleGeneration == generation,
+                    self.fetchGeneration == requestID
+                else { return }
+                let previous = self.actionError
+                self.apply(tree: snapshot.tree, layouts: layouts)
+                if preserveError { self.actionError = previous }
                 if self.loading { self.loading = false }
                 self.fetchTask = nil
             } catch {
@@ -317,8 +456,18 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-    private func apply(tree: ReminderTree) {
-        let next = ProjectTasksProjection.project(from: tree)
+    private func apply(tree: ReminderTree, layouts: [String: ReminderExtras]? = nil) {
+        if let layouts, layouts != nativeLists { nativeLists = layouts }
+        if self.tree != tree { self.tree = tree }
+        var visible = tree
+        if !nativeLists.isEmpty {
+            let index = outline
+            visible.items.removeAll { row in
+                guard !row.completed, let parent = index.place(row).parent else { return false }
+                return index.item(parent)?.completed == true
+            }
+        }
+        let next = ProjectTasksProjection.project(from: visible, groupName: nil)
         if next != projection { projection = next }
         if connectionState != .connected { connectionState = .connected }
         if actionError != nil { actionError = nil }
@@ -327,6 +476,7 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
     private func handleFailure(_ error: Error) {
         if let hubError = error as? TasksHubError, hubError.isOfflineLike || hubError == .unauthorized {
             projection = ProjectTasksProjection()
+            nativeLists = [:]
             connectionState = hubError.isOfflineLike ? .offline : .readFailed
             actionError = hubError.isOfflineLike ? nil : hubError.localizedDescription
         } else {
@@ -337,87 +487,90 @@ final class TasksModel: ObservableObject, VorsmatePlugin {
         }
     }
 
-}
-
-actor PreviewTasksHubClient: TasksHubClientProtocol {
-    private let offline: Bool
-    private var items: [ReminderItem]
-    private var nextIndex = 100
-
-    private let groups = [
-        ReminderGroup(id: "grp-project", title: "Project"),
-        ReminderGroup(id: "grp-daily", title: "日常"),
-    ]
-
-    private let lists = [
-        ReminderList(id: "list-palboo", title: "Palboo", groupID: "grp-project"),
-        ReminderList(id: "list-vorsmate", title: "Vorsmate", groupID: "grp-project"),
-        ReminderList(id: "list-0xtotoro", title: "Chibi", groupID: "grp-project"),
-        ReminderList(id: "list-daily", title: "提醒", groupID: "grp-daily"),
-    ]
-
-    private let sections = [
-        ReminderSection(id: "sec-test", title: "测试分区", listID: "list-palboo")
-    ]
-
-    init(offline: Bool = false) {
-        self.offline = offline
-        self.items = [
-            ReminderItem(
-                id: "item-1",
-                title: "验收开发版后决定是否恢复发布",
-                url: "codex://threads/019d3e8f-1234-7000-8000-000000000001",
-                completed: false,
-                listID: "list-palboo",
-                sectionID: "sec-test"
-            ),
-            ReminderItem(
-                id: "item-2",
-                title: "试用菜单栏里的速记",
-                url: "codex://threads/019d3e8f-1234-7000-8000-000000000002",
-                completed: false,
-                listID: "list-vorsmate"
-            ),
-            ReminderItem(
-                id: "item-3",
-                title: "整理新标签页收藏",
-                completed: false,
-                listID: "list-0xtotoro"
-            ),
-            ReminderItem(
-                id: "item-daily",
-                title: "日常采购牛奶",
-                completed: false,
-                listID: "list-daily"
-            ),
-        ]
+    // 目录和层级一起发布。连接器暂时读不到层级时仅保留已知父子关系，禁止按旧版本写入。
+    private func readNativeLists(_ tree: ReminderTree) async -> [String: ReminderExtras] {
+        guard (serviceBuild ?? 0) >= 18 else { return [:] }
+        guard panelVisible else { return nativeLists }
+        let ids = tree.lists.map(\.id)
+        var data: [String: ReminderExtras] = [:]
+        for start in stride(from: 0, to: ids.count, by: 256) {
+            var read = ReminderOperation("read")
+            read.listIds = Array(ids[start..<min(start + 256, ids.count)])
+            let result = try? await client.native(read)
+            guard !Task.isCancelled, active, panelVisible else { return nativeLists }
+            for id in read.listIds ?? [] {
+                let key = id.lowercased()
+                if let fresh = result?.lists?[key], fresh.parents != nil || nativeLists[key]?.parents == nil {
+                    data[key] = fresh
+                } else {
+                    data[key] = nativeLists[key]?.displayOnly
+                }
+            }
+        }
+        return data
     }
 
-    func fetchTree(includeCompleted: Bool) async throws -> ReminderTree {
-        if offline { throw TasksHubError.unconfigured }
-        let filtered = includeCompleted ? items : items.filter { !$0.completed }
-        return ReminderTree(schemaVersion: 2, groups: groups, lists: lists, sections: sections, items: filtered)
+    func preview(_ item: ReminderItem, imageID: String) async -> NSImage? {
+        let generation = lifecycleGeneration
+        guard active, panelVisible, let list = item.listID?.lowercased(),
+            nativeLists[list]?.images?[item.id.lowercased()]?.contains(imageID) == true
+        else { return nil }
+        var read = ReminderOperation("image", item: item)
+        read.imageId = imageID
+        guard let response = try? await client.native(read),
+            !Task.isCancelled, active, panelVisible, generation == lifecycleGeneration,
+            response.imageId == imageID, response.mime == "image/png", let data = response.data
+        else { return nil }
+        return NSImage(data: data)
     }
 
-    func setCompleted(itemID: String, completed: Bool) async throws {
-        if offline { throw TasksHubError.unconfigured }
-        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
-        items[index].completed = completed
+    func changeNative(_ operation: ReminderOperation) {
+        guard active, !mutating, isWritable(listID: operation.listId),
+            let lid = operation.listId?.lowercased(), let list = nativeLists[lid], let id = operation.id,
+            projection.buckets.contains(where: {
+                $0.list.id.lowercased() == lid && $0.items.contains(where: { $0.id == id })
+            })
+        else { return }
+        if operation.action == "move" || operation.action == "parent" {
+            guard operation.expectedVersion != nil, operation.expectedVersion == list.version else {
+                actionError = "待办顺序已变化，请重新选择。"
+                return
+            }
+        } else if operation.expectedImages == nil || operation.expectedImages != list.images?[id.lowercased()] {
+            actionError = "附件已变化，请重新选择。"
+            return
+        }
+        beginMutation()
+        let generation = lifecycleGeneration
+        mutationTask = Task { [weak self, client] in
+            let response = try? await client.native(operation)
+            guard let self, self.active, generation == self.lifecycleGeneration, !Task.isCancelled else { return }
+            self.mutating = false
+            self.mutationTask = nil
+            if response?.verified == true, let fresh = response?.list {
+                self.nativeLists[lid] = fresh
+            } else {
+                self.actionError = "未确认图片或层级修改，已重新读取，请核对。"
+                self.startFetch(showLoading: false, preserveError: true)
+            }
+        }
     }
 
-    func renameItem(itemID: String, title: String, expectedTitle: String) async throws {
-        if offline { throw TasksHubError.unconfigured }
-        guard let index = items.firstIndex(where: { $0.id == itemID }) else { throw TasksHubError.httpError(404) }
-        guard items[index].title == expectedTitle else { throw TasksHubError.httpError(409) }
-        items[index].title = title
+    func pasteImage(to item: ReminderItem, expected: [String]) {
+        let board = NSPasteboard.general
+        let png =
+            board.data(forType: .png)
+            ?? board.data(forType: .tiff).flatMap {
+                NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
+            }
+        guard let png, !png.isEmpty, png.count <= 8 * 1024 * 1024 else {
+            actionError = "请先复制一张不超过 8 MB 的图片。"
+            return
+        }
+        var op = ReminderOperation("addImage", item: item)
+        op.data = png
+        op.expectedImages = expected
+        changeNative(op)
     }
 
-    func createItem(title: String, listID: String, requestID: UUID) async throws {
-        if offline { throw TasksHubError.unconfigured }
-        nextIndex += 1
-        items.insert(
-            ReminderItem(id: "preview-\(nextIndex)", title: title, completed: false, listID: listID),
-            at: 0
-        )
-    }
 }
