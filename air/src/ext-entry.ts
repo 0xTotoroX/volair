@@ -1,5 +1,5 @@
 import { loadImportedOrder } from "./browser-migration";
-import { defaultBookmarks, loadBrowserBookmarks } from "./site-bookmarks";
+import { loadBrowserBookmarks } from "./site-bookmarks";
 import { mountLauncher } from "./site-launcher";
 
 declare const chrome:
@@ -36,13 +36,7 @@ async function reuseNewTab(): Promise<boolean> {
 async function start(): Promise<void> {
   const root = document.getElementById("app");
   if (!root || await reuseNewTab().catch(() => false)) return;
-  await loadImportedOrder(localStorage).catch(() => {});
-  const launcher = mountLauncher(root);
-  try {
-    launcher.show(await loadBrowserBookmarks());
-  } catch {
-    launcher.show(defaultBookmarks);
-    launcher.error("暂时无法读取个人收藏，正在显示默认网站。");
-  }
+  try { await loadImportedOrder(localStorage); } catch { /* 无存储时仍可浏览。 */ }
+  mountLauncher(root, await loadBrowserBookmarks().catch(() => null));
 }
 void start();

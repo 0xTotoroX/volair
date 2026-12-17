@@ -89,7 +89,7 @@ export function createSiteSearch(makeLink: (name: string, url: string) => HTMLLI
   toggle.addEventListener("click", () => panel.hidden ? open() : close());
   input.addEventListener("input", update);
   document.addEventListener("keydown", event => {
-    if (event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (toggle.hidden || event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey) return;
     const active = document.activeElement;
     if (event.key === "/" && active !== input) {
       event.preventDefault();

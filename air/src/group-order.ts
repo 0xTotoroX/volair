@@ -1,6 +1,8 @@
+// [INPUT]: 首页分组标题的点击、拖放与键盘取消。
+// [OUTPUT]: 通知首页交换两个显示位置。
+// [POS]: 分组交互与旧顺序键，保存由 site-bookmarks 统一处理。
+// [PROTOCOL]: 变更时检查 air/AGENTS.md。
 import type { BookmarkBundle } from "./types";
-import { GROUP_ORDER, migrateBrowserOrder } from "./browser-migration";
-import { applySavedOrder } from "./utils";
 
 // The occurrence distinguishes two imported groups with the same title.
 export function groupKeys(groups: BookmarkBundle["lists"]): string[] {
@@ -12,18 +14,7 @@ export function groupKeys(groups: BookmarkBundle["lists"]): string[] {
   });
 }
 
-function decodeOrder(json: string | null): string[] {
-  try {
-    const value: unknown = JSON.parse(json ?? "null");
-    return Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : [];
-  } catch { return []; }
-}
-
-export function groupOrder(directory: HTMLElement, onOrder: (keys: string[]) => void) {
-  let saved: string[] = [];
-  try { saved = decodeOrder(migrateBrowserOrder(localStorage)); } catch { /* Use source order if storage is blocked. */ }
-  let sourceKeys: string[] = [];
-  let keys: string[] = [];
+export function groupOrder(directory: HTMLElement, onSwap: (a: number, b: number, keyboard: boolean) => void) {
   let selected: HTMLElement | null = null;
   let dragged: HTMLElement | null = null;
   let over: HTMLElement | null = null;
@@ -37,14 +28,10 @@ export function groupOrder(directory: HTMLElement, onOrder: (keys: string[]) => 
     selected = dragged = over = null;
   }
   function swap(source: HTMLElement, dest: HTMLElement, keyboard: boolean) {
-    const a = keys.indexOf(source.dataset.groupKey!), b = keys.indexOf(dest.dataset.groupKey!);
+    const groups = Array.from(directory.children);
+    const a = groups.indexOf(source), b = groups.indexOf(dest);
     reset();
-    if (a < 0 || b < 0 || a === b) return;
-    [keys[a], keys[b]] = [keys[b], keys[a]];
-    saved = [...keys];
-    try { localStorage.setItem(GROUP_ORDER, JSON.stringify(saved)); } catch { /* Still reorder this tab. */ }
-    onOrder(keys);
-    if (keyboard) source.querySelector("button")?.focus();
+    if (a >= 0 && b >= 0 && a !== b) onSwap(a, b, keyboard);
   }
 
   directory.addEventListener("dragstart", event => {
@@ -92,20 +79,5 @@ export function groupOrder(directory: HTMLElement, onOrder: (keys: string[]) => 
     }
   });
   document.addEventListener("keydown", event => { if (event.key === "Escape") reset(); });
-  window.addEventListener("storage", event => {
-    if (event.key !== GROUP_ORDER && event.key !== null) return;
-    saved = decodeOrder(event.newValue);
-    reset();
-    keys = applySavedOrder(sourceKeys, saved);
-    onOrder(keys);
-  });
-  return {
-    reset,
-    load(input: string[]) {
-      reset();
-      sourceKeys = input;
-      keys = applySavedOrder(input, saved);
-      onOrder(keys);
-    },
-  };
+  return { reset };
 }
