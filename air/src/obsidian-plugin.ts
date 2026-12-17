@@ -14,6 +14,7 @@ import { imageZoom } from "./obsidian/image-zoom";
 import { selectionToolbar } from "./obsidian/selection-toolbar";
 import { codeReader } from "./obsidian/code-reader";
 import { noteFormat, pasteCleanup } from "./obsidian/note-tools";
+import { outlineTitle } from "./obsidian/outline-title";
 import { library } from "./obsidian/library";
 import { navigation } from "./obsidian/navigation";
 import { images } from "./obsidian/images";
@@ -32,6 +33,7 @@ export default class AirPlugin extends Plugin {
       ...webFeatures(this),
       ...dragFeatures(this),
       actions,
+      outlineTitle(),
       imageZoom(this.app, config, context.guard),
       selectionToolbar(),
       codeReader(this, config),

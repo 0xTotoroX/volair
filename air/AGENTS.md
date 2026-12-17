@@ -34,6 +34,7 @@
 | `src/obsidian-web.ts` | 按笔记库启用幕布和 Cubox 网页入口，复用各自的持久会话和标签 |
 | `src/obsidian/shortcuts.ts` | 侧栏、笔记标题栏和右键菜单的命令选择、挂载和目标笔记校验。与图片模块通过 `file-actions.ts` 向单栏菜单提供作用域内的操作 |
 | `src/obsidian/image-zoom.ts`、`src/obsidian/image-size.ts` | 图片滚轮手势、编辑和阅读视图的引用定位与尺寸写入 |
+| `src/obsidian/outline-title.ts` | 按大纲所绑定的笔记判断篇名，保留章节跳转，视图关闭或停用时撤回过滤 |
 | `src/obsidian/selection-toolbar.ts`、`src/obsidian/selection-tools.ts` | 编辑选区浮层、格式命令、文字颜色与跨行定位。沿用宿主 CodeMirror 实例 |
 | `src/obsidian/code-reader.ts`、`src/obsidian/code-format.ts` | 文件扩展名关联、只读 CodeMirror 视图、Prism 语法着色与独立代码行号。验收启停、冲突、长文件和源文件不变 |
 | `src/obsidian/note-tools.ts`、`src/obsidian/markdown-blocks.ts` | 粘贴事件、排版命令、受保护区域、预览确认与单次编辑事务。只处理当前编辑器 |

@@ -153,6 +153,88 @@ async function load(original: Options, layoutReady = false, current = "markdown"
     get ribbon() { return [...buttons]; }, plugin, listeners, toggle, data: () => data, host, features };
 }
 
+test("大纲仅略去开头唯一且与篇名匹配的一级标题，保留原章节及位置", async () => {
+  const app = await load({ other: 42 }, true, "outline");
+  const leaf = app.host.workspace.getLeavesOfType("outline")[0];
+  const file = { basename: "示例", extension: "md" };
+  const title = { level: 1, heading: "示例" }, section = { level: 2, heading: "第一节" };
+  const child = { level: 3, heading: "详情" };
+  let rows = [title, section, child], property: unknown;
+  Object.assign(app.host, { metadataCache: { getFileCache: (f: unknown) => {
+    expect(f).toBe(file);
+    return { frontmatter: { title: property } };
+  } } });
+  const original = () => rows;
+  const view = { app: app.host, file, getHeadings: original, update: mock(() => {}), requestUpdate: mock(() => {}) };
+  let rename: (file: unknown) => void = () => {};
+  Object.assign(app.host.vault, { on(event: string, run: typeof rename) {
+    if (event === "rename") rename = run;
+    return () => { rename = () => {}; };
+  } });
+  leaf.view = view;
+  expect(app.features.items.find(f => f.id === "hideOutlineTitle")?.defaultOn).toBeFalsy();
+  await app.toggle("hideOutlineTitle", true);
+  expect(app.data()).toEqual({ other: 42, hideOutlineTitle: true });
+  expect(view.update).toHaveBeenCalledTimes(1);
+  expect(view.getHeadings()).toEqual([section, child]);
+  expect(view.getHeadings()[0]).toBe(section);
+  expect(rows.length).toBe(3);
+  file.basename = "另一文件";
+  rename({ ...file });
+  rename(file);
+  expect(view.requestUpdate).toHaveBeenCalledTimes(1);
+  expect(view.update).toHaveBeenCalledTimes(1);
+  expect(view.getHeadings()).toBe(rows);
+  property = ["示例"];
+  expect(view.getHeadings()).toBe(rows);
+  property = " 示例 ";
+  expect(view.getHeadings()).toEqual([section, child]);
+  for (rows of [[], [title], [section, child], [section, title, child], [title, section, title]]) {
+    expect(view.getHeadings()).toBe(rows);
+  }
+  rows = [title, section];
+  await app.toggle("hideOutlineTitle", false);
+  expect(view.getHeadings).toBe(original);
+  expect(view.update).toHaveBeenCalledTimes(2);
+  rename(file);
+  expect(view.requestUpdate).toHaveBeenCalledTimes(1);
+  expect(app.data()).toEqual({ other: 42 });
+  app.plugin.unload();
+});
+
+test("大纲延迟加载、重开与卸载只影响当前实例，并保留其他插件的包装", async () => {
+  const app = await load({ hideOutlineTitle: true }, false, "outline");
+  Object.assign(app.host, { metadataCache: { getFileCache: () => null } });
+  const leaf = app.host.workspace.getLeavesOfType("outline")[0];
+  const rows = [{ level: 1, heading: "标题" }, { level: 2, heading: "章节" }];
+  class Outline {
+    app = app.host;
+    file = { basename: "标题", extension: "md" };
+    getHeadings() { return rows; }
+    update = mock(() => {});
+    requestUpdate() {}
+  }
+  const first = new Outline(), second = new Outline();
+  const refresh = () => { for (const fn of app.listeners) fn(); };
+  leaf.view = first;
+  refresh();
+  refresh();
+  expect(first.update).toHaveBeenCalledTimes(1);
+  expect(first.getHeadings()).toEqual([rows[1]]);
+  expect(second.getHeadings()).toBe(rows);
+  leaf.view = second;
+  refresh();
+  expect(Object.hasOwn(first, "getHeadings")).toBeFalse();
+  expect(second.getHeadings()).toEqual([rows[1]]);
+  const previous = second.getHeadings.bind(second);
+  const later = () => previous();
+  second.getHeadings = later;
+  app.plugin.unload();
+  expect(second.getHeadings).toBe(later);
+  expect(second.getHeadings()).toBe(rows);
+  expect(app.listeners.size).toBe(0);
+});
+
 test("代码预览默认只读，旧库须主动启用，19 种扩展名可重复注册和释放", async () => {
   const app = await load({ selectionToolbar: false });
   const registry = app.host.extensions;
