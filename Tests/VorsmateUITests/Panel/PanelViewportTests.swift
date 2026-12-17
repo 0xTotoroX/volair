@@ -1,5 +1,5 @@
 // [INPUT]: 长活动记录、信息页的内存预览与不同高度的原生窗口。
-// [OUTPUT]: 弹窗高于或低于建议高度时，列表都贴合窗口底边并保留滚动空间，切换详情只提交目标高度。
+// [OUTPUT]: 弹窗高于或低于建议高度时，列表都贴合窗口底边并保留滚动空间，切换详情只提交目标高度，旧尺寸晚到后恢复实际窗口。
 // [POS]: 面板布局回归测试。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -106,4 +106,56 @@ func panelSwitchCommitsFinalHeight() async throws {
     let time = try #require(heights.last)
     #expect(heights == [time])
     #expect(time > weather)
+}
+
+@MainActor
+@Test("信息页收起后，窗口回到上一页高度时只纠正一次")
+func panelRecoversFromStaleFrame() async throws {
+    _ = NSApplication.shared
+    let options = PreviewOptions(arguments: [
+        "--preview", "--preview-popover", "--preview-information", "--preview-agent-quota",
+        "--preview-github-contributions", "--preview-long-list",
+    ])
+    let model = AppModel(previewOptions: options)
+    defer { model.stop() }
+    model.panelVisible = true
+    let window = NSWindow()
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    var requests: [CGFloat] = []
+    let panel = PanelView(
+        model: model, maximumHeight: 760, protectInteraction: { _ in },
+        onHeightChange: { [weak window] height in
+            requests.append(height)
+            window?.setContentSize(NSSize(width: 386, height: height))
+        })
+    let host = NSHostingController(rootView: panel)
+    host.sizingOptions = []
+    window.contentViewController = host
+    window.setContentSize(NSSize(width: 386, height: 360))
+
+    func settleLayout() async throws {
+        for _ in 0..<16 {
+            host.view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(16))
+        }
+    }
+    try await settleLayout()
+    model.statusDestination.send(.audioInput)
+    try await settleLayout()
+    let previous = host.view.bounds.size
+    model.statusDestination.send(.agentQuota)
+    try await settleLayout()
+    model.remote.panelKeys.send(.back)
+    try await settleLayout()
+    let compact = host.view.bounds.size
+    try #require(previous.height > compact.height + 200)
+    try #require(requests.last == compact.height)
+
+    // 模拟系统在短页已排好后重新应用旧尺寸。此时内容和目标高度都没有变化。
+    requests.removeAll()
+    window.setContentSize(previous)
+    try await settleLayout()
+    #expect(host.view.bounds.size == compact)
+    #expect(requests == [compact.height])
 }

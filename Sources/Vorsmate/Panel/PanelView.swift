@@ -1,5 +1,5 @@
 // [INPUT]: AppModel、BrandIcon、PluginCategory、各功能分区与主线程内的 SwiftUI 设置提交。
-// [OUTPUT]: 分类与插件独立悬停的单行顶栏、独立固定入口、恢复上次的分类和展开项、填满实际弹窗的滚动区，以及按当前内容一次提交的弹窗高度。
+// [OUTPUT]: 分类与插件独立悬停的单行顶栏、独立固定入口、恢复上次的分类和展开项、填满实际弹窗的滚动区，以及按当前内容与实际窗口校正的弹窗高度。
 // [POS]: 日常管理主界面，提供由海鸥落在选中图标位的单行分类栏、按内容定高的原地展开、首行定位和遥控器设置导航。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import ServiceManagement
@@ -36,11 +36,6 @@ struct PanelView: View {
         case category(PluginCategory)
         case pinned(PluginID)
         case settings(SettingsPage)
-
-        var pin: PluginID? {
-            if case .pinned(let id) = self { return id }
-            return nil
-        }
     }
     @State private var settingsPage: SettingsPage?
     @State private var overviewHeaderHeight: CGFloat = 50
@@ -49,8 +44,15 @@ struct PanelView: View {
         let section: PluginID?
         let height: CGFloat
     }
+    private struct ContentMeasurement: PreferenceKey {
+        static let defaultValue: ScrollMeasurement? = nil
+
+        static func reduce(value: inout ScrollMeasurement?, nextValue: () -> ScrollMeasurement?) {
+            if let next = nextValue() { value = next }
+        }
+    }
     @State private var scrollMeasurement: ScrollMeasurement?
-    @State private var viewportAtLimit = false
+    @State private var actualPanelHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var measuredPanelHeight: CGFloat {
@@ -189,7 +191,8 @@ struct PanelView: View {
         // 切页、展开或收起后只采用新内容的测量值，测量前沿用当前面板高度。
         let measured = scrollMeasurement.flatMap { $0.page == page && $0.section == measuredSection ? $0 : nil }
         let targetHeight = measured.map { min(maximumHeight, headerHeight + $0.height) }
-        let revealSection = viewportAtLimit ? measured?.section : nil
+        let revealSection = actualPanelHeight >= maximumHeight - 0.5 ? measured?.section : nil
+        let requestedHeight = targetHeight.flatMap { abs($0 - actualPanelHeight) > 0.5 ? $0 : nil }
 
         return VStack(spacing: 0) {
             if showsOverview {
@@ -224,24 +227,18 @@ struct PanelView: View {
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: ScrollMeasurement.self) {
-                        ScrollMeasurement(page: page, section: measuredSection, height: ceil($0.size.height))
-                    } action: { measurement in
-                        // 切换固定入口时，旧行消失前的最后一次测量可能晚于新页到达。
-                        guard measurement.page.pin == model.pinnedPanel, scrollMeasurement != measurement else {
-                            return
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(
+                                key: ContentMeasurement.self,
+                                value: ScrollMeasurement(
+                                    page: page, section: measuredSection, height: ceil(geometry.size.height)))
                         }
-                        scrollMeasurement = measurement
                     }
                 }
                 .id(page)
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .onGeometryChange(for: Bool.self) { geometry in
-                    geometry.size.height >= viewport - 0.5
-                } action: { atLimit in
-                    viewportAtLimit = atLimit
-                }
                 .onChange(of: navigation.focus) { _, focus in
                     if let focus { scrollProxy.scrollTo(PanelTarget.Anchor(id: focus)) }
                 }
@@ -254,8 +251,18 @@ struct PanelView: View {
                 }
             }
         }
-        // 只提交当前内容的目标高度，避免每帧调整玻璃弹层时再次触发布局。
-        .onChange(of: targetHeight, initial: true) { _, height in
+        // 在滚动页外接收当前子树的测量，已移除的页面不能再直接改写共享高度。
+        .onPreferenceChange(ContentMeasurement.self) { measurement in
+            guard let measurement, measurement.page == page, measurement.section == measuredSection else { return }
+            scrollMeasurement = measurement
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            actualPanelHeight = $0
+        }
+        // 实际高度到位后撤销请求。窗口若又回到旧尺寸，即使内容没变也重新提交。
+        .onChange(of: requestedHeight, initial: true) { _, height in
             if let height, height > 0, model.panelVisible { onHeightChange(height) }
         }
     }

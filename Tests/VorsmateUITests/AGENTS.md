@@ -17,7 +17,7 @@
 - Panel/QuotaReadoutTests.swift：同色异时、跨日与跨年、失败后重试、历史状态的朗读、首次无数据与减少动态效果下的行高。
 - Panel/CategoryGullTests.swift：检查跨分类飞行的起落位置和反向接续，以及 GitHub 触手的变化范围、单次播放、移出复位和重播。
 - Panel/PanelDesignTests.swift：插件图标在三种尺寸下的镂空、旋转边界、逐帧差异、快速跨行、停止归位与尺寸、余量色标连续性与低余量数字配色、风扇速度与角度连续性、温标有效范围、雨雪动效与静态图层、最小报价样本数。
-- Panel/PanelViewportTests.swift：核对天气占位与读数的行高、长活动记录的滚动区域、不同详情切换时只提交目标高度。
+- Panel/PanelViewportTests.swift：核对天气占位与读数的行高、长活动记录的滚动区域、不同详情切换时只提交目标高度，以及旧尺寸晚到后窗口只纠正一次。
 - Panel/StatusFeedbackTests.swift：菜单栏优先级、面板打开与查看状态的定位、并行状态提示、先回读再确认及停用后丢弃迟到结果。
 - Panel/AntigravityModelTests.swift 用虚构账号验证仅主动展开账号列表刷新、收起取消与手动刷新隔离、登录入列、重复登录与取消、切换完成后回读一致才移动当前勾、冷却倒计时与到期恢复、单项额度归入对应内圈或外圈、测试模式隔离、旧邮箱清单兼容、名单写入失败与移除回退、重载作废旧请求，以及按邮箱保留与清理额度记录。
 - Remote/TypelessRecoveryTests.swift：用内存替身验证检查写日志但不重开、键盘和遥控器故障摘要、恢复确认与取消以及退出超时。

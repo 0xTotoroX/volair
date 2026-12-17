@@ -1,4 +1,4 @@
-// [INPUT]: AppKit 生命周期、PanelView 测得的目标面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
+// [INPUT]: AppKit 生命周期、PanelView 按内容与实际视口校准的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
 // [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、遥控器和自动化交互保护、独立预览、按需图床、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -113,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let strip = MenuBarStrip(frame: .zero)
     private var model: AppModel?
     private var previewWindow: NSWindow?
-    private var panelHeight: CGFloat = 360
+    private let initialPanelSize = NSSize(width: 386, height: 360)
     private let dismissal = PanelDismissal()
     private var panelEditing = false
     private var defaultStatusFont: NSFont?
@@ -171,12 +171,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.title = "Volair 预览"
             window.delegate = self
             window.styleMask = [.titled, .closable, .miniaturizable]
-            window.setContentSize(NSSize(width: 386, height: panelHeight))
+            previewWindow = window
+            window.setContentSize(initialPanelSize)
             window.center()
             window.makeKeyAndOrderFront(nil)
             // 打开面板时不自动聚焦第一个按钮；Tab 仍可进入正常键盘导航。
             window.makeFirstResponder(nil)
-            previewWindow = window
             model.panelDidShow()
             NSApp.activate(ignoringOtherApps: true)
             if previewOptions.translationWindow {
@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = host
-        popover.contentSize = NSSize(width: 386, height: panelHeight)
+        popover.contentSize = initialPanelSize
         panelAutomation.start()
         if CommandLine.arguments.contains("--show") { showPanel() }
     }
@@ -253,19 +253,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
     private func resizePanel(to height: CGFloat) {
-        guard abs(panelHeight - height) > 0.5 else { return }
-        panelHeight = height
-        let size = NSSize(width: 386, height: height)
+        let size = NSSize(width: initialPanelSize.width, height: height)
+        if let window = previewWindow {
+            guard let content = window.contentView, abs(content.bounds.height - height) > 0.5 else { return }
+            var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+            frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+            window.setFrame(frame, display: true)
+            return
+        }
+        guard abs(popover.contentSize.height - height) > 0.5 else { return }
         let previous = popover.animates
         // 开关弹层仍遵循系统偏好，内容切换直接采用新尺寸。
         popover.animates = false
         popover.contentSize = size
         popover.animates = previous
-        if let window = previewWindow {
-            var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
-            frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
-            window.setFrame(frame, display: true)
-        }
     }
     private func applyPreviewStatus(to model: AppModel) {
         let options = model.previewOptions

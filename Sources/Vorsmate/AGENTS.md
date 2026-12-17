@@ -2,7 +2,7 @@
 
 > L2 | 父级: ../../AGENTS.md
 
-- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
+- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、按实际尺寸调整弹窗及预览窗口、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
 - ImageHost/：PhotoPanel.swift 注册「工具 → 图床」，处理本机配置、显式上传和补收。ImageHostCLI.swift 在主实例前分流 image-host，接收版本化请求、SVG 本地校验与本机设置命令。
 - Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制；遥控器 CLI 写入后让配套插件重新读盘。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
@@ -17,7 +17,7 @@
 - Application/AppModel.swift：应用组合、行情取样上限、配置更新与冲突保护、面板呈现后刷新，收起时解除界面观察，退出时停止管理。关机前释放已授权助手，失败时恢复风扇档位。开发版沿用设备与偏好，支持固定包路径的登录项管理。
 - Application/CloudSyncModel.swift：iCloud 授权和 30 秒检查，应用设置、遥控器分别同步。
 - Application/PreviewOptions.swift：统一解析测试模式的主题、模拟内容和初始页面。仅有 `--preview` 时启用 `--preview-antigravity-failure` 历史额度对照。
-- Panel/PanelView.swift：单行图文分类导航与选中图标替换，重新打开时恢复上次分类和仍可用的展开项，按当前页面与展开项测量内容，只提交匹配的目标高度。空间不足时只定位展开区首行，支持模块拖动与面板级详情。固定入口直接显示单模块，切换时忽略上一模块迟到的高度。
+- Panel/PanelView.swift：单行图文分类导航与选中图标替换，重新打开时恢复上次分类和仍可用的展开项，按当前页面与展开项测量内容，在实际窗口偏离目标高度时重新定高。空间不足时只定位展开区首行，支持模块拖动与面板级详情。固定入口直接显示单模块，切换时忽略上一模块迟到的高度。
 - Panel/PanelPluginRegistry.swift：每个模块在同一条登记中提供启停、可用性、观察信号、分类指示与总览入口，后台模块可仅在异常时进入总览。面板生命周期由 PluginHost 管理，风扇图标接收当前可见状态。
 - Panel/PluginReorderList.swift：总览的标题拖动与目标反馈，同分类移动通过现有顺序保存。
 - Panel/PluginOrderManagerView.swift：更多菜单中的「功能模块…」页，各分类共用标题和边框，按启停调整模块图标明暗，按组管理启停、图钉与顺序，待办不参与排序。无人值守另提供菜单栏状态选择。
