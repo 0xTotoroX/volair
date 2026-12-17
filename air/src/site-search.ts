@@ -22,11 +22,11 @@ export function createSiteSearch(makeLink: (name: string, url: string) => HTMLLI
   let returnTo: HTMLElement | null = null;
   let returnScroll = 0;
   const icon = el("span", { className: "search-icon", attrs: { "aria-hidden": "true" } });
-  const label = el("span", { text: "搜索" });
+  const label = el("span", { text: "返回收藏" });
   const toggle = el("button", { className: "search-toggle", type: "button", attrs: {
     "aria-label": "搜索收藏网站", "aria-expanded": "false", "aria-controls": "site-search",
     "aria-keyshortcuts": "/", title: "搜索收藏网站（/）",
-  } }, [icon, label]);
+  } }, [icon]);
   const input = el("input", { type: "search", placeholder: "输入网站名称、域名或分组", attrs: {
     "aria-label": "搜索收藏网站", "aria-controls": "search-results", autocomplete: "off",
     spellcheck: "false", enterkeyhint: "go",
@@ -67,7 +67,7 @@ export function createSiteSearch(makeLink: (name: string, url: string) => HTMLLI
       toggle.setAttribute("aria-expanded", "true");
       toggle.setAttribute("aria-label", "返回收藏");
       toggle.title = "返回收藏（Esc）";
-      label.textContent = "返回收藏";
+      toggle.append(label);
       onToggle(true);
       update();
       window.scrollTo(0, 0);
@@ -80,7 +80,7 @@ export function createSiteSearch(makeLink: (name: string, url: string) => HTMLLI
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("aria-label", "搜索收藏网站");
     toggle.title = "搜索收藏网站（/）";
-    label.textContent = "搜索";
+    label.remove();
     onToggle(false);
     const target = returnTo?.isConnected && returnTo !== document.body ? returnTo : toggle;
     target.focus({ preventScroll: true });

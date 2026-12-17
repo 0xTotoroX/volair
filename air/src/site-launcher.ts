@@ -45,7 +45,7 @@ function iconInk(img: HTMLImageElement): string {
   return ink;
 }
 
-function siteLink(name: string, url: string, featured: boolean): HTMLLIElement {
+function siteMark(name: string, url: string, featured = false) {
   const mark = el("span", { className: "site-mark", attrs: { "aria-hidden": "true" } });
   const favicon = new URL("./_favicon/", location.href);
   favicon.search = new URLSearchParams({ pageUrl: url, size: featured ? "64" : "32" }).toString();
@@ -53,7 +53,13 @@ function siteLink(name: string, url: string, featured: boolean): HTMLLIElement {
   img.addEventListener("load", () => { img.dataset.ink = iconInk(img); }, { once: true });
   img.addEventListener("error", () => img.remove(), { once: true });
   mark.append(el("span", { text: Array.from(name)[0] }), img);
+  img.draggable = false;
   img.src = favicon.href;
+  return mark;
+}
+
+function siteLink(name: string, url: string, featured: boolean): HTMLLIElement {
+  const mark = siteMark(name, url, featured);
   const label = el("span", { className: "site-name", text: name });
   return el("li", {}, [el("a", { className: "site", attrs: { href: url } }, [mark, label])]);
 }
@@ -64,7 +70,7 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   let scroll = 0;
   const directory = el("nav", { id: "sites", attrs: { "aria-label": "网站收藏" } });
   const status = el("p", { className: "status", attrs: { role: "status" } });
-  const edit = el("button", { className: "search-toggle", type: "button", text: "编辑", attrs: {
+  const edit = el("button", { className: "search-toggle edit-toggle", type: "button", title: "编辑收藏", attrs: {
     "aria-label": "编辑收藏",
   } });
   const search = createSiteSearch((name, url) => siteLink(name, url, false), open => {
@@ -72,7 +78,7 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
     directory.hidden = edit.hidden = open;
     refreshField();
   });
-  const editor = createSiteEditor(draft => saveCollection(current!, draft), () => {
+  const editor = createSiteEditor(siteMark, draft => saveCollection(current!, draft), () => {
     setEditing(false);
     reload();
     edit.focus({ preventScroll: true });

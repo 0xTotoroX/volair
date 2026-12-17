@@ -31,7 +31,11 @@ function download(bundle: BookmarkBundle) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>, exit: () => void) {
+export function createSiteEditor(
+  siteMark: (name: string, url: string) => HTMLElement,
+  save: (draft: BookmarkBundle) => Promise<void>,
+  exit: () => void,
+) {
   let draft: BookmarkBundle;
   let original: string;
   const history: BookmarkBundle[] = [];
@@ -64,6 +68,7 @@ export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>,
     finish();
   }
   async function submit() {
+    if (!dirty()) return finish();
     toolbar.inert = panel.inert = true;
     try {
       await save(draft);
@@ -92,7 +97,7 @@ export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>,
     if (!previous) return;
     draft = previous;
     render();
-    (undo.disabled ? add : undo).focus({ preventScroll: true });
+    (undo.hidden ? add : undo).focus({ preventScroll: true });
   }
 
   function form(title: string, fields: HTMLElement[], accept: () => void, remove?: { target: string; run: () => void }) {
@@ -179,20 +184,33 @@ export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>,
   const row = (g: number, i: number) => `[data-group="${g}"] [data-index="${i}"]`;
 
   function render(focus?: string) {
-    undo.disabled = !history.length;
-    apply.disabled = !dirty();
+    undo.hidden = !history.length;
+    cancel.hidden = !dirty();
+    apply.textContent = cancel.hidden ? "完成" : "保存";
     const sections = draft.lists.map(({ title, items }, g) => {
       const label = title || "未命名分组";
       const edit = action(label, () => editGroup(g), "edit-title");
       edit.setAttribute("aria-label", "编辑分组「" + label + "」");
       edit.title = items.length ? "修改名称和位置，移空后可删除" : "修改名称、位置或删除空分组";
-      const create = action("＋ 添加网站", () => editSite(g, -1), "add-site");
+      const create = action("＋", () => editSite(g, -1), "add-site");
+      create.title = "添加网站到「" + label + "」";
+      create.setAttribute("aria-label", create.title);
+      const names = new Set<string>();
+      const repeated = new Set<string>();
+      for (const { name } of items) {
+        if (names.has(name)) repeated.add(name);
+        names.add(name);
+      }
       const sites = items.map(({ name, url }, i) => {
         const button = action("", () => editSite(g, i), "edit-site");
         button.dataset.index = String(i);
         button.title = url;
         button.draggable = true;
-        button.append(el("span", { text: name }), el("span", { text: new URL(url).host, className: "site-host" }));
+        button.append(siteMark(name, url), el("span", { text: name, className: "site-name" }));
+        if (repeated.has(name)) {
+          const { host, pathname } = new URL(url);
+          button.append(el("span", { text: host + (pathname === "/" ? "" : pathname), className: "site-host" }));
+        }
         button.ondragstart = event => {
           if (!event.dataTransfer) return;
           dragging = { group: g, index: i };
@@ -202,10 +220,10 @@ export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>,
         };
         return button;
       });
-      return el("section", { attrs: { "data-group": String(g) } }, [el("h2", {}, [edit]), ...sites, create]);
+      return el("section", { attrs: { "data-group": String(g) } }, [el("h2", {}, [edit, create]), ...sites]);
     });
     grid.replaceChildren(...sections);
-    if (!sections.length) grid.append(action("＋ 新建第一个分组", () => editGroup(-1), "add-site"));
+    if (!sections.length) grid.append(el("p", { text: "还没有分组", className: "status" }));
     if (focus) queueMicrotask(() => (grid.querySelector<HTMLElement>(focus) ?? add).focus());
   }
 
@@ -220,8 +238,8 @@ export function createSiteEditor(save: (draft: BookmarkBundle) => Promise<void>,
     const item = target?.closest<HTMLElement>("[data-index]");
     const box = item?.getBoundingClientRect();
     const after = box && event.clientY > box.top + box.height / 2;
-    const marker = item ?? section.querySelector(".add-site")!;
-    marker.classList.add(after ? "insert-after" : "insert-before");
+    const marker = item ?? section.lastElementChild!;
+    marker.classList.add(!item || after ? "insert-after" : "insert-before");
     const before = item ? Number(item.dataset.index) + (after ? 1 : 0) : draft.lists[to].items.length;
     return { to, at: before - (to === dragging.group && before > dragging.index ? 1 : 0) };
   }
