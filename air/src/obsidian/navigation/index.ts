@@ -1,7 +1,7 @@
 // [INPUT] Air 共享 Library 与功能作用域。
 // [OUTPUT] 默认关闭的单栏导航、打开及定位命令。
 // [POS] 视图类型随主插件注册，事件和活动实例随功能启停。
-// [PROTOCOL] 不替换原侧栏；关闭后使排队的打开请求失效。
+// [PROTOCOL] 重载保留宿主标签，停用导航才移除。关闭后使排队的打开请求失效。
 import { Notice, type EventRef } from "obsidian";
 import type { Feature, FeatureScope } from "../features";
 import type { Library } from "../library";
@@ -13,7 +13,7 @@ export function navigation(ctx: Library): Feature {
   const views = () => workspace.getLeavesOfType(TYPE).map(l => l.view)
     .filter((v): v is NavigationView => v instanceof NavigationView);
   ctx.host.registerView(TYPE, leaf => new NavigationView(leaf, ctx, () => owner));
-  return {
+  const feature: Feature = {
     id: "navigation", group: "笔记库", label: "单栏导航", icon: NAV_ICON, defaultOn: false,
     description: "在侧栏浏览目录、查找和整理文件。",
     start(scope) {
@@ -31,7 +31,7 @@ export function navigation(ctx: Library): Feature {
             await leaf.setViewState({ type: TYPE, active: true });
           }
           if (!scope.active) {
-            if (!owner && leaf.getViewState().type === TYPE) leaf.detach();
+            if (!owner && !ctx.config.enabled(feature) && leaf.getViewState().type === TYPE) leaf.detach();
             return;
           }
           await workspace.revealLeaf(leaf);
@@ -54,7 +54,8 @@ export function navigation(ctx: Library): Feature {
         owner = undefined;
         cancelAnimationFrame(frame);
         views().forEach(v => v.stop());
-        workspace.detachLeavesOfType(TYPE);
+        // 关闭功能时开关已保存。插件重载则让 Obsidian 原位接回视图和选中状态。
+        if (!ctx.config.enabled(feature)) workspace.detachLeavesOfType(TYPE);
       });
       scope.registerEvent(vault.on("create", redraw));
       scope.registerEvent(vault.on("delete", redraw));
@@ -83,4 +84,5 @@ export function navigation(ctx: Library): Feature {
       views().forEach(v => v.start());
     },
   };
+  return feature;
 }

@@ -1,13 +1,15 @@
 // [INPUT] 真正的导航视图、内存菜单和最小键盘宿主。
-// [OUTPUT] 菜单权限、键盘取消、停用、预览刷新和文件打开回归。
+// [OUTPUT] 侧栏重载与停用、菜单权限、键盘取消、预览刷新和文件打开回归。
 // [POS] 模拟宿主仅注入本次内存构建，不污染其他 Bun 测试。
 // [PROTOCOL] 保留实际事件与操作回调，不接触真实库或图床。
 import { expect, test } from "bun:test";
 import { provideActions } from "./src/obsidian/file-actions";
 
 const build = await Bun.build({
-  entrypoints: [import.meta.dir + "/src/obsidian/navigation/view.ts"], target: "bun",
-  banner: "const requestAnimationFrame = cb => queueMicrotask(cb);",
+  entrypoints: ["view", "index"].map(name => import.meta.dir + "/src/obsidian/navigation/" + name + ".ts"),
+  target: "bun",
+  banner: `const requestAnimationFrame = cb => queueMicrotask(cb), cancelAnimationFrame = () => {};
+    const window = new EventTarget();`,
   plugins: [{
     name: "navigation-host",
     setup(builder) {
@@ -58,8 +60,39 @@ const build = await Bun.build({
   }],
 });
 if (!build.success) throw build.logs;
-const { NavigationView } = await import("data:text/javascript;base64," +
-  Buffer.from(await build.outputs[0].arrayBuffer()).toString("base64"));
+async function loadModule(name: string) {
+  const output = build.outputs.find(o => o.path.endsWith("/" + name + ".js"))!;
+  return import("data:text/javascript;base64," + Buffer.from(await output.arrayBuffer()).toString("base64"));
+}
+const { NavigationView } = await loadModule("view");
+const { navigation } = await loadModule("index");
+
+test("重载保留宿主的导航标签，主动停用才移除，迟到的打开请求不抢焦点", async () => {
+  for (const enabled of [true, false]) {
+    const removed: string[] = [], cleanup: (() => void)[] = [];
+    let open!: () => Promise<void>, finish!: () => void, revealed = false;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const leaf = { setViewState: () => pending, getViewState: () => ({ type: "air-navigation" }),
+      detach: () => removed.push("late") };
+    const workspace = { on() {}, getLeavesOfType: () => [], getLeftLeaf: () => leaf,
+      detachLeavesOfType: (type: string) => removed.push(type),
+      revealLeaf: () => { revealed = true; } };
+    const feature = navigation({ app: { workspace, vault: { on() {} } }, host: { registerView() {} },
+      config: { enabled: () => enabled } });
+    const scope = { active: true, registerEvent() {}, registerDomEvent() {},
+      register(fn: () => void) { cleanup.push(fn); },
+      action(id: string, _name: string, fn: () => Promise<void>) { if (id === "open-navigation") open = fn; } };
+    feature.start(scope);
+    const request = open();
+    await Promise.resolve();
+    scope.active = false;
+    cleanup.reverse().forEach(fn => fn());
+    finish();
+    await request;
+    expect(revealed).toBeFalse();
+    expect(removed).toEqual(enabled ? [] : ["air-navigation", "late"]);
+  }
+});
 
 class Element {
   ownerDocument = { activeElement: null };
