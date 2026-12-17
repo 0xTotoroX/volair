@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时检查 air/AGENTS.md。
 import type { BookmarkBundle } from "./types";
 import { exportCollection, putSite, siteAddress } from "./site-edit";
+import { swapGroups } from "./group-order";
 import { el } from "./utils";
 
 function action(text: string, run: () => void, className = "") {
@@ -14,13 +15,6 @@ function action(text: string, run: () => void, className = "") {
 
 function field(label: string, control: HTMLElement) {
   return el("label", {}, [label, control]);
-}
-
-function positions(count: number, selected: number) {
-  const select = el("select");
-  for (let i = 0; i < count; i++) select.add(new Option("第 " + (i + 1) + " 位", String(i)));
-  select.selectedIndex = selected;
-  return select;
 }
 
 function download(bundle: BookmarkBundle) {
@@ -39,7 +33,9 @@ export function createSiteEditor(
   let draft: BookmarkBundle;
   let original: string;
   const history: BookmarkBundle[] = [];
-  let dragging: { group: number; index: number } | null = null;
+  // 没有网站下标时移动整个分组。
+  type Source = { group: number; index?: number };
+  let dragging: Source | null = null;
   const add = action("＋ 新建分组", () => editGroup(-1));
   const undo = action("撤销", undoChange);
   const backup = action("导出", () => download(draft));
@@ -129,15 +125,14 @@ export function createSiteEditor(
     const { lists } = draft;
     const group = lists[g];
     const name = el("input", { value: group?.title ?? "", placeholder: "分组名称" });
-    const pos = positions(lists.length + (group ? 0 : 1), group ? g : lists.length);
-    form(group ? "编辑分组" : "新建分组", [field("名称", name), field("位置", pos)], () => {
+    form(group ? "编辑分组" : "新建分组", [field("名称", name)], () => {
       const title = name.value.trim();
       if (!title) throw new Error("请输入分组名称。");
       if (group?.title !== title && lists.some(list => list.title === title)) throw new Error("已有同名分组，请换个名称。");
       change(() => {
-        if (group) lists.splice(g, 1);
-        lists.splice(pos.selectedIndex, 0, { title, items: group?.items ?? [] });
-      }, group ? heading(pos.selectedIndex) : addSite(pos.selectedIndex));
+        if (group) group.title = title;
+        else lists.push({ title, items: [] });
+      }, group ? heading(g) : addSite(lists.length));
     }, group && !group.items.length ? {
       target: `空分组「${group.title}」`,
       run: () => change(() => lists.splice(g, 1), heading(Math.min(g, lists.length - 2))),
@@ -152,26 +147,19 @@ export function createSiteEditor(
       spellcheck: "false", inputmode: "url", autocapitalize: "none",
     } });
     const group = el("select");
-    lists.forEach(({ title }, i) => group.add(new Option((i + 1) + ". " + (title || "未命名分组"), String(i))));
+    lists.forEach(({ title }, i) => {
+      const label = title || "未命名分组";
+      const duplicate = lists.some((list, j) => j !== i && (list.title || "未命名分组") === label);
+      group.add(new Option(duplicate ? label + "（第 " + (i + 1) + " 组）" : label, String(i)));
+    });
     group.selectedIndex = g;
-    function order(to: number) {
-      const same = current && g === to;
-      const last = lists[to].items.length;
-      return positions(same ? last : last + 1, same ? index : last);
-    }
-    let pos = order(g);
-    group.onchange = () => {
-      const next = order(group.selectedIndex);
-      pos.replaceWith(next);
-      pos = next;
-    };
-    form(current ? "编辑网站" : "添加网站", [
-      field("名称", name), field("网址", url),
-      el("div", { className: "site-placement" }, [field("分组", group), field("位置", pos)]),
-    ], () => {
+    const fields = [field("名称", name), field("网址", url)];
+    if (lists.length > 1) fields.push(field("分组", group));
+    form(current ? "编辑网站" : "添加网站", fields, () => {
       const href = siteAddress(url.value);
       const site = { name: name.value.trim() || new URL(href).hostname, url: href };
-      const to = group.selectedIndex, at = pos.selectedIndex;
+      const to = group.selectedIndex;
+      const at = current && g === to ? index : lists[to].items.length;
       change(() => putSite(draft, g, index, to, at, site), row(to, at));
     }, current ? {
       target: `网站「${current.name}」`,
@@ -191,7 +179,11 @@ export function createSiteEditor(
       const label = title || "未命名分组";
       const edit = action(label, () => editGroup(g), "edit-title");
       edit.setAttribute("aria-label", "编辑分组「" + label + "」");
-      edit.title = items.length ? "修改名称和位置，移空后可删除" : "修改名称、位置或删除空分组";
+      edit.title = items.length ? "点击改名，移空后可删除" : "点击改名或删除空分组";
+      if (draft.lists.length > 1) {
+        edit.title += "，拖到另一组可交换位置";
+        movable(edit, { group: g });
+      }
       const create = action("＋", () => editSite(g, -1), "add-site");
       create.title = "添加网站到「" + label + "」";
       create.setAttribute("aria-label", create.title);
@@ -205,19 +197,12 @@ export function createSiteEditor(
         const button = action("", () => editSite(g, i), "edit-site");
         button.dataset.index = String(i);
         button.title = url;
-        button.draggable = true;
+        movable(button, { group: g, index: i });
         button.append(siteMark(name, url), el("span", { text: name, className: "site-name" }));
         if (repeated.has(name)) {
           const { host, pathname } = new URL(url);
           button.append(el("span", { text: host + (pathname === "/" ? "" : pathname), className: "site-host" }));
         }
-        button.ondragstart = event => {
-          if (!event.dataTransfer) return;
-          dragging = { group: g, index: i };
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("application/x-air-site", "move");
-          button.classList.add("dragging");
-        };
         return button;
       });
       return el("section", { attrs: { "data-group": String(g) } }, [el("h2", {}, [edit, create]), ...sites]);
@@ -227,14 +212,53 @@ export function createSiteEditor(
     if (focus) queueMicrotask(() => (grid.querySelector<HTMLElement>(focus) ?? add).focus());
   }
 
+  function move({ group, index }: Source, to: number, at: number) {
+    if (!draft.lists[to]) return;
+    if (index === undefined) {
+      if (group !== to) change(() => swapGroups(draft, group, to), heading(to));
+      return;
+    }
+    const site = draft.lists[group].items[index];
+    const last = draft.lists[to].items.length - (group === to ? 1 : 0);
+    if (at < 0 || at > last || (group === to && at === index)) return;
+    change(() => putSite(draft, group, index, to, at, site), row(to, at));
+  }
+
+  function movable(button: HTMLButtonElement, source: Source) {
+    const isGroup = source.index === undefined;
+    button.draggable = true;
+    button.ondragstart = event => {
+      if (!event.dataTransfer) return;
+      dragging = source;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData(isGroup ? "application/x-air-group" : "application/x-air-site", "move");
+      (isGroup ? button.closest("section")! : button).classList.add("dragging");
+    };
+    button.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+    button.onkeydown = event => {
+      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing || dragging) return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const step = event.key === "ArrowUp" ? -1 : 1;
+      if (source.index === undefined) move(source, source.group + step, 0);
+      else move(source, source.group, source.index + step);
+    };
+  }
+
   function clearDrop() {
-    grid.querySelectorAll(".insert-before, .insert-after").forEach(node => node.classList.remove("insert-before", "insert-after"));
+    grid.querySelector(".insert-before, .insert-after, .swap-target")
+      ?.classList.remove("insert-before", "insert-after", "swap-target");
   }
   function dropTarget(event: DragEvent) {
     const target = event.target instanceof Element ? event.target : null;
     const section = target?.closest<HTMLElement>("[data-group]");
     if (!dragging || !section) return;
     const to = Number(section.dataset.group);
+    if (dragging.index === undefined) {
+      if (dragging.group === to) return;
+      section.classList.add("swap-target");
+      return { to, at: 0 };
+    }
     const item = target?.closest<HTMLElement>("[data-index]");
     const box = item?.getBoundingClientRect();
     const after = box && event.clientY > box.top + box.height / 2;
@@ -247,24 +271,28 @@ export function createSiteEditor(
     clearDrop();
     if (dropTarget(event)) event.preventDefault();
   };
-  grid.ondragleave = clearDrop;
-  grid.ondragend = () => {
+  grid.ondragleave = event => {
+    if (!(event.relatedTarget instanceof Node && grid.contains(event.relatedTarget))) clearDrop();
+  };
+  function endDrag() {
     dragging = null;
     clearDrop();
     grid.querySelector(".dragging")?.classList.remove("dragging");
-  };
+  }
+  grid.ondragend = endDrag;
   grid.ondrop = event => {
+    clearDrop();
     const dest = dropTarget(event);
     if (!dest || !dragging) return;
     event.preventDefault();
-    const { group, index } = dragging;
-    dragging = null;
-    const site = draft.lists[group].items[index];
-    change(() => putSite(draft, group, index, dest.to, dest.at, site), row(dest.to, dest.at));
+    const source = dragging;
+    endDrag();
+    move(source, dest.to, dest.at);
   };
   document.addEventListener("keydown", event => {
     if (panel.hidden || panel.inert || dialog.open || event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" && !dragging) leave();
+    if (dragging) return;
+    if (event.key === "Escape") leave();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
       event.preventDefault();
       undoChange();

@@ -4,7 +4,6 @@
 // [PROTOCOL]: 变更时检查 air/AGENTS.md。
 import type { BookmarkBundle } from "./types";
 import { el } from "./utils";
-import { groupOrder } from "./group-order";
 import { GROUP_ORDER } from "./browser-migration";
 import { COLLECTION, defaultBookmarks, isCurrent, readCollection, saveCollection, type Collection } from "./site-bookmarks";
 import { createSiteEditor } from "./site-editor";
@@ -66,7 +65,6 @@ function siteLink(name: string, url: string, featured: boolean): HTMLLIElement {
 
 export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   let current: Collection | null = null;
-  let displayed: BookmarkBundle;
   let scroll = 0;
   const directory = el("nav", { id: "sites", attrs: { "aria-label": "网站收藏" } });
   const status = el("p", { className: "status", attrs: { role: "status" } });
@@ -74,7 +72,6 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
     "aria-label": "编辑收藏",
   } });
   const search = createSiteSearch((name, url) => siteLink(name, url, false), open => {
-    order.reset();
     directory.hidden = edit.hidden = open;
     refreshField();
   });
@@ -91,10 +88,8 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   const page = el("main", { className: "launcher" }, [header, search.panel, directory, status, editor.panel]);
   root.replaceChildren(page);
   const refreshField = mountSiteField(page);
-  const order = groupOrder(directory, swap);
 
   function setEditing(on: boolean) {
-    order.reset();
     page.classList.toggle("editing", on);
     directory.hidden = status.hidden = actions.hidden = search.toggle.hidden = on;
     editor.toolbar.hidden = editor.panel.hidden = !on;
@@ -108,48 +103,13 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
     window.scrollTo(0, 0);
   };
 
-  async function swap(a: number, b: number, keyboard: boolean) {
-    const base = current;
-    const lists = [...displayed.lists];
-    [lists[a], lists[b]] = [lists[b], lists[a]];
-    if (!base) {
-      show({ lists }, "暂时无法读取个人收藏，正在显示默认网站。排序仅对本页有效。");
-      return;
-    }
-    const keys = [...base.keys];
-    [keys[a], keys[b]] = [keys[b], keys[a]];
-    directory.inert = edit.disabled = true;
-    try {
-      await saveCollection(base, { lists }, keys);
-      reload();
-    } catch {
-      reload();
-      if (current && current.raw === base.raw && current.order === base.order) {
-        current = { ...base, keys, bundle: { lists } };
-        show(current.bundle, "未能保存分组顺序，本次调整仅对本页有效。");
-      } else if (current) status.textContent = "其他窗口已修改收藏，本次交换未保存。";
-    } finally {
-      directory.inert = false;
-      edit.disabled = !current;
-    }
-    if (keyboard) directory.children[b]?.querySelector("button")?.focus();
-  }
-
   function show(bundle: BookmarkBundle, message?: string) {
-    displayed = bundle;
-    order.reset();
-    directory.replaceChildren(...bundle.lists.map(({ title, items }, i) => {
-      const label = title || "未命名分组";
-      const button = el("button", { className: "group-handle", type: "button", text: label, attrs: {
-        "aria-label": "调整「" + label + "」的位置", "aria-pressed": "false",
-        title: "拖到另一组可交换位置，也可依次点击两个分组标题",
-      } });
-      button.disabled = bundle.lists.length < 2;
-      button.draggable = !button.disabled;
-      return el("section", { className: i === 0 ? "group featured" : "group" }, [
-        el("h2", {}, [button]), el("ul", {}, items.map(item => siteLink(item.name, item.url, i === 0))),
-      ]);
-    }));
+    directory.replaceChildren(...bundle.lists.map(({ title, items }, i) =>
+      el("section", { className: i === 0 ? "group featured" : "group" }, [
+        el("h2", { text: title || "未命名分组" }),
+        el("ul", {}, items.map(item => siteLink(item.name, item.url, i === 0))),
+      ])
+    ));
     const sites = bundle.lists.flatMap(({ title, items }) => items.map(item => ({ ...item, group: title })));
     search.setSites(sites);
     edit.disabled = !current;

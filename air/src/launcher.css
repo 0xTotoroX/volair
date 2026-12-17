@@ -143,23 +143,7 @@ ul { list-style: none; padding: 0; }
   .site { min-height: 42px; }
   .featured .site { min-height: 48px; }
 }
-.group-handle {
-  position: relative; appearance: none; border: 0; padding: 4px 0;
-  min-width: 0; overflow-wrap: anywhere;
-  background: none; color: inherit; font: inherit; text-align: start;
-  cursor: grab; user-select: none;
-}
-.group-handle:disabled { cursor: default; }
-.group-handle::before {
-  content: ""; position: absolute; left: -13px; top: 50%; transform: translateY(-50%);
-  width: 8px; height: 12px; opacity: 0;
-  background: radial-gradient(circle, currentColor 1px, transparent 1.2px) 0 0 / 4px 4px;
-}
-.group-handle:not(:disabled):is(:hover, :focus-visible, [aria-pressed="true"])::before,
-.group:is(.drop-target, .dragging) .group-handle::before { opacity: .8; }
-.group-handle:focus-visible { outline: 1px dotted var(--focus); outline-offset: 2px; }
-.group.drop-target h2::after { background: var(--focus); }
-.group.dragging .group-handle { cursor: grabbing; opacity: .55; }
+.group h2 { padding-block: 4px; overflow-wrap: anywhere; }
 
 /* 收藏编辑 */
 .browse-actions, .edit-actions, .dialog-actions { display: flex; align-items: center; }
@@ -192,7 +176,9 @@ ul { list-style: none; padding: 0; }
   gap: 2.25em clamp(1.6em, 3.5vw, 4em); align-items: start;
 }
 .edit-grid section { min-width: 0; margin-inline: -.5em; padding-inline: .5em; }
-.editing .edit-title { min-width: 0; padding-block: .35em; }
+.editing .edit-title { position: relative; min-width: 0; padding-block: .35em; }
+.editing .edit-title[draggable="true"] { cursor: grab; }
+.edit-grid .swap-target { outline: 2px solid var(--focus); outline-offset: .3em; border-radius: .35em; }
 .edit-title::after, .edit-toggle::before {
   content: ""; display: inline-block; width: 1.32em; height: 1.32em; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.65' stroke-linejoin='round'%3E%3Cpath d='m3 17 1-4L14 3a2.12 2.12 0 0 1 3 3L7 16zM12 5l3 3'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -211,18 +197,19 @@ ul { list-style: none; padding: 0; }
   position: relative; width: calc(100% + 1em); margin-inline: -.5em; padding: .3em .5em;
   min-height: 2.5em; border-radius: .45em; cursor: grab;
 }
-.edit-site::before {
+.edit-site::before, .edit-title[draggable="true"]::before {
   content: ""; position: absolute; left: -.55em; top: calc(50% - 6px); width: 8px; height: 12px;
   background: radial-gradient(circle, var(--muted) .95px, transparent 1.2px) 0 0 / 4px 4px;
 }
 @media (hover: hover) {
-  .edit-site:not(:hover, :focus-visible)::before, .edit-title:not(:hover, :focus-visible)::after { opacity: 0; }
+  .edit-grid button:not(:hover, :focus-visible)::before,
+  .edit-title:not(:hover, :focus-visible)::after { opacity: 0; }
 }
 .editing :is(.edit-site, .add-site):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink);
 }
 .edit-site .site-host { grid-column: 2; font-size: .9em; color: var(--muted); }
-.edit-site.dragging { opacity: .4; }
+.edit-grid .dragging { opacity: .4; }
 .editing .insert-before { box-shadow: 0 -2px var(--focus); }
 .editing .insert-after { box-shadow: 0 2px var(--focus); }
 .edit-dialog {
@@ -237,7 +224,6 @@ ul { list-style: none; padding: 0; }
   min-width: 0; width: 100%; padding: .6em; border-radius: .5em; font: inherit; font-weight: 400;
   background: var(--paper); color: inherit; border: 1px solid var(--line);
 }
-.site-placement { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.5em, 34%); gap: 1em; }
 .dialog-actions { margin-top: .65em; }
 .dialog-actions .remove { margin-right: auto; }
 @media (max-width: 34em) {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { GROUP_ORDER } from "./src/browser-migration";
-import { groupKeys } from "./src/group-order";
+import { groupKeys, swapGroups } from "./src/group-order";
 import { COLLECTION, isCurrent, readCollection, readSites } from "./src/site-bookmarks";
 import { exportCollection, putSite, siteAddress } from "./src/site-edit";
 
@@ -53,4 +53,19 @@ test("编辑时补全域名，只接受网页地址，读取损坏清单不会�
     expect(() => siteAddress(input)).toThrow();
   }
   expect(() => readSites({ lists: [...seed.lists, { title: "Bad", items: [{ name: "X", url: "javascript:0" }] }] })).toThrow();
+});
+
+test("交换草稿中的两个分组时带上全部网站，不改变首页或第三组", () => {
+  const home = readSites(seed);
+  const draft = structuredClone(home);
+  const [a, b, c] = draft.lists;
+  swapGroups(draft, 0, 2);
+  expect(draft.lists).toEqual([c, b, a]);
+  expect(home).toEqual(seed);
+  swapGroups(draft, 0, 0);
+  swapGroups(draft, 0, -1);
+  swapGroups(draft, 2, 3);
+  expect(draft.lists).toEqual([c, b, a]);
+  swapGroups(draft, 2, 0);
+  expect(draft).toEqual(home);
 });
