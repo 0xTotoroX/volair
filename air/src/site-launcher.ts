@@ -6,6 +6,7 @@ import type { BookmarkBundle } from "./types";
 import { el } from "./utils";
 import { GROUP_ORDER } from "./browser-migration";
 import { COLLECTION, defaultBookmarks, isCurrent, readCollection, saveCollection, type Collection } from "./site-bookmarks";
+import { siteGroups } from "./site-layout";
 import { createSiteEditor } from "./site-editor";
 import { createSiteSearch } from "./site-search";
 import { mountSiteField } from "./site-field";
@@ -57,25 +58,25 @@ function siteMark(name: string, url: string, featured = false) {
   return mark;
 }
 
-function siteLink(name: string, url: string, featured: boolean): HTMLLIElement {
-  const mark = siteMark(name, url, featured);
+function searchLink(name: string, url: string): HTMLLIElement {
+  const mark = siteMark(name, url);
   const label = el("span", { className: "site-name", text: name });
   return el("li", {}, [el("a", { className: "site", attrs: { href: url } }, [mark, label])]);
 }
 
 export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   let current: Collection | null = null;
-  let scroll = 0;
-  const directory = el("nav", { id: "sites", attrs: { "aria-label": "网站收藏" } });
+  const directory = el("nav", { id: "sites", className: "site-grid", attrs: { "aria-label": "网站收藏" } });
   const status = el("p", { className: "status", attrs: { role: "status" } });
   const edit = el("button", { className: "search-toggle edit-toggle", type: "button", title: "编辑收藏", attrs: {
     "aria-label": "编辑收藏",
   } });
-  const search = createSiteSearch((name, url) => siteLink(name, url, false), open => {
+  const search = createSiteSearch(searchLink, open => {
     directory.hidden = edit.hidden = open;
     refreshField();
   });
   const editor = createSiteEditor(siteMark, draft => saveCollection(current!, draft), () => {
+    const scroll = window.scrollY;
     setEditing(false);
     reload();
     edit.focus({ preventScroll: true });
@@ -97,19 +98,14 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   }
   edit.onclick = () => {
     if (!current) return;
-    scroll = window.scrollY;
+    const scroll = window.scrollY;
     setEditing(true);
     editor.open(current.bundle);
-    window.scrollTo(0, 0);
+    window.scrollTo(0, scroll);
   };
 
   function show(bundle: BookmarkBundle, message?: string) {
-    directory.replaceChildren(...bundle.lists.map(({ title, items }, i) =>
-      el("section", { className: i === 0 ? "group featured" : "group" }, [
-        el("h2", { text: title || "未命名分组" }),
-        el("ul", {}, items.map(item => siteLink(item.name, item.url, i === 0))),
-      ])
-    ));
+    directory.replaceChildren(...siteGroups(bundle, siteMark));
     const sites = bundle.lists.flatMap(({ title, items }) => items.map(item => ({ ...item, group: title })));
     search.setSites(sites);
     edit.disabled = !current;

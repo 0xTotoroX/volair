@@ -5,6 +5,7 @@
 import type { BookmarkBundle } from "./types";
 import { exportCollection, putSite, siteAddress } from "./site-edit";
 import { swapGroups } from "./group-order";
+import { siteGroups, type SiteMark } from "./site-layout";
 import { el } from "./utils";
 
 function action(text: string, run: () => void, className = "") {
@@ -26,7 +27,7 @@ function download(bundle: BookmarkBundle) {
 }
 
 export function createSiteEditor(
-  siteMark: (name: string, url: string) => HTMLElement,
+  siteMark: SiteMark,
   save: (draft: BookmarkBundle) => Promise<void>,
   exit: () => void,
 ) {
@@ -44,8 +45,10 @@ export function createSiteEditor(
   const apply = action("保存", submit, "primary");
   const toolbar = el("div", { className: "edit-actions" }, [add, backup, undo, cancel, apply]);
   const status = el("p", { className: "edit-status", attrs: { role: "alert" } });
-  const grid = el("div", { className: "edit-grid" });
-  const panel = el("section", { className: "editor", attrs: { "aria-label": "编辑收藏", hidden: "" } }, [status, grid]);
+  const grid = el("div", { className: "site-grid edit-grid" });
+  const preview = el("div", { className: "site-grid drop-preview", attrs: { hidden: "", inert: "", "aria-hidden": "true" } });
+  const stage = el("div", { className: "edit-stage" }, [grid, preview]);
+  const panel = el("section", { className: "editor", attrs: { "aria-label": "编辑收藏", hidden: "" } }, [status, stage]);
   const dialog = el("dialog", { className: "edit-dialog", attrs: { "aria-labelledby": "edit-heading" } });
   panel.append(dialog);
   const dirty = () => original !== JSON.stringify(draft);
@@ -96,14 +99,12 @@ export function createSiteEditor(
     (undo.hidden ? add : undo).focus({ preventScroll: true });
   }
 
-  function form(title: string, fields: HTMLElement[], accept: () => void, remove?: { target: string; run: () => void }) {
+  function form(title: string, fields: HTMLElement[], accept: () => void, remove?: () => void) {
     const error = el("p", { className: "edit-status", attrs: { role: "alert" } });
     const controls = el("div", { className: "dialog-actions" }, [
       remove && action("删除", () => {
-        if (confirm("从草稿中删除" + remove.target + "？")) {
-          dialog.close();
-          remove.run();
-        }
+        dialog.close();
+        remove();
       }, "remove"),
       action("取消", () => dialog.close()),
       el("button", { type: "submit", text: "确定", className: "primary" }),
@@ -133,10 +134,9 @@ export function createSiteEditor(
         if (group) group.title = title;
         else lists.push({ title, items: [] });
       }, group ? heading(g) : addSite(lists.length));
-    }, group && !group.items.length ? {
-      target: `空分组「${group.title}」`,
-      run: () => change(() => lists.splice(g, 1), heading(Math.min(g, lists.length - 2))),
-    } : undefined);
+    }, group && !group.items.length
+      ? () => change(() => lists.splice(g, 1), heading(Math.min(g, lists.length - 2)))
+      : undefined);
   }
 
   function editSite(g: number, index: number) {
@@ -146,25 +146,13 @@ export function createSiteEditor(
     const url = el("input", { value: current?.url ?? "", placeholder: "example.com", attrs: {
       spellcheck: "false", inputmode: "url", autocapitalize: "none",
     } });
-    const group = el("select");
-    lists.forEach(({ title }, i) => {
-      const label = title || "未命名分组";
-      const duplicate = lists.some((list, j) => j !== i && (list.title || "未命名分组") === label);
-      group.add(new Option(duplicate ? label + "（第 " + (i + 1) + " 组）" : label, String(i)));
-    });
-    group.selectedIndex = g;
     const fields = [field("名称", name), field("网址", url)];
-    if (lists.length > 1) fields.push(field("分组", group));
     form(current ? "编辑网站" : "添加网站", fields, () => {
       const href = siteAddress(url.value);
       const site = { name: name.value.trim() || new URL(href).hostname, url: href };
-      const to = group.selectedIndex;
-      const at = current && g === to ? index : lists[to].items.length;
-      change(() => putSite(draft, g, index, to, at, site), row(to, at));
-    }, current ? {
-      target: `网站「${current.name}」`,
-      run: () => change(() => lists[g].items.splice(index, 1), addSite(g)),
-    } : undefined);
+      const at = current ? index : lists[g].items.length;
+      change(() => putSite(draft, g, index, g, at, site), row(g, at));
+    }, current ? () => change(() => lists[g].items.splice(index, 1), addSite(g)) : undefined);
   }
 
   const heading = (g: number) => `[data-group="${g}"] .edit-title`;
@@ -175,53 +163,43 @@ export function createSiteEditor(
     undo.hidden = !history.length;
     cancel.hidden = !dirty();
     apply.textContent = cancel.hidden ? "完成" : "保存";
-    const sections = draft.lists.map(({ title, items }, g) => {
-      const label = title || "未命名分组";
-      const edit = action(label, () => editGroup(g), "edit-title");
-      edit.setAttribute("aria-label", "编辑分组「" + label + "」");
-      edit.title = items.length ? "点击改名，移空后可删除" : "点击改名或删除空分组";
-      if (draft.lists.length > 1) {
-        edit.title += "，拖到另一组可交换位置";
-        movable(edit, { group: g });
-      }
-      const create = action("＋", () => editSite(g, -1), "add-site");
-      create.title = "添加网站到「" + label + "」";
-      create.setAttribute("aria-label", create.title);
-      const names = new Set<string>();
-      const repeated = new Set<string>();
-      for (const { name } of items) {
-        if (names.has(name)) repeated.add(name);
-        names.add(name);
-      }
-      const sites = items.map(({ name, url }, i) => {
+    const sections = siteGroups(draft, siteMark, {
+      heading(g, label) {
+        const edit = action(label, () => editGroup(g), "edit-title");
+        edit.setAttribute("aria-label", "编辑分组「" + label + "」");
+        edit.title = draft.lists[g].items.length ? "点击改名，移空后可删除" : "点击改名或删除空分组";
+        if (draft.lists.length > 1) {
+          edit.title += "，拖到另一组可交换位置";
+          movable(edit, { group: g });
+        }
+        const create = action("＋", () => editSite(g, -1), "add-site");
+        create.title = "添加网站到「" + label + "」";
+        create.setAttribute("aria-label", create.title);
+        return [edit, create];
+      },
+      site(g, i) {
         const button = action("", () => editSite(g, i), "edit-site");
         button.dataset.index = String(i);
-        button.title = url;
         movable(button, { group: g, index: i });
-        button.append(siteMark(name, url), el("span", { text: name, className: "site-name" }));
-        if (repeated.has(name)) {
-          const { host, pathname } = new URL(url);
-          button.append(el("span", { text: host + (pathname === "/" ? "" : pathname), className: "site-host" }));
-        }
         return button;
-      });
-      return el("section", { attrs: { "data-group": String(g) } }, [el("h2", {}, [edit, create]), ...sites]);
+      },
     });
     grid.replaceChildren(...sections);
     if (!sections.length) grid.append(el("p", { text: "还没有分组", className: "status" }));
     if (focus) queueMicrotask(() => (grid.querySelector<HTMLElement>(focus) ?? add).focus());
   }
 
-  function move({ group, index }: Source, to: number, at: number) {
-    if (!draft.lists[to]) return;
-    if (index === undefined) {
-      if (group !== to) change(() => swapGroups(draft, group, to), heading(to));
-      return;
-    }
-    const site = draft.lists[group].items[index];
+  function reorder(bundle: BookmarkBundle, { group, index }: Source, to: number, at: number) {
+    if (index === undefined) swapGroups(bundle, group, to);
+    else putSite(bundle, group, index, to, at, bundle.lists[group].items[index]);
+  }
+
+  function move(source: Source, to: number, at: number) {
+    const { group, index } = source;
+    if (!draft.lists[to] || (to === group && (index === undefined || index === at))) return;
     const last = draft.lists[to].items.length - (group === to ? 1 : 0);
-    if (at < 0 || at > last || (group === to && at === index)) return;
-    change(() => putSite(draft, group, index, to, at, site), row(to, at));
+    if (index !== undefined && (at < 0 || at > last)) return;
+    change(() => reorder(draft, source, to, at), index === undefined ? heading(to) : row(to, at));
   }
 
   function movable(button: HTMLButtonElement, source: Source) {
@@ -234,9 +212,16 @@ export function createSiteEditor(
       event.dataTransfer.setData(isGroup ? "application/x-air-group" : "application/x-air-site", "move");
       (isGroup ? button.closest("section")! : button).classList.add("dragging");
     };
-    button.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+    button.setAttribute("aria-keyshortcuts", isGroup ? "Alt+ArrowUp Alt+ArrowDown"
+      : "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight");
     button.onkeydown = event => {
       if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing || dragging) return;
+      if (!isGroup && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        const to = source.group + (event.key === "ArrowLeft" ? -1 : 1);
+        if (draft.lists[to]) move(source, to, draft.lists[to].items.length);
+        return;
+      }
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       event.preventDefault();
       const step = event.key === "ArrowUp" ? -1 : 1;
@@ -245,31 +230,52 @@ export function createSiteEditor(
     };
   }
 
+  // 原来的格子持续接收拖放，在上方按最终布局预览，避免重排后反复命中不同目标。
+  let destination: { to: number; at: number } | undefined;
   function clearDrop() {
-    grid.querySelector(".insert-before, .insert-after, .swap-target")
-      ?.classList.remove("insert-before", "insert-after", "swap-target");
+    destination = undefined;
+    preview.hidden = true;
+    preview.replaceChildren();
+    grid.classList.remove("previewing");
   }
+
   function dropTarget(event: DragEvent) {
     const target = event.target instanceof Element ? event.target : null;
     const section = target?.closest<HTMLElement>("[data-group]");
     if (!dragging || !section) return;
     const to = Number(section.dataset.group);
-    if (dragging.index === undefined) {
-      if (dragging.group === to) return;
-      section.classList.add("swap-target");
-      return { to, at: 0 };
+    if (dragging.index === undefined) return dragging.group === to ? undefined : { to, at: 0 };
+    const list = section.querySelector("ul")!;
+    const across = getComputedStyle(list).display === "flex";
+    let before = list.children.length;
+    for (const [i, item] of Array.from(list.children).entries()) {
+      const rect = item.getBoundingClientRect();
+      if (across ? event.clientY < rect.top || (event.clientY <= rect.bottom && event.clientX < rect.left + rect.width / 2)
+        : event.clientY < rect.top + rect.height / 2) {
+        before = i;
+        break;
+      }
     }
-    const item = target?.closest<HTMLElement>("[data-index]");
-    const box = item?.getBoundingClientRect();
-    const after = box && event.clientY > box.top + box.height / 2;
-    const marker = item ?? section.lastElementChild!;
-    marker.classList.add(!item || after ? "insert-after" : "insert-before");
-    const before = item ? Number(item.dataset.index) + (after ? 1 : 0) : draft.lists[to].items.length;
-    return { to, at: before - (to === dragging.group && before > dragging.index ? 1 : 0) };
+    if (target?.closest("h2")) before = list.children.length;
+    const at = before - (to === dragging.group && before > dragging.index ? 1 : 0);
+    return to === dragging.group && at === dragging.index ? undefined : { to, at };
   }
+
   grid.ondragover = event => {
-    clearDrop();
-    if (dropTarget(event)) event.preventDefault();
+    if (!dragging) return;
+    const next = dropTarget(event);
+    if (!next) return clearDrop();
+    event.preventDefault();
+    if (destination?.to === next.to && destination.at === next.at) return;
+    destination = next;
+    const result = structuredClone(draft);
+    reorder(result, dragging, next.to, next.at);
+    preview.replaceChildren(...siteGroups(result, siteMark));
+    const group = preview.children[next.to];
+    const moved = dragging.index === undefined ? group : group.querySelectorAll("li")[next.at];
+    moved.classList.add("drop-target");
+    grid.classList.add("previewing");
+    preview.hidden = false;
   };
   grid.ondragleave = event => {
     if (!(event.relatedTarget instanceof Node && grid.contains(event.relatedTarget))) clearDrop();
@@ -281,13 +287,12 @@ export function createSiteEditor(
   }
   grid.ondragend = endDrag;
   grid.ondrop = event => {
-    clearDrop();
-    const dest = dropTarget(event);
-    if (!dest || !dragging) return;
+    if (!dragging || !destination) return;
     event.preventDefault();
     const source = dragging;
+    const { to, at } = destination;
     endDrag();
-    move(source, dest.to, dest.at);
+    move(source, to, at);
   };
   document.addEventListener("keydown", event => {
     if (panel.hidden || panel.inert || dialog.open || event.isComposing || event.keyCode === 229) return;

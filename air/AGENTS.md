@@ -8,9 +8,10 @@
 | --- | --- |
 | `build.mjs` | 用 Bun 输出两个独立的宿主入口与清单 |
 | `src/ext-entry.ts`、`src/site-launcher.ts`、`src/site-search.ts` | 新标签页复用、只读首页、搜索与编辑切换 |
+| `src/site-layout.ts`、`src/launcher.css` | 浏览、编辑和拖动预览共用分组、网站、首组布局及响应式列数 |
 | `src/site-editor.ts`、`src/site-edit.ts`、`src/group-order.ts` | 在编辑草稿中交换分组和移动网站，处理撤销、键盘排序、网址校验、导出和旧分组顺序键 |
 | `src/site-bookmarks.ts`、`site-bookmarks.test.ts` | 初始清单、旧排序、本机快照与跨窗口保存校验，测试空组、同名组、移动和导出 |
-| `src/launcher.css`、`src/site-field.ts` | 浏览器页面样式与两端共用的指针笔触。字标、底色及动效的适用范围见[两端共用规则](DESIGN.md#两端共用规则) |
+| `src/site-field.ts` | 两端共用的指针笔触。字标、底色及动效的适用范围见[两端共用规则](DESIGN.md#两端共用规则) |
 | `src/browser-migration.ts`、`migration/export-browser.js` | 复制已验证的旧顺序、导出本机或旧 Hub 的个人收藏 |
 | `src/obsidian-plugin.ts` | Obsidian 唯一安装入口，组合各功能并挂载设置页 |
 | [笔记库模块契约](INTEGRATION.md)、`src/obsidian/library.ts`、`vault-guard.ts` | 本机隐私与写入互斥、中断恢复、编辑器核对，见 `vault-guard.test.ts`、`library-integration.test.ts` |
