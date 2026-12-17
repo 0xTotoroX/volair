@@ -8,6 +8,7 @@ import type { Feature, FeatureScope } from "../features";
 import type { Library } from "../library";
 import { VaultBusy } from "../vault-guard";
 import { connect, ImageError, localKey, verify, type Trust } from "./client";
+import { editSVG } from "./svg-editor";
 import { installPaste, pasteKey } from "./paste";
 import { execute, interruptionMessage, preview, type Mode, type Plan, type Item } from "./workflow";
 
@@ -49,7 +50,7 @@ function configure(ctx:Library) {
 function choices(el:HTMLElement,plan:Plan,run:(items:Item[])=>void,cancel:()=>void) {
   el.empty();
   el.createEl("p",{text:plan.path});
-  el.createEl("strong",{text:plan.target ? "公开到 https://" + plan.target.domain + " · 公开图片移除隐私元数据" : "保存到笔记所在目录"});
+  el.createEl("strong",{text:plan.target ? "公开到 https://" + plan.target.domain + " · 位图去除隐私元数据，SVG 原样公开源码" : "保存到笔记所在目录"});
   const list = el.createDiv({cls:"air-images-list"});
   const selected = new Set<Item>();
   const footer = new Setting(el).addButton(b=>b.setButtonText("取消").onClick(cancel));
@@ -108,7 +109,7 @@ export function images(ctx:Library):Feature {
         const control = new AbortController();
         const lifetime = {get active() { return scope.active && !control.signal.aborted; }};
         dialog.onClose = () => { control.abort(); modal = undefined; };
-        dialog.setTitle(mode === "upload" ? "上传或转存图片" : "下载图片");
+        dialog.setTitle(mode === "svg" ? "编辑当前笔记的 SVG" : mode === "upload" ? "上传或转存图片" : "下载图片");
         const el = dialog.contentEl;
         el.addClass("air-images");
         el.setText("正在检查图片…");
@@ -124,6 +125,10 @@ export function images(ctx:Library):Feature {
           if (file.path !== path || ctx.app.vault.getAbstractFileByPath(path) !== file) throw new ImageError("笔记已移动，请重新选择。");
           const plan = await preview(ctx,lifetime,file,mode,host);
           if (!lifetime.active) return;
+          if (mode === "svg") {
+            editSVG(ctx,dialog,plan,host,control.signal,message);
+            return;
+          }
           if (!plan.items.length) { el.setText("没有可处理的图片。"); return; }
           choices(el,plan,async items => {
             if (!lifetime.active) return;
@@ -146,6 +151,8 @@ export function images(ctx:Library):Feature {
           },()=>dialog.close());
         } catch (e) { fail(e); }
       }
+      scope.addCommand({id:"image-edit-svg",name:"编辑当前笔记的 SVG",
+        callback:()=>void begin("svg",ctx.app.workspace.getActiveFile())});
       for (const [mode,name,icon] of [["upload","上传或转存图片","image-up"],["download","下载图片","image-down"]] as const) {
         scope.addCommand({id:"image-" + mode,name,callback:()=>void begin(mode,ctx.app.workspace.getActiveFile())});
         const actions = (file: TFile) => file.extension === "md" && ctx.privacy(file.path) === "normal"

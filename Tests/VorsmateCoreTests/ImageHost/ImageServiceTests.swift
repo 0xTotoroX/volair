@@ -31,14 +31,20 @@ struct ImageServiceTests {
     final class Network {
         var online = true
         var object: Data?
+        var objects: [String: Data] = [:]
+        var lastHeaders: [String: String] = [:]
         var puts = 0
         func send(_ r: ImageRequest) throws -> ImageResponse {
             guard online else { throw ImageFailure.network }
+            let key = URL(string: r.url)!.lastPathComponent
             if let file = r.file {
+                lastHeaders = r.headers
+                guard objects[key] == nil else { return ImageResponse(status: 412, data: Data()) }
                 object = try Data(contentsOf: file)
+                objects[key] = object
                 puts += 1
             }
-            return ImageResponse(status: object == nil ? 404 : 200, data: object ?? Data())
+            return ImageResponse(status: objects[key] == nil ? 404 : 200, data: objects[key] ?? Data())
         }
     }
     func fixture(_ body: (ImageService, Archive, Network, Data, String) throws -> Void) throws {
@@ -129,6 +135,74 @@ struct ImageServiceTests {
             try s.drain()
             #expect(try s.job(j.id).cleaned)
             #expect(n.puts == 1 && a.count == 1)
+        }
+    }
+    @Test("SVG 改版使用新网址，旧版保持可读，Eagle 离线后按原始字节补收")
+    func svgVersions() throws {
+        try fixture { s, a, n, _, t in
+            let text = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 300">
+                  <style>:root { --ink: #222; } @media (prefers-color-scheme: dark) { :root { --ink: #eee; } }
+                  text { fill: var(--ink); }</style>
+                  <defs><marker id="arrow"><path d="M0 0L4 2L0 4Z" /></marker></defs>
+                  <path d="M20 10L40 10" marker-end="url(#arrow)"/>
+                  <text x="20" y="30">版本 &amp; V1</text>
+                </svg>
+                """
+            let first = Data(text.utf8)
+            let second = Data(text.replacingOccurrences(of: "V1", with: "V2").utf8)
+            let job = try s.stage(first, target: t)
+            let old = try s.publish(job.id, target: t)
+            #expect(old.hasSuffix(".svg"))
+            #expect(n.lastHeaders["content-type"] == "image/svg+xml")
+            #expect(n.lastHeaders["if-none-match"] == "*")
+            #expect(try s.host.checkPublished(first, target: t) == old)
+            try s.drain()
+            #expect(try s.data(job.id) == first)
+            a.online = true
+            try s.archive(job.id)
+            #expect(a.data == first)
+            let next = try s.stage(second, target: t)
+            let url = try s.publish(next.id, target: t)
+            #expect(old != url)
+            try s.archive(next.id)
+            #expect(a.data == second && a.count == 2)
+            #expect(try s.host.fetch(old).data == first)
+            #expect(try s.host.fetch(url).data == second)
+            let repeatItem = try s.stage(second, target: t)
+            #expect(try s.publish(repeatItem.id, target: t) == url)
+            try s.archive(repeatItem.id)
+            #expect(n.puts == 2 && a.count == 2)
+        }
+    }
+
+    @Test("主动内容、外部资源、失控的尺寸和非法 XML 不进入暂存或归档")
+    func svgRejected() throws {
+        try fixture { s, a, n, _, t in
+            let start = #"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">"#
+            for body in [
+                "<script>alert(1)</script>", "<foreignObject/>", "<g onload='run()'/>", "<animate/>",
+                "<image href='https://invalid.example/img'/>", "<use href='#a'/>", "<metadata>private</metadata>",
+                "<path fill='url(https://invalid.example/a)'/>", "<path fill='u&#114;l(//invalid.example/a)'/>",
+                "<g style='fill:u\\72l(//invalid.example/a)'/>", "<g xmlns='http://www.w3.org/1999/xhtml'/>",
+                "<style>@import 'x';</style>", "<style>g { fill:url(//invalid.example/a) }</style>",
+                "<style><![CDATA[@import 'a';]]></style>", "<g>", "</svg><svg>", "<!--hidden-->",
+                String(repeating: "<g>", count: 70) + String(repeating: "</g>", count: 70),
+            ] {
+                let xml = Data((start + body + "</svg>").utf8)
+                #expect(throws: ImageFailure.svg) { try s.stage(xml, target: t) }
+            }
+            for invalid in [
+                "<!DOCTYPE svg>" + start, "<?xml-stylesheet href='a'?>" + start,
+                start.replacingOccurrences(of: "40", with: "999999"),
+                start + String(repeating: "x", count: 2 * 1024 * 1024),
+            ] {
+                #expect(throws: ImageFailure.svg) { try HostImage(Data((invalid + "</svg>").utf8)) }
+            }
+            let tasks = try s.tasks()
+            #expect(tasks.isEmpty)
+            #expect(n.puts == 0 && a.count == 0)
         }
     }
 }

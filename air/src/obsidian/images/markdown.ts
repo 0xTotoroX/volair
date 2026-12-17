@@ -21,7 +21,7 @@ function candidate(raw: string): { source: string; remote: boolean } | undefined
   }
   try {
     const source = decodeURIComponent(raw);
-    if (source.startsWith("/") || /[:#?\\|\x00-\x1f]/.test(source) || !/\.(png|jpe?g|gif|webp)$/i.test(source)) return;
+    if (source.startsWith("/") || /[:#?\\|\x00-\x1f]/.test(source) || !/\.(png|jpe?g|gif|webp|svg)$/i.test(source)) return;
     return { source, remote: false };
   } catch { return; }
 }

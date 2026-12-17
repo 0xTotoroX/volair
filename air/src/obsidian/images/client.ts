@@ -51,6 +51,7 @@ export type Target = { domain:string; target:string; paste?:"auto"|"confirm"|"lo
 export type Picture = { bytes:Buffer; ext:string };
 export type Client = {
   status():Promise<Target>;
+  validateSVG(bytes:Buffer):Promise<void>;
   fetch(source:string):Promise<Picture>;
   upload(bytes:Buffer, to:Target, permitted:()=>boolean):Promise<string>;
 };
@@ -58,7 +59,7 @@ export function digest(bytes:Buffer) { return createHash("sha256").update(bytes)
 export function objectKey(url:string,domain:string) {
   const base = "https://" + domain + "/";
   const key = url.slice(base.length);
-  if (!url.startsWith(base) || !/^(?:PicGo\/)?\d{4}\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(key)) {
+  if (!url.startsWith(base) || !/^(?:PicGo\/)?\d{4}\/[a-f0-9]{32}\.(png|jpg|gif|webp|svg)$/.test(key)) {
     throw new ImageError(messages.conflict);
   }
   return key;
@@ -67,6 +68,7 @@ export class ImageError extends Error {}
 const messages: Record<string,string> = {
   configuration:"请先在本机配置 Volair 图床，或重新核对公开目标。",
   credentials:"请核对本机钥匙串中的图床凭据。",
+  svg:"仅支持 2 MiB 内的静态 SVG。请检查尺寸、脚本、外部引用和样式。",
   format:"图片格式、尺寸或大小不受支持。",
   network:"来源地址、网络或服务响应未通过检查。",
   storage:"无法保存原图或历史记录。",
@@ -116,6 +118,11 @@ export async function connect(trust:Trust,root:string,signal:AbortSignal):Promis
   const info = await call("capabilities",{});
   if (!["status","fetch","upload","stage","publish","inspect"].every(a => info.actions?.includes(a))) throw new ImageError(messages.protocol);
   return {
+    async validateSVG(bytes) {
+      if (!info.actions.includes("validate-svg")) throw new ImageError(messages.protocol);
+      if (!bytes.length || bytes.length > 2*1024*1024) throw new ImageError(messages.svg);
+      await call("validate-svg",{data:bytes.toString("base64")});
+    },
     async status() {
       const {domain,target,paste,paused} = await call("status",{});
       if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || !/^[0-9a-f]{64}$/.test(target)) throw new ImageError(messages.configuration);
@@ -124,7 +131,7 @@ export async function connect(trust:Trust,root:string,signal:AbortSignal):Promis
     async fetch(source) {
       const {data,ext} = await call("fetch",{source});
       const bytes = Buffer.from(data,"base64");
-      if (!bytes.length || bytes.length > maxBytes || !/^(png|jpg|gif|webp)$/.test(ext)) throw new ImageError(messages.format);
+      if (!bytes.length || bytes.length > maxBytes || !/^(png|jpg|gif|webp|svg)$/.test(ext)) throw new ImageError(messages.format);
       return {bytes,ext};
     },
     async upload(bytes,to,permitted) {

@@ -121,7 +121,7 @@ enum ImageNetwork {
             lines.append("header = \"\(key): \(value)\"")
         }
         if let file = request.file {
-            guard file.lastPathComponent.wholeMatch(of: /[a-f0-9]{64}\.(png|jpg|gif|webp)/) != nil else {
+            guard file.lastPathComponent.wholeMatch(of: /[a-f0-9]{64}\.(png|jpg|gif|webp|svg)/) != nil else {
                 throw ImageFailure.storage
             }
             lines.append("upload-file = \"\(file.lastPathComponent)\"")

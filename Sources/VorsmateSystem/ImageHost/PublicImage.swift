@@ -7,6 +7,8 @@ import ImageIO
 
 extension HostImage {
     func publicCopy() throws -> HostImage {
+        // SVG 已通过静态白名单。保留源码字节供后续编辑，禁止转成位图。
+        if ext == "svg" { return self }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ImageFailure.format }
         let orientation =
             (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyOrientation]

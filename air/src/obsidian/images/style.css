@@ -15,3 +15,8 @@ input.air-images-path { width: 100%; }
 .air-image-progress img { object-fit:contain; width:64px; height:48px; border-radius:var(--radius-s); }
 .air-image-progress button { background:none; box-shadow:none; padding:2px 4px; color:var(--text-accent); }
 .air-image-progress button:hover { color:var(--text-accent-hover); text-decoration:underline; }
+
+.air-images .air-svg-choice { display:block; width:100%; text-align:start; overflow:hidden; text-overflow:ellipsis; margin-block:var(--size-4-2); }
+.air-images .air-svg-source { display:block; width:100%; height:clamp(120px,25vh,320px); padding:var(--size-4-2); overflow-wrap:anywhere; font:var(--font-ui-small) var(--font-monospace); margin-block:var(--size-4-2); }
+.air-images .air-svg-preview { width:100%; height:clamp(100px,25vh,300px); object-fit:contain; margin-top:var(--size-4-2); }
+.air-images .air-svg-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--size-4-2); margin-top:var(--size-4-3); }

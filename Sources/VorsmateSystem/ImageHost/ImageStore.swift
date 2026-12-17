@@ -7,7 +7,7 @@ import Foundation
 import Security
 
 public enum ImageFailure: String, Error {
-    case configuration, credentials, storage, format, conflict, network, busy, paused, eagle
+    case configuration, credentials, storage, format, svg, conflict, network, busy, paused, eagle
 }
 
 extension Sequence where Element == UInt8 {
@@ -151,7 +151,7 @@ struct ImageStore {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
         let saved = try JSONDecoder().decode(Record.self, from: Data(contentsOf: file))
         guard saved.domain == target.domain, saved.sha == image.sha,
-            saved.key.wholeMatch(of: /(?:PicGo\/)?[0-9]{4}\/[0-9a-f]{32}\.(png|jpg|gif|webp)/) != nil,
+            saved.key.wholeMatch(of: /(?:PicGo\/)?[0-9]{4}\/[0-9a-f]{32}\.(png|jpg|gif|webp|svg)/) != nil,
             saved.key.hasSuffix("/" + image.filename)
         else { throw ImageFailure.storage }
         return saved.key

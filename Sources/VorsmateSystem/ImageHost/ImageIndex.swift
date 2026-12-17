@@ -114,7 +114,7 @@ final class ImageIndex {
     func job(_ id: String) throws -> PhotoJob {
         guard let job = try get("job:" + id, PhotoJob.self), job.id == id,
             job.sha.wholeMatch(of: /[0-9a-f]{64}/) != nil,
-            job.target.wholeMatch(of: /[0-9a-f]{64}/) != nil, ["png", "jpg", "gif", "webp"].contains(job.ext)
+            job.target.wholeMatch(of: /[0-9a-f]{64}/) != nil, ["png", "jpg", "gif", "webp", "svg"].contains(job.ext)
         else { throw ImageFailure.configuration }
         return job
     }

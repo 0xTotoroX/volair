@@ -109,7 +109,7 @@ struct ImageHostTests {
             let source = "https://img.example.com/asset"
             #expect(throws: ImageFailure.network) { try service.fetch(source) }
             reply = ImageResponse(status: 200, data: Data("<svg/>".utf8))
-            #expect(throws: ImageFailure.format) { try service.fetch(source) }
+            #expect(throws: ImageFailure.svg) { try service.fetch(source) }
             reply = ImageResponse(status: 200, data: png)
             let fetched = try service.fetch(source)
             #expect(fetched.ext == "png")

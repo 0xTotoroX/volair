@@ -9,6 +9,7 @@ import VorsmateSystem
 enum ImageHostCLI {
     static let actions = [
         "status", "fetch", "upload", "stage", "publish", "inspect", "cancel", "original", "archive", "check",
+        "validate-svg",
     ]
     struct Request: Decodable {
         let version: Int
@@ -87,6 +88,10 @@ enum ImageHostCLI {
                     "target": value.target, "domain": value.domain, "paused": policy.paused,
                     "paste": policy.target == value.target ? policy.paste : "confirm",
                 ])
+            case "validate-svg":
+                guard let data = request.data else { return reply([:], error: "protocol") }
+                try StaticSVG.validate(data)
+                return reply([:])
             case "fetch":
                 guard let source = request.source else { return reply([:], error: "protocol") }
                 let value = try ImageHost().fetch(source)

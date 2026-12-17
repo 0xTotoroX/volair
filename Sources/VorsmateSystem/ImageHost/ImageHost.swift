@@ -15,7 +15,18 @@ struct HostImage {
     let filename: String
 
     init(_ data: Data) throws {
-        guard !data.isEmpty, data.count <= Self.limit,
+        guard !data.isEmpty, data.count <= Self.limit else { throw ImageFailure.format }
+        let prefix = data.starts(with: [0xef, 0xbb, 0xbf]) ? data.dropFirst(3) : data[...]
+        if prefix.first(where: { ![9, 10, 13, 32].contains($0) }) == 60 {
+            try StaticSVG.validate(data)
+            self.data = data
+            ext = "svg"
+            mime = "image/svg+xml"
+            sha = SHA256.hash(data: data).imageHex
+            filename = Insecure.MD5.hash(data: data).imageHex + ".svg"
+            return
+        }
+        guard
             let source = CGImageSourceCreateWithData(data as CFData, nil),
             let type = CGImageSourceGetType(source) as String?,
             CGImageSourceGetStatus(source) == .statusComplete,
@@ -62,6 +73,11 @@ struct ImageResponse {
 }
 
 public struct ImageHost {
+    // 在界面生成预览之前与实际上传执行同一份内容校验。
+    public static func validatedExtension(_ data: Data) throws -> String {
+        try HostImage(data).ext
+    }
+
     let store: ImageStore
     let send: (ImageRequest) throws -> ImageResponse
     let now: () -> Date

@@ -107,10 +107,11 @@ export function installPaste(ctx:Library,scope:FeatureScope) {
     const warning=()=>{close();new Notice(job?"位置已变化。请在原笔记用「恢复图片粘贴」选择插入位置。":"粘贴位置已变化，请重新粘贴。");};
     const save=async()=>{
       try{
-        const saved=blob?{data:Buffer.from(await blob.arrayBuffer()),ext:blob.type==="image/jpeg"?"jpg":blob.type.split("/")[1]}:
+        const saved=blob?{data:Buffer.from(await blob.arrayBuffer()),ext:blob.type==="image/jpeg"?"jpg":blob.type==="image/svg+xml"?"svg":blob.type.split("/")[1]}:
           await request(trust(),root,signal,"original",{target:job?.target,id:job?.id});
-        if(!/^(png|jpg|gif|webp|heic|tiff)$/.test(saved.ext))throw Error();
+        if(!/^(png|jpg|gif|webp|svg|heic|tiff)$/.test(saved.ext))throw Error();
         const data=Buffer.isBuffer(saved.data)?saved.data:Buffer.from(saved.data,"base64");
+        if(saved.ext==="svg")await request(trust(),root,signal,"validate-svg",{data:data.toString("base64")});
         await writeFile(join(homedir(),"Downloads","Volair-"+token+"."+saved.ext),data,{flag:"wx",mode:0o600});
         new Notice("图片已另存到下载文件夹。");cancel();
       }catch{new Notice("无法另存，请检查下载文件夹或 Volair 原件。");}

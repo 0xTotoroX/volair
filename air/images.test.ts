@@ -2,13 +2,14 @@
 // [OUTPUT] 无外网的授权、并发、复用、保护和保真回归。
 // [POS] 通过与真实命令相同的预览和执行入口。
 // [PROTOCOL] 不运行安装的应用或读取真实配置。
+import { createHash } from "node:crypto";
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VaultGuard } from "./src/obsidian/vault-guard";
 import { digest, verify, type Client } from "./src/obsidian/images/client";
 import { scan, rewrite } from "./src/obsidian/images/markdown";
-import { preview, execute, interruptionMessage } from "./src/obsidian/images/workflow";
+import { openSVG, preview, execute, interruptionMessage } from "./src/obsidian/images/workflow";
 import { applyEdits } from "./src/obsidian/image-size";
 
 const scratch:string[] = [];
@@ -49,11 +50,12 @@ function fixture(body:string) {
       metadataCache:{getFirstLinkpathDest:(src:string)=>vault.getFiles().find(f=>f.path.endsWith(src))}}};
   const calls:string[] = [];
   const host:Client = {
+    validateSVG:async()=>{},
     status:async()=>({domain:"img.example.com",target:"test"}),
     fetch:async()=>{calls.push("fetch");return {bytes:picture,ext:"png"};},
     upload:async bytes=>{expect(bytes.equals(picture)).toBe(true);calls.push("upload");return url;},
   };
-  const plan = (mode:"upload"|"download"="upload")=>preview(ctx,live,file,mode,host);
+  const plan = (mode:"upload"|"download"|"svg"="upload")=>preview(ctx,live,file,mode,host);
   const run = (p:any,items=p.items)=>execute(ctx,live,p,items,host);
   return {dir,base,file,ctx,vault,read,add,host,guard,live,calls,plan,run};
 }
@@ -256,5 +258,102 @@ test("图床更新要求同一 Apple 签名团队与应用，不能通过伪造�
   expect(requirement).toContain('leaf[subject.OU] = "AB12345678"');
   for (const team of ["", "abcdefghij", 'ABCDE" or true', "AB123456789"]) {
     expect(() => signingRequirement(team)).toThrow();
+  }
+});
+
+const svg = (label:string) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 30"><text>'+label+'</text></svg>';
+const svgURL = (text:string) => "https://img.example.com/2026/"+createHash("md5").update(text).digest("hex")+".svg";
+const oldSVG = svgURL(svg("旧版")), newSVG = svgURL(svg("新版"));
+function svgFixture(body:string) {
+  const f = fixture(body);
+  f.host.fetch = async source=>{
+    expect(source).toBe(oldSVG);
+    f.calls.push("fetch");
+    return {bytes:Buffer.from(svg("旧版")),ext:"svg"};
+  };
+  f.host.validateSVG = async bytes=>{
+    f.calls.push("validate");
+    if (bytes.includes("script")) throw Error("unsafe");
+  };
+  f.host.upload = async (bytes,_,permitted)=>{
+    expect(permitted()).toBeTrue();
+    f.calls.push("upload");
+    return svgURL(bytes.toString());
+  };
+  return f;
+}
+
+test("SVG 首次上传、手动下载与图片引用保真，普通上传跳过本站",async()=>{
+  const f=svgFixture("![[图.SVG|240]] ![图](图.SVG) ![]("+oldSVG+")");
+  f.add("notes/图.SVG",Buffer.from(svg("新版")));
+  const p=await f.plan();
+  expect(p.items).toHaveLength(2);
+  expect((await f.run(p)).written).toBe(2);
+  expect(f.read()).toBe("![|240]("+newSVG+") ![图]("+newSVG+") ![]("+oldSVG+")");
+  expect(f.calls).toEqual(["upload"]);
+  const d=svgFixture("![图]("+oldSVG+")");
+  expect((await d.run(await d.plan("download"))).written).toBe(1);
+  expect(d.read()).toContain(".svg)");
+});
+
+test("SVG 新版仅改当前篇同图的嵌入，保留图注、宽度、代码示例、其他图、其他笔记和换行",async()=>{
+  const other = svgURL(svg("另一张"));
+  const body = "![说明|120]("+oldSVG+" \"标题\")\r\n![](<"+oldSVG+">)\r\n"+
+    "示例 " + String.fromCharCode(96)+"![]("+oldSVG+")"+String.fromCharCode(96)+
+    "\r\n[原文]("+oldSVG+") ![]("+other+") ![](https://other.test/old.svg)";
+  const f=svgFixture(body);
+  f.add("notes/archive.md",body);
+  const plan=await f.plan("svg");
+  expect(plan.items).toHaveLength(3);
+  const draft=await openSVG(f.ctx,plan,plan.items[0],f.host);
+  expect(draft.count).toBe(2);
+  expect(draft.text).toBe(svg("旧版"));
+  expect((await draft.publish(f.live,svg("新版"))).written).toBe(2);
+  expect(f.calls).toEqual(["fetch","validate","upload"]);
+  expect(f.read()).toBe(body.replace(oldSVG,newSVG).replace(oldSVG,newSVG));
+  expect(readFileSync(join(f.base,"notes/archive.md"),"utf8")).toBe(body);
+  expect(f.vault.getFiles()).toHaveLength(2);
+  expect(f.guard.state()).toBe("idle");
+});
+
+test("不接管第三方或不规范链接，拒绝旧图错配、未改动、危险源码和新版回执错配",async()=>{
+  const body="![]("+oldSVG+") ![]("+oldSVG+"?v=2) ![](https://img.example.com/not-managed.svg)";
+  const f=svgFixture(body);
+  const plan=await f.plan("svg");
+  expect(plan.items).toHaveLength(1);
+  const draft=await openSVG(f.ctx,plan,plan.items[0],f.host);
+  await expect(draft.publish(f.live,draft.text)).rejects.toThrow("没有变化");
+  await expect(draft.publish(f.live,svg("<script/>"))).rejects.toThrow("unsafe");
+  expect(f.calls).not.toContain("upload");
+  f.host.fetch=async()=>({ext:"svg",bytes:Buffer.from(svg("错图"))});
+  await expect(openSVG(f.ctx,plan,plan.items[0],f.host)).rejects.toThrow("不符");
+  f.host.upload=async()=>oldSVG;
+  expect((await draft.publish(f.live,svg("新版"))).stopped).toContain("不符");
+  expect(f.read()).toBe(body);
+});
+
+test("编辑期间切换文章、停用、并发写入或网络失败都不覆盖正文",async()=>{
+  for(const change of ["switch","close","race","offline"]){
+    const body="![]("+oldSVG+")";
+    const f=svgFixture(body);
+    const p=await f.plan("svg");
+    const draft=await openSVG(f.ctx,p,p.items[0],f.host);
+    if(change==="switch" || change==="close"){
+      if(change==="switch") f.ctx.app.workspace.getActiveFile=()=>null;
+      else f.live.active=false;
+      await expect(draft.publish(f.live,svg("新版"))).rejects.toThrow();
+      expect(f.calls).toEqual(["fetch"]);
+    }else{
+      f.host.upload=async()=>{
+        if(change==="offline")throw Error("offline");
+        writeFileSync(join(f.base,f.file.path),body+"用户编辑");
+        return newSVG;
+      };
+      const result=await draft.publish(f.live,svg("新版"));
+      expect(result.stopped).toBeTruthy();
+      expect(result.written).toBe(0);
+    }
+    expect(f.read()).toBe(body+(change==="race"?"用户编辑":""));
+    expect(f.guard.state()).toBe("idle");
   }
 });

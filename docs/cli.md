@@ -1,6 +1,6 @@
 # 本机命令行
 
-图床通过本机签名程序执行。运行 `volair image-host capabilities` 只检查协议与动作。首次配置可从「工具 → 图床」进入，也可在终端中交互运行 `volair image-host configure`。密钥不要放在命令参数或日志。自动公开必须核对当前域名，使用面板选择或本机 `image-host paste-mode auto <当前域名>`。恢复确认和仅本地模式分别使用 confirm 和 local。旧版 Eagle 记录仅可在已确认的同一图库下用 adopt-eagle 从标准输入接续。详见 [Air 图片管理](../air/images.md)。
+图床通过本机签名程序执行。运行 `volair image-host capabilities` 只检查协议与动作。首次配置可从「工具 → 图床」进入，也可在终端中交互运行 `volair image-host configure`。密钥不要放在命令参数或日志。自动公开必须核对当前域名，使用面板选择或本机 `image-host paste-mode auto <当前域名>`。恢复确认和仅本地模式分别使用 confirm 和 local。旧版 Eagle 记录仅可在已确认的同一图库下用 adopt-eagle 从标准输入接续。静态 SVG 可通过标准输入的 `validate-svg` 动作离线校验，无需读取凭据。详见 [Air 图片管理](../air/images.md)。
 
 其他本机控制命令先打开 Volair，再用同一个应用包内的 `volair` 执行命令。新装的入口是 `/Applications/Volair.app/Contents/MacOS/volair`。从旧版更新时，沿用原应用位置，包内原有的 `Vorsmate` 可执行文件继续接受同样的命令。
 

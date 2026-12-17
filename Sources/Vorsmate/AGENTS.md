@@ -3,7 +3,7 @@
 > L2 | 父级: ../../AGENTS.md
 
 - Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
-- ImageHost/：PhotoPanel.swift 注册「工具 → 图床」，处理本机配置、显式上传和补收。ImageHostCLI.swift 在主实例前分流 image-host，接收版本化请求与本机设置命令。
+- ImageHost/：PhotoPanel.swift 注册「工具 → 图床」，处理本机配置、显式上传和补收。ImageHostCLI.swift 在主实例前分流 image-host，接收版本化请求、SVG 本地校验与本机设置命令。
 - Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制；遥控器 CLI 写入后让配套插件重新读盘。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
 - Application/DevelopmentFanHelper.swift：固定签名开发包的助手移交、系统登记与应答进程路径核对。

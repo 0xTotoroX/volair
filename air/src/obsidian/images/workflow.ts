@@ -2,16 +2,17 @@
 // [OUTPUT] 逐项结果和一次带原文复核的改写。
 // [POS] 文件菜单与命令共用，网络和文件操作均可替换测试。
 // [PROTOCOL] 从首次写入到正文回读只能进入一次 guard。附件写入后中断必须抛出。
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { FileSystemAdapter, MarkdownView, TFile } from "obsidian";
 import { applyEdits, type Edit } from "../image-size";
 import type { Library } from "../library";
-import { digest, ImageError, maxBytes, type Client, type Picture, type Target } from "./client";
+import { digest, ImageError, maxBytes, objectKey, type Client, type Picture, type Target } from "./client";
 import { scan, rewrite, type ImageRef } from "./markdown";
 
-export type Mode = "upload" | "download";
+export type Mode = "upload" | "download" | "svg";
 type Scope = { readonly active:boolean };
 type Local = { file:TFile; path:string; hash:string };
 export type Item = { ref:ImageRef; local?:Local };
@@ -51,7 +52,7 @@ function resolve(ctx:Library, path:string, ref:ImageRef) {
   const {vault,metadataCache} = ctx.app;
   const src = ref.source;
   const file = metadataCache.getFirstLinkpathDest(src,path);
-  if (!file || !allowed(ctx,file.path) || !/\.(png|jpe?g|gif|webp)$/i.test(file.path)) return;
+  if (!file || !allowed(ctx,file.path) || !/\.(png|jpe?g|gif|webp|svg)$/i.test(file.path)) return;
   const relative = posix.join(posix.dirname(path),src);
   if (relative.startsWith("../")) return;
   if (src.startsWith("./") || src.startsWith("../")) return relative === file.path ? file : undefined;
@@ -81,12 +82,18 @@ export async function preview(ctx:Library,scope:Scope,file:TFile,mode:Mode,host:
         editor.getValue() === text && JSON.stringify(editor.listSelections()) === selection);
   };
   if (!current()) throw new ImageError(changed);
-  const target = mode === "upload" ? await host.status() : undefined;
+  if (mode === "svg" && active !== file) throw new ImageError("请打开要修改的笔记。");
+  const target = mode === "download" ? undefined : await host.status();
   const items:Item[] = [];
   const locals = new Map<TFile,Local>();
   for (const ref of scan(text)) {
     if (!current()) throw new ImageError(changed);
-    if (ref.remote) {
+    if (mode === "svg") {
+      if (!ref.remote || !ref.source.endsWith(".svg")) continue;
+      try { objectKey(ref.source,target!.domain); }
+      catch { continue; }
+      items.push({ref});
+    } else if (ref.remote) {
       if (new URL(ref.source).hostname !== target?.domain) items.push({ref});
     } else if (mode === "upload") {
       const source = resolve(ctx,path,ref);
@@ -141,9 +148,42 @@ export function interruptionMessage(ctx:Library,scope:Scope):string | undefined 
 }
 
 export type Report = { written:number; failures:string[]; stopped?:string };
+// 只允许已绑定图床的内容地址。先核对旧图，再让同篇笔记的同一组引用共享一次发布。
+function verifySVG(url:string, bytes:Buffer, target:Target) {
+  const key = objectKey(url,target.domain);
+  const name = createHash("md5").update(bytes).digest("hex") + ".svg";
+  if (!key.endsWith("/" + name)) throw new ImageError("SVG 内容与链接不符，已停止改写。");
+}
+
+export async function openSVG(ctx:Library,plan:Plan,item:Item,host:Client) {
+  if (plan.mode !== "svg" || !plan.items.includes(item) || !(await unchanged(ctx,plan))) throw new ImageError(changed);
+  const source = item.ref.source;
+  const original = await host.fetch(source);
+  if (original.ext !== "svg" || !(await unchanged(ctx,plan))) throw new ImageError(changed);
+  verifySVG(source,original.bytes,plan.target!);
+  const items = plan.items.filter(i=>i.ref.source===source);
+  const text = original.bytes.toString("utf8");
+  return {
+    text, count:items.length,
+    async publish(scope:Scope, edited:string) {
+      const bytes = Buffer.from(edited,"utf8");
+      if (bytes.equals(original.bytes)) throw new ImageError("SVG 没有变化。");
+      if (!scope.active || !(await unchanged(ctx,plan))) throw new ImageError(changed);
+      await host.validateSVG(bytes);
+      return run(ctx,scope,plan,items,host,bytes);
+    }
+  };
+}
+
 export async function execute(ctx:Library,scope:Scope,plan:Plan,items:Item[],host:Client):Promise<Report> {
+  if (plan.mode === "svg") throw new ImageError("请先选择要编辑的 SVG。");
+  return run(ctx,scope,plan,items,host);
+}
+
+async function run(ctx:Library,scope:Scope,plan:Plan,items:Item[],host:Client,revision?:Buffer):Promise<Report> {
   const report:Report = {written:0,failures:[]};
-  const selected = plan.items.filter(i => items.includes(i));
+  const requested = new Set(items);
+  const selected = plan.items.filter(i => requested.has(i));
   if (!selected.length || !scope.active) return report;
   const {vault} = ctx.app;
   await ctx.guard.run("images",scope,async () => {
@@ -152,7 +192,13 @@ export async function execute(ctx:Library,scope:Scope,plan:Plan,items:Item[],hos
     const reused = new Map<string,string>();
     const attachments = new Map<string,string>();
     try {
-      for (const item of selected) {
+      if (revision) {
+        if (!await unchanged(ctx,plan)) throw new ImageError(changed);
+        const destination = await host.upload(revision,plan.target!,plan.current);
+        verifySVG(destination,revision,plan.target!);
+        if (destination === selected[0].ref.source) throw new ImageError("未生成新版链接。");
+        for (const item of selected) edits.push(rewrite(item.ref,destination));
+      } else for (const item of selected) {
         if (!await unchanged(ctx,plan)) throw new ImageError(changed);
         const {ref,local} = item;
         const key = local ? "file:" + local.path : ref.source;

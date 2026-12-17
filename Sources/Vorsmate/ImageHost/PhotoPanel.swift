@@ -81,7 +81,9 @@ final class PhotoPanelModel: ObservableObject, VorsmatePlugin {
                     return "请打开已绑定的 Eagle 图库"
                 } catch ImageFailure.busy { return "正在处理，请稍后重试" } catch ImageFailure.credentials {
                     return "请检查钥匙串授权"
-                } catch ImageFailure.configuration { return "请核对图床目标或绑定" } catch ImageFailure.format {
+                } catch ImageFailure.configuration { return "请核对图床目标或绑定" } catch ImageFailure.svg {
+                    return "仅支持不含脚本和外部资源的静态 SVG（最多 2 MiB）"
+                } catch ImageFailure.format {
                     return "图片格式、尺寸或隐私处理不支持"
                 } catch { return "处理失败，请检查网络和原件" }
             }.value
@@ -96,13 +98,14 @@ final class PhotoPanelModel: ObservableObject, VorsmatePlugin {
         let bytes: Data?
         if file {
             let picker = NSOpenPanel()
-            picker.allowedContentTypes = [.png, .jpeg, .gif, .webP]
+            picker.allowedContentTypes = [.png, .jpeg, .gif, .webP, .svg]
             guard picker.runModal() == .OK, let url = picker.url else { return }
             bytes = try? Data(contentsOf: url, options: .mappedIfSafe)
         } else {
             let board = NSPasteboard.general
             bytes =
-                board.data(forType: .png) ?? board.data(forType: NSPasteboard.PasteboardType("public.jpeg"))
+                board.data(forType: NSPasteboard.PasteboardType("public.svg-image")) ?? board.data(forType: .png)
+                ?? board.data(forType: NSPasteboard.PasteboardType("public.jpeg"))
                 ?? board.data(forType: .tiff).flatMap {
                     NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
                 }
@@ -111,9 +114,17 @@ final class PhotoPanelModel: ObservableObject, VorsmatePlugin {
             message = "请选择 12 MiB 内的图片"
             return
         }
+        let ext: String
+        do { ext = try ImageHost.validatedExtension(bytes) } catch ImageFailure.svg {
+            message = "仅支持不含脚本和外部资源的静态 SVG（最多 2 MiB）"
+            return
+        } catch {
+            message = "图片格式或尺寸不支持"
+            return
+        }
         let alert = NSAlert()
         alert.messageText = "公开到 \(target.domain)？"
-        alert.informativeText = "公开图片会移除隐私元数据。持有网址的人可以查看画面。"
+        alert.informativeText = ext == "svg" ? "将原样公开 SVG 源码，持有网址的人可以查看。" : "公开图片会移除隐私元数据。持有网址的人可以查看画面。"
         if let icon = NSImage(data: bytes) { alert.icon = icon }
         alert.addButton(withTitle: "公开上传")
         alert.addButton(withTitle: "取消")
