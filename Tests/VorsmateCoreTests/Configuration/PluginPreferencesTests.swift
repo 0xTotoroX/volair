@@ -33,6 +33,7 @@ struct PluginPreferencesTests {
                 value.disabledAtRuntime == [
                     .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
                     .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
+                    .widgets,
                 ])
             #expect(value.weatherCity == nil)
         }
@@ -130,6 +131,7 @@ struct PluginPreferencesTests {
             value.disabledAtRuntime == [
                 .fan, .remote, .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList,
                 .missionControlClose, .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
+                .widgets,
             ])
         value.disabledAtRuntime.remove(.remote)
         let data = try JSONEncoder().encode(value)
@@ -156,7 +158,7 @@ struct PluginPreferencesTests {
         let expected: [PluginID] = [
             .time, .inputSource, .audioInput, .audioOutput, .fan, .quickShutdown, .unattendedAuth, .keepAwake, .remote,
             .translate, .tasks, .weather, .markets, .windowDrag, .coverArchive, .openList, .missionControlClose,
-            .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost,
+            .moleCleanup, .githubContributions, .antigravity, .agentQuota, .imageHost, .widgets,
         ]
         #expect(PluginID.allCases == expected)
         #expect(PluginID.audioInput.channel == .audioInput)
@@ -185,7 +187,7 @@ struct PluginPreferencesTests {
 
         #expect(
             PluginCategory.information.orderedPlugins(in: PluginID.allCases) == [
-                .time, .weather, .markets, .githubContributions, .agentQuota,
+                .time, .weather, .markets, .githubContributions, .agentQuota, .widgets,
             ])
         #expect(PluginCategory.tasks.orderedPlugins(in: PluginID.allCases) == [.tasks])
         #expect(
@@ -223,7 +225,10 @@ struct PluginPreferencesTests {
         var prefs = Preferences()
         prefs.pluginOrder = [.tasks, .markets, .fan, .time, .weather]
         let before = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: before) == [.markets, .time, .weather, .githubContributions, .agentQuota])
+        #expect(
+            category.orderedPlugins(in: before) == [
+                .markets, .time, .weather, .githubContributions, .agentQuota, .widgets,
+            ])
         #expect(PluginCategory.tasks.orderedPlugins(in: before) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: category, by: -1) == prefs.pluginOrder)
         #expect(
@@ -232,7 +237,10 @@ struct PluginPreferencesTests {
                 == prefs.pluginOrder)
         prefs.pluginOrder = prefs.reorderedPluginOrder(moving: .time, within: category, by: -1)
         let after = prefs.resolvedOrder(from: PluginID.allCases)
-        #expect(category.orderedPlugins(in: after) == [.time, .markets, .weather, .githubContributions, .agentQuota])
+        #expect(
+            category.orderedPlugins(in: after) == [
+                .time, .markets, .weather, .githubContributions, .agentQuota, .widgets,
+            ])
         #expect(PluginCategory.system.orderedPlugins(in: after) == PluginCategory.system.orderedPlugins(in: before))
         #expect(PluginCategory.tasks.orderedPlugins(in: after) == [.tasks])
         #expect(prefs.reorderedPluginOrder(moving: .tasks, within: .tasks, by: -1) == prefs.pluginOrder)

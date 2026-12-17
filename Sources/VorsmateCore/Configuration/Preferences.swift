@@ -54,7 +54,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         get { legacyDisabledPlugins.union(additionalDisabledPlugins) }
         set {
             legacyDisabledPlugins = newValue.subtracting(Self.addedIn07)
-                .subtracting([.githubContributions, .antigravity, .agentQuota, .imageHost])
+                .subtracting([.githubContributions, .antigravity, .agentQuota, .imageHost, .widgets])
             additionalDisabledPlugins = newValue.intersection(Self.addedIn07)
         }
     }
@@ -68,6 +68,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var weatherEnabled = false
     public var marketsEnabled = false
     public var githubContributionsEnabled = false
+    public var widgetsEnabled = false
+    package var widgetSources: [WidgetSource] = []
     public var imageHostEnabled = false
     public var agentQuotaEnabled = false
     public var hiddenAgentQuotaSources: Set<String> = []
@@ -86,7 +88,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             (.coverArchive, \.coverArchiveEnabled), (.openList, \.openListEnabled),
             (.missionControlClose, \.missionControlCloseEnabled), (.moleCleanup, \.moleCleanupEnabled),
             (.githubContributions, \.githubContributionsEnabled), (.antigravity, \.antigravityEnabled),
-            (.agentQuota, \.agentQuotaEnabled), (.imageHost, \.imageHostEnabled),
+            (.agentQuota, \.agentQuotaEnabled), (.imageHost, \.imageHostEnabled), (.widgets, \.widgetsEnabled),
         ]
     }
     public var disabledAtRuntime: Set<PluginID> {
@@ -116,6 +118,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     private var missionControlCloseOrderIndex: Int?
     private var moleCleanupOrderIndex: Int?
     private var githubContributionsOrderIndex: Int?
+    private var widgetsOrderIndex: Int?
     private var imageHostOrderIndex: Int?
     private var agentQuotaOrderIndex: Int?
     private var antigravityOrderIndex: Int?
@@ -129,11 +132,13 @@ public struct Preferences: Codable, Equatable, Sendable {
             order.restore(.antigravity, at: antigravityOrderIndex)
             order.restore(.agentQuota, at: agentQuotaOrderIndex)
             order.restore(.imageHost, at: imageHostOrderIndex)
+            order.restore(.widgets, at: widgetsOrderIndex)
             return order
         }
         set {
             // 每个位置相对于加入该模块时的数组。提取与还原顺序相反，兼容已发行的字段。
             var order = newValue
+            widgetsOrderIndex = order.extractPosition(of: .widgets)
             imageHostOrderIndex = order.extractPosition(of: .imageHost)
             agentQuotaOrderIndex = order.extractPosition(of: .agentQuota)
             antigravityOrderIndex = order.extractPosition(of: .antigravity)
@@ -154,6 +159,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         case legacyPluginOrder = "pluginOrder"
         case missionControlCloseOrderIndex
         case weatherEnabled, marketsEnabled, weatherCity, githubContributionsEnabled, githubContributionsOrderIndex
+        case widgetsEnabled, widgetsOrderIndex, widgetSources
         case imageHostEnabled, imageHostOrderIndex
         case agentQuotaEnabled, agentQuotaOrderIndex, hiddenAgentQuotaSources
         case antigravityEnabled, antigravityOrderIndex, antigravity
@@ -177,6 +183,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         weatherEnabled = try values.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? false
         marketsEnabled = try values.decodeIfPresent(Bool.self, forKey: .marketsEnabled) ?? false
         githubContributionsEnabled = try values.decodeIfPresent(Bool.self, forKey: .githubContributionsEnabled) ?? false
+        widgetsEnabled = try values.decodeIfPresent(Bool.self, forKey: .widgetsEnabled) ?? false
+        widgetSources = try values.decodeIfPresent([WidgetSource].self, forKey: .widgetSources) ?? []
         imageHostEnabled = try values.decodeIfPresent(Bool.self, forKey: .imageHostEnabled) ?? false
         agentQuotaEnabled = try values.decodeIfPresent(Bool.self, forKey: .agentQuotaEnabled) ?? false
         hiddenAgentQuotaSources = try values.decodeIfPresent(Set<String>.self, forKey: .hiddenAgentQuotaSources) ?? []
@@ -204,7 +212,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             (.moleCleanup, .moleCleanupOrderIndex),
             (.githubContributions, .githubContributionsOrderIndex),
             (.antigravity, .antigravityOrderIndex), (.agentQuota, .agentQuotaOrderIndex),
-            (.imageHost, .imageHostOrderIndex),
+            (.imageHost, .imageHostOrderIndex), (.widgets, .widgetsOrderIndex),
         ] {
             if let index = try values.decodeIfPresent(Int.self, forKey: key) {
                 order.removeAll { $0 == id }
@@ -215,7 +223,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     }
 
     fileprivate func repairingLegacyPluginFields(in data: Data) throws -> [String: Any]? {
-        let separateOrder = Self.addedIn07.union([.githubContributions, .antigravity, .agentQuota, .imageHost])
+        let separateOrder = Self.addedIn07.union([
+            .githubContributions, .antigravity, .agentQuota, .imageHost, .widgets,
+        ])
         guard !separateOrder.isDisjoint(with: pluginOrder) || !additionalDisabledPlugins.isEmpty,
             var json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
@@ -230,6 +240,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             json["moleCleanupOrderIndex"] = moleCleanupOrderIndex
             json["githubContributionsOrderIndex"] = githubContributionsOrderIndex
             json["agentQuotaOrderIndex"] = agentQuotaOrderIndex
+            json["widgetsOrderIndex"] = widgetsOrderIndex
             json["imageHostOrderIndex"] = imageHostOrderIndex
             json["antigravityOrderIndex"] = antigravityOrderIndex
         }

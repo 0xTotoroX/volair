@@ -33,6 +33,7 @@
 - `InformationFeeds/AgentQuotaTests.swift` 检查显示来源过滤、四类来源的剩余比例、重置时刻、周期、缺项和耗尽，以及 Grok 周期省略用量与明确数值的区别。仅设 `VOLAIR_VERIFY_AGENT_QUOTA=1` 时实机查询本机可用来源。
 - `InformationFeeds/WeatherMarketTests.swift` 验证天气、可选昼夜标志和行情解码、来源日期以及缺价行为。
 - `InformationFeeds/GitHubContributionsTests.swift` 使用内存 GraphQL 样例校验星期、贡献量和强度。
+- InformationFeeds/WidgetSnapshotTests.swift：校验时区与过期边界、七日连续、非法字段、文件替换及本机绑定不进入云端。
 - `AntigravityQuotaClientTests.swift` 验证当前 `agy` 额度解析、分段输出提前回读与 CLI 定位。`AntigravityAccountQuotaTests.swift` 核对原生读数归属、交叉校验失败与另一账号回退，可用 `VOLAIR_VERIFY_NATIVE_QUOTA_EMAIL` 逐项验本机额度。`AntigravityWebQuotaParserTests.swift` 与 `AntigravityWebQuotaClientTests.swift` 用离线替身与 `osacompile` 验证官方来源与邮箱校验、四项百分比解析、专用标签页隔离刷新、瞬态 origin 探测、持续 busy/缺组/缺窗口拒收、运行态回退与脚本编译安全。
 - `AntigravityAccountSwitchTests.swift` 用虚构账号覆盖共享钥匙串写入、桌面缓存合并、原子替换、重载冷却和失败回滚。`AntigravityDualIdentityVerification.swift` 与 `AntigravityDualIdentityVerificationTests.swift` 复用正式桌面身份读取器核对 Settings 与新开 CLI，并提供由 `VOLAIR_VERIFY_ANTIGRAVITY_EMAIL` 触发的只读实机检查。
 

@@ -1,5 +1,5 @@
 // [INPUT]: 命令行参数、运行中的同路径 App 和本机控制器。
-// [OUTPUT]: 模块、快捷键、遥控器预设和常用动作的 JSON 回执。
+// [OUTPUT]: 本机自定义信息校验、模块、快捷键、遥控器预设和常用动作的 JSON 回执。
 // [POS]: 通知仅唤醒同一用户临时目录中的请求。业务由运行实例执行，不直接写配置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -52,6 +52,7 @@ final class AppCLI {
         volair actions
         volair status
         volair modules
+        volair widget check <FILE.json>
         volair devices <inputSource|audioInput|audioOutput>
         volair module <ID> <on|off>
         volair shortcut screenshot <get|clear|set MODIFIERS KEYCODE LABEL>
@@ -59,7 +60,7 @@ final class AppCLI {
         volair action <NAME> [ARGUMENTS]
         volair remote --help
 
-        --inspect 直接读取设备与风扇。其他查询和动作使用运行中的同路径 Volair。
+        --inspect 直接读取设备与风扇。widget check 只校验本地文件。其他查询和动作使用运行中的同路径 Volair。
         截图组合键修饰位用 command、option、shift、control，以 + 连接。
         KEYCODE 是 macOS 虚拟键码，LABEL 是显示用的按键名。
         """
@@ -80,6 +81,20 @@ final class AppCLI {
         if name == "help" || name == "--help" || name == "-h" {
             print(usage)
             return 0
+        }
+        if name == "widget" {
+            guard arguments.count == 3, arguments.dropFirst().first == "check", let path = arguments.last else {
+                fputs("用法：volair widget check <FILE.json>\n", stderr)
+                return 2
+            }
+            do {
+                let snapshot = try WidgetFile.read(URL(fileURLWithPath: path).standardizedFileURL.path)
+                print(snapshot.isExpired(at: Date()) ? "格式正确，数据已过期" : "格式正确")
+                return 0
+            } catch {
+                fputs(((error as? WidgetProblem)?.message ?? "校验失败") + "\n", stderr)
+                return 1
+            }
         }
         if name == "--cli" {
             fputs("请直接运行命令，例如 volair status。用 volair --help 查看列表。\n", stderr)

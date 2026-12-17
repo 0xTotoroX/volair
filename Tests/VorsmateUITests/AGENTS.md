@@ -10,6 +10,7 @@
 - MissionControl/MissionControlClickTests.swift：缩略图重排、按下松开配对、普通点击透传与重复点击拦截。
 - Panel/PluginHostTests.swift：Agent 额度刷新失败保留原时间、恢复后清除错误、隐藏后清除缓存和拒绝迟到结果、分批遍历全部启停组合、可见时逐项切换及隐藏时停止转发界面变化、时间对照调序及待办一级分类预览、保存失败不改运行态、禁用跨实例恢复。
 - Panel/AgentQuotaOwnershipTests.swift：双账号切换、外部登录变化、同帧快速关开、未知身份、同号失败、并行身份复核、迟到回复，以及双列读数缺项和真实零值。
+- Panel/WidgetSectionTests.swift：自定义信息跨日、出错后恢复、多源本机配置、窄面板与深浅外观。
 - Panel/TimeAlignmentTests.swift：时刻带整点、23/25 小时日、非整点时差和游标两端。
 - Panel/MenuBarPinsTests.swift：临时偏好域、新旧显示策略、原生按钮的屏幕坐标定位、负坐标和标题宽度变化、关闭状态点开固定模块、单个按钮悬停和离开、启停恢复和固定页连续切换定高。
 - Panel/PanelRemoteTests.swift：面板临时映射、会话消息、按住确认、设置页导航、长列表滚动和关闭面板。

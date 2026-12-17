@@ -138,6 +138,11 @@ final class AppModel: ObservableObject {
                 PanelFeed<MarketQuote>(interval: .seconds(instrument == .dollarYuan ? 3600 : 300), historyLimit: 24)
             )
         })
+    var widgetSources: [WidgetSource] { preferences.widgetSources }
+    func updateWidgetSources(_ sources: [WidgetSource]) throws {
+        try save { $0.widgetSources = sources }
+    }
+
     let agentQuotaFeed = AgentQuotaFeed()
     var hiddenAgentQuotaSources: Set<String> { preferences.hiddenAgentQuotaSources }
 

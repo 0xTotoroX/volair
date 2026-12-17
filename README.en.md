@@ -40,6 +40,7 @@ Disabled by default; enable them from `功能模块…` in the top-right menu.
 | Weather | Shows current conditions in a selected city. Expand to see today's temperature range and the observation time from Open-Meteo. |
 | Markets | Expand to see the Nasdaq-100, Bitcoin in USD, and the USD/CNY reference rate with sources and quote times. Click again to collapse. |
 | GitHub Contributions | See the past year's contribution count and calendar in Information. Uses the account already signed in to your local GitHub CLI. Enable it under `功能模块…`. |
+| Custom information | Bind a local JSON file under 自定义信息. Expand a source for details, progress and a seven-day history. See the [widget guide and examples](docs/widgets/README.md). |
 | Agent quotas | Expand to see remaining quotas and a countdown for each window with a known reset time. Antigravity verifies the account and aligns both model groups by period. Previous readings stay hidden when the account cannot be confirmed. |
 | Antigravity | Use Add to sign in to each account once with the official `agy` CLI. Then click an email to switch the desktop app and new CLI sessions, and see five-hour and weekly Gemini and Claude / GPT quotas. Desktop account verification uses Accessibility permission. |
 | Image hosting | Upload from the clipboard or a file, check pending jobs, and optionally archive originals in Eagle. Anyone with the URL can view images published to Cloudflare R2. Review the [destination and paste settings](air/images.md) before enabling uploads. |

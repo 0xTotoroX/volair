@@ -20,7 +20,7 @@ package struct PortablePreferences: Codable, Equatable, Sendable {
     package init(_ preferences: Preferences) {
         disabledModules = preferences.disabledAtRuntime.intersection(Self.portableSwitches)
             .sorted { $0.rawValue < $1.rawValue }
-        moduleOrder = preferences.pluginOrder
+        moduleOrder = preferences.pluginOrder.filter { $0 != .widgets }
         windowDragModifier = preferences.windowDragModifier
         weatherCity = preferences.weatherCity
         screenshotShortcut = preferences.translation.screenshotShortcut
@@ -32,7 +32,11 @@ package struct PortablePreferences: Codable, Equatable, Sendable {
         preferences.disabledAtRuntime =
             preferences.disabledAtRuntime.subtracting(Self.portableSwitches)
             .union(Set(disabledModules).intersection(Self.portableSwitches))
-        preferences.pluginOrder = moduleOrder
+        var order = moduleOrder.filter { $0 != .widgets }
+        if let index = preferences.pluginOrder.firstIndex(of: .widgets) {
+            order.insert(.widgets, at: min(index, order.count))
+        }
+        preferences.pluginOrder = order
         preferences.windowDragModifier = windowDragModifier
         preferences.weatherCity = weatherCity
         preferences.translation.screenshotShortcut = screenshotShortcut

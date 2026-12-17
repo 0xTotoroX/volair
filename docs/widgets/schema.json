@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Volair Widgets v1",
+  "type": "object",
+  "required": ["version", "title", "updatedAt", "summary", "items"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "title": { "$ref": "#/$defs/plainText", "maxLength": 40 },
+    "icon": {
+      "$ref": "#/$defs/plainText",
+      "maxLength": 32,
+      "description": "未知图标名回退为默认图标。",
+      "examples": ["cloud", "check", "bell", "terminal", "calendar", "bolt", "server"]
+    },
+    "updatedAt": { "$ref": "#/$defs/timestamp" },
+    "expiresAt": { "$ref": "#/$defs/timestamp" },
+    "summary": { "$ref": "#/$defs/summary" },
+    "items": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/row" },
+          { "$ref": "#/$defs/text" },
+          { "$ref": "#/$defs/progress" },
+          { "$ref": "#/$defs/calendar" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "plainText": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]",
+      "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\uD800-\\uDFFF]" }
+    },
+    "timestamp": {
+      "$ref": "#/$defs/plainText",
+      "maxLength": 64,
+      "description": "v1 时间戳。日期和时间顺序仍需另行验证。",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+    },
+    "date": {
+      "$ref": "#/$defs/plainText",
+      "format": "date",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "tone": { "enum": ["ok", "warning", "error", "neutral"] },
+    "summary": {
+      "type": "object",
+      "required": ["text", "tone"],
+      "properties": {
+        "text": { "$ref": "#/$defs/plainText", "maxLength": 80 },
+        "tone": { "$ref": "#/$defs/tone" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["type", "label", "value"],
+      "properties": {
+        "type": { "const": "row" },
+        "label": { "$ref": "#/$defs/plainText", "maxLength": 40 },
+        "value": { "$ref": "#/$defs/plainText", "maxLength": 80 },
+        "tone": { "$ref": "#/$defs/tone" }
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "text" },
+        "text": { "$ref": "#/$defs/plainText", "maxLength": 160 }
+      }
+    },
+    "progress": {
+      "type": "object",
+      "required": ["type", "label", "value", "max"],
+      "properties": {
+        "type": { "const": "progress" },
+        "label": { "$ref": "#/$defs/plainText", "maxLength": 40 },
+        "value": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "$ref": "#/$defs/plainText", "maxLength": 8 }
+      }
+    },
+    "calendar": {
+      "type": "object",
+      "required": ["type", "label", "days"],
+      "properties": {
+        "type": { "const": "calendar" },
+        "label": { "$ref": "#/$defs/plainText", "maxLength": 40 },
+        "days": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": { "$ref": "#/$defs/day" }
+        }
+      }
+    },
+    "day": {
+      "type": "object",
+      "required": ["date", "tone", "text"],
+      "properties": {
+        "date": { "$ref": "#/$defs/date" },
+        "tone": { "$ref": "#/$defs/tone" },
+        "text": { "$ref": "#/$defs/plainText", "maxLength": 40 }
+      }
+    }
+  }
+}

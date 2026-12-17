@@ -11,6 +11,7 @@ private struct PanelRowHorizontalPaddingKey: EnvironmentKey {
 
 extension EnvironmentValues {
     @Entry var panelModuleExpanded = false
+    @Entry var panelFlexibleTitle = false
 
     var panelRowHorizontalPadding: CGFloat {
         get { self[PanelRowHorizontalPaddingKey.self] }
@@ -113,6 +114,7 @@ struct PanelRowContent: View {
     var pending = false
     var readoutLineLimit = 2
     var loadingWidth: CGFloat? = nil
+    @Environment(\.panelFlexibleTitle) private var flexibleTitle
     @Environment(\.panelTitleDrag) private var reorder
     @Environment(\.panelModuleExpanded) private var expanded
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -138,7 +140,8 @@ struct PanelRowContent: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text(title).font(.system(size: 14, weight: .semibold))
-                        .fixedSize(horizontal: true, vertical: false)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: !flexibleTitle, vertical: false)
                     if expanded && pending { waitingIndicator }
                 }
                 .frame(minHeight: PanelControlMetrics.height)

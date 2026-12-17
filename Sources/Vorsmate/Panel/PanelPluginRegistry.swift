@@ -221,6 +221,16 @@ extension AppModel {
                         hidden: self?.hiddenAgentQuotaSources ?? [],
                         setVisible: { [weak self] in self?.setQuotaSource($0, visible: $1) })
                 }),
+            PanelPluginRegistration(
+                plugin: BuiltinPlugin(id: .widgets),
+                row: { [weak self] context in
+                    if let self {
+                        WidgetSection(
+                            sources: self.widgetSources, visible: context.panelVisible,
+                            expanded: context.expanded, protectInteraction: context.protectInteraction,
+                            save: self.updateWidgetSources)
+                    }
+                }),
             missionControlClose.registration,
             coverArchive.registration,
             imageHost.registration,

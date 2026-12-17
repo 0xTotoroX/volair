@@ -78,5 +78,6 @@
 - InformationFeeds/WeatherLandscape.swift 负责今日温标、观测地昼夜与天气插画。云雨雪使用合成图层，关闭面板、显示旧数据或减少动态效果时停用动画。
 - `InformationFeeds/WeatherMarketsView.swift` 展示天气、可取消的选城与三项行情（纳指100、BTC 和美元兑人民币），按顺序连接变化的报价样本，保留行情更新失败的收起态提示。
 - `InformationFeeds/GitHubContributionsView.swift` 收起时展示贡献总数和最近 14 周缩图，展开后按周显现整年日历，同步期间可展开等高占位，在热力图悬停时标出日期和次数，失败可原位重试。
+- InformationFeeds/WidgetSection.swift：自定义信息的本机来源管理、可见期间刷新、到期与错误提示、四种原生内容展示。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

@@ -19,7 +19,7 @@ enum PanelIconStroke {
 
 enum PanelGlyphKind: CaseIterable {
     case clock, weather, speaker, mic, keyboard, quota, gauge, capture, sun
-    case markets, remote, tasks, shutdown, shield, drive, cleanup, drag, cover, close, photo
+    case markets, remote, tasks, shutdown, shield, drive, cleanup, drag, cover, close, photo, widgets
 
     // 圆形表盘和方形轮廓的视觉重量不同，中心与点击区域保持不变。
     var scale: CGFloat {
@@ -49,6 +49,7 @@ enum PanelGlyphKind: CaseIterable {
         case PluginID.moleCleanup.symbol: self = .cleanup
         case PluginID.windowDrag.symbol: self = .drag
         case PluginID.coverArchive.symbol: self = .cover
+        case PluginID.widgets.symbol: self = .widgets
         case PluginID.imageHost.symbol: self = .photo
         case PluginID.missionControlClose.symbol: self = .close
         default: return nil
@@ -410,6 +411,11 @@ struct PanelGlyph: View {
                     line(10, edge, 0, 10 - edge)
                     context.translateBy(x: 20, y: 0)
                     context.rotate(by: .degrees(90))
+                }
+            case .widgets:
+                for y: CGFloat in [2.5, 11.5] {
+                    stroke(Path(roundedRect: CGRect(x: 1.5, y: y, width: 17, height: 6), cornerRadius: 2))
+                    line(5, y + 3, 3 + 6 * pulse, 0, width: PanelIconStroke.compact)
                 }
             case .photo:
                 let lift = CGFloat(pulse) * 1.6

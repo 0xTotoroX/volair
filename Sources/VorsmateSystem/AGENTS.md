@@ -4,6 +4,7 @@
 
 - ImageHost/：ImageService.swift 调度任务与双端确认，ImageIndex.swift 保存 SQLite 状态，StaticSVG.swift 校验可原样发布的静态 SVG，PublicImage.swift 为位图去除隐私元数据，EagleArchive.swift 绑定并核验本机图库。ImageHost.swift 负责格式和签名，ImageStore.swift 负责本机钥匙串与存储，ImageNetwork.swift 限定网络目标、大小和时间。见[连接限制](../../air/images.md#可处理的内容)。
 - Devices/SourceDriver.swift：主线程驱动协议与可见的系统错误。
+- InformationFeeds/WidgetFile.swift：只读本机普通文件、限长、错误延迟重试和脱敏反馈。
 - Devices/InputSourceDriver.swift：TIS 输入源枚举与切换；输入源和工作区通知。
 - Devices/AudioDeviceDriver.swift：CoreAudio 输入 / 输出枚举与写入、插拔期间有界复核；配对管理音频监听，并为输入通道附加 USB 接收器及 RC003 插件的就绪状态。
 - Devices/ReceiverMonitor.swift：后台串行读取厂商接口，按 USB 序列号匹配音频 UID；有界读取、断连重开、过期回退和停止清理，不写接收器设置。
