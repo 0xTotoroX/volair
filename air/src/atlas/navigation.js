@@ -311,10 +311,12 @@ export function mountMap(root, host) {
   }
   function sweepLights() {
     for (const { spark, a, b, period, offset } of tails) {
-      const angle = tau * ((elapsed / period + offset) % 1);
+      // 屏幕角度递减为逆时针，保留各轨道原来的起点和周期。
+      const angle = tau * (offset - (elapsed / period) % 1);
       const z = S(angle);
       const cutoff = z < 0 ? smooth(87, 107, Math.hypot(C(angle) * a, z * b)) : 1;
-      spark.style.transform = "rotate(" + angle + "rad)";
+      // 沿光点和球心的连线翻转拖尾，让亮端始终在前。
+      spark.style.transform = "rotate(" + angle + "rad) scaleY(-1)";
       spark.style.opacity = String(cutoff * (dark ? 0.97 : 0.86));
     }
   }
@@ -391,17 +393,16 @@ export function mountMap(root, host) {
           end = start + pi;
         const az = a + (0.27 - i * 0.16) * (1 - u),
           radius = 0.62 + 0.38 * u;
-        const from = i % 2 ? end - pi * u : start,
-          to = i % 2 ? end : start + pi * u;
+        const from = end - pi * u;
         const alpha = hot ? 0.94 : active !== -1 ? 0.26 : front ? 0.68 : 0.46;
         ctx.globalAlpha = alpha * smooth(0, 0.12, u);
         ctx.strokeStyle = tones[i];
         ctx.lineWidth = (compact ? 1.9 : 1.07) + (hot ? 0.78 : 0);
         ctx.beginPath();
-        ctx.ellipse(0, 0, rx * radius, ry * radius, az, from, to);
+        ctx.ellipse(0, 0, rx * radius, ry * radius, az, from, end);
         ctx.stroke();
         if (u < 1 && u > 0.03 && !compact) {
-          const [hx, hy] = trackPoint(az, rx * radius, ry * radius, i % 2 ? from : to);
+          const [hx, hy] = trackPoint(az, rx * radius, ry * radius, from);
           ctx.globalAlpha = 0.9 * Math.sin(pi * u);
           disk(hx, hy, 2.3, tones[i]);
         }
@@ -623,7 +624,7 @@ export function mountMap(root, host) {
         d = star[2] / 360;
       const trail = [];
       for (let i = 0; i <= 25; i++) {
-        const pt = trackPoint(...axis, pin - 0.58 * (1 - i / 25));
+        const pt = trackPoint(...axis, pin + 0.58 * (1 - i / 25));
         trail.push(star[0] + pt[0] * d + " " + (star[1] + pt[1] * d));
       }
       segments.push("M" + trail.join(" L"));
