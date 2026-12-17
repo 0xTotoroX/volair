@@ -59,7 +59,7 @@ export class Activity {
     } else if (!["busy", "changed", "editing"].includes(state)) {
       this.failures = 0;
       this.issue = state;
-      if (state === "conflict" || state === "deletions" || state === "staged") this.pending();
+      if (state === "conflict" || state === "staged") this.pending();
     }
   }
 }

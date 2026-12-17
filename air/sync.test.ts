@@ -136,22 +136,27 @@ test("停用、旧插件、未授权、目标变化、仓库锁、未保存、�
   expect(head()).toBe(before);
 }), 30000);
 
-test("小库批量删除双向阻止，批量纯改名通过，原索引不污染", () => fixture(async f => {
-  const { a, b, git, save, engine, head } = f;
+test("小库批量删除双向同步，批量纯改名仍单独统计", () => fixture(async f => {
+  const { a, b, git, save, engine, head, origin } = f;
   const { key } = await engine.inspect();
   const before = head();
   for (let i = 0; i < 2; i++) rmSync(join(a, i + ".md"));
-  expect((await engine.run(key)).state).toBe("deletions");
-  expect(git(a, "diff", "--cached", "--name-only")).toBe("");
-  expect(head(a)).toBe(before);
-  for (let i = 0; i < 2; i++) writeFileSync(join(a, "移动 " + i + ".md"), String(i));
   expect((await engine.run(key)).state).toBe("synced");
+  expect(head()).toBe(head(a));
+  expect(git(origin, "log", "-1", "--format=%s")).toBe("删除 2 篇笔记");
+  expect(git(origin, "show", before + ":0.md")).toBe("0");
+  expect(git(a, "diff", "--cached", "--name-only")).toBe("");
+  for (let i = 4; i < 6; i++) renameSync(join(a, i + ".md"), join(a, "移动 " + i + ".md"));
+  expect((await engine.run(key)).state).toBe("synced");
+  expect(git(origin, "log", "-1", "--format=%s")).toBe("移动 2 篇笔记");
   git(b, "pull", "--ff-only");
   for (let i = 2; i < 4; i++) rmSync(join(b, i + ".md"));
   save(b);
-  expect((await engine.run(key)).state).toBe("deletions");
-  expect(readFileSync(join(a, "2.md"), "utf8")).toBe("2");
-  expect(head(a)).not.toBe(head());
+  expect((await engine.run(key)).state).toBe("synced");
+  expect(head(a)).toBe(head(b));
+  expect(readdirSync(a)).not.toContain("2.md");
+  expect(readdirSync(a)).not.toContain("3.md");
+  expect(git(a, "status", "--porcelain")).toBe("");
 }), 30000);
 
 for (const at of [1, 2]) test("外部 Git 在第 " + at + " 次存盘检查时暂存，不能提交或覆盖", () => fixture(async f => {
@@ -269,18 +274,25 @@ test("合并前出现并发编辑，保留新内容并停止，撤销本机授�
   expect(head()).toBe(head(b));
 }), 30000);
 
-test("大库删除 20 项即阻断，未跟踪忽略项不上传", () => fixture(async f => {
+test("自动同步一次删除 342 项后继续调度，历史可读且忽略项不上传", () => fixture(async f => {
   const { engine, a, git, head, save, origin } = f;
   const { key } = await engine.inspect();
-  for (let i = 10; i < 150; i++) writeFileSync(join(a, i + ".md"), String(i));
+  for (let i = 10; i < 350; i++) writeFileSync(join(a, i + ".md"), String(i));
   save(a);
-  for (let i = 0; i < 20; i++) rmSync(join(a, i + ".md"));
-  expect((await engine.run(key)).state).toBe("deletions");
-  expect(head(a)).toBe(head());
-  writeFileSync(join(a, "0.md"), "0");
+  const before = head();
+  for (let i = 0; i < 342; i++) rmSync(join(a, i + ".md"));
   writeFileSync(join(a, ".gitignore"), "private\n");
   writeFileSync(join(a, "private"), "不上行");
-  expect((await engine.run(key)).state).toBe("synced");
+  const session = new Session(engine, { read: () => ({ key, mode:"auto" }), write: () => {} }, () => {});
+  try {
+    await session.run(true);
+    expect(session.report?.state).toBe("synced");
+    expect(session.suspended).toBeFalse();
+    expect(session.trigger).toBe("idle");
+  } finally { session.close(); }
+  expect(head(a)).toBe(head());
+  expect(git(origin, "diff", "--diff-filter=D", "--name-only", before, "HEAD").split("\n")).toHaveLength(342);
+  expect(git(origin, "show", "HEAD^:341.md")).toBe("341");
   expect(git(origin, "ls-tree", "--name-only", "HEAD", "private")).toBe("");
   expect(git(a, "diff", "--cached", "--name-only")).toBe("");
 }), 30000);
@@ -571,7 +583,10 @@ for (const kind of ["外部合并", "二进制", "删除", "非笔记"] as const
     const { engine, a, b, save, git, head } = f;
     const { key } = await engine.inspect();
     const name = kind === "非笔记" ? "draft.txt" : "0.md";
-    if (kind === "删除") rmSync(join(a, name));
+    if (kind === "删除") {
+      rmSync(join(a, name));
+      rmSync(join(a, "1.md"));
+    }
     else writeFileSync(join(a, name), kind === "二进制" ? "\0本机" : "本机");
     writeFileSync(join(b, name), kind === "二进制" ? "\0远端" : "远端");
     save(b);

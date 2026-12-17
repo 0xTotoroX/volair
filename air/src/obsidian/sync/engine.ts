@@ -226,8 +226,6 @@ export class SyncEngine {
         await this.verify(key, remote);
         const incoming = await repo.git("ls-tree", "-r", "-z", remote);
         if (incoming.split("\0").some(entry => entry.startsWith("160000 "))) throw new Stop("abnormal");
-        const paths = await repo.git("ls-tree", "-r", "-z", "--name-only", base);
-        await repo.deletions(paths.split("\0").length - 1, [base, remote]);
         await this.clean(key, head);
         try {
           await repo.git("-c", "branch.main.mergeOptions=", "-c", "merge.conflictStyle=diff3",

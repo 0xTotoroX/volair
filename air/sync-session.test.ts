@@ -247,7 +247,7 @@ test("仅在上次核对的同一提交且已保存并无改动时撤下空计�
   expect(s.next).toBe(600000);
 });
 
-test("断线重连立即补试，重连不绕过暂停、冲突和删除保护", async () => {
+test("断线重连立即补试，重连不绕过暂停、冲突和已有暂存", async () => {
   const { s, result, calls, advance } = timed();
   result({ state:"offline" });
   await s.run(true);
@@ -257,7 +257,7 @@ test("断线重连立即补试，重连不绕过暂停、冲突和删除保护",
   await Promise.resolve();
   expect(calls).toHaveLength(2);
   expect(s.trigger).toBe("idle");
-  for (const state of ["conflict","deletions"] as const) {
+  for (const state of ["conflict","staged"] as const) {
     result({ state });
     await s.run();
     s.edited();
@@ -358,8 +358,8 @@ test("只有未完成的编辑才触发半小时提醒，持续修改和重试�
   s.close();
 });
 
-test("冲突、删除与授权问题立即提示，暂停、撤权或停用不会留下提醒", async () => {
-  for (const state of ["conflict","deletions","auth"] as const) {
+test("冲突、已有暂存与授权问题立即提示，暂停、撤权或停用不会留下提醒", async () => {
+  for (const state of ["conflict","staged","auth"] as const) {
     const { s, result, advance } = timed();
     s.edited();
     result({state, destination:"private", head:"abc", conflictNotes:2});
@@ -368,7 +368,7 @@ test("冲突、删除与授权问题立即提示，暂停、撤权或停用不�
     expect(s.activity.recent).toEqual([{state, at:0}]);
     expect(s.suspended).toBeTrue();
     if (state === "conflict") s.set("paused");
-    else if (state === "deletions") { s.set(); expect(s.activity.recent).toHaveLength(0); }
+    else if (state === "staged") { s.set(); expect(s.activity.recent).toHaveLength(0); }
     else s.close();
     await advance(1800000);
     expect(s.activity.overdue).toBeFalse();

@@ -20,7 +20,7 @@ const messages: Record<State, string> = {
   legacy: "请先确认 Obsidian Git 已停用", other: "另一实例已接管，请先在那里停用 Git 同步",
   repository: "需要在库根目录使用普通 Git 仓库和 origin/main",
   approval: "同步目标已变更，请撤销许可后重新核对", staged: "有暂存内容，请先自行处理",
-  abnormal: "仓库有锁或未完成的操作，请检查 Git 状态", deletions: "检测到批量删除，请手动核对并处理",
+  abnormal: "仓库有锁或未完成的操作，请检查 Git 状态",
   changed: "同步期间文件有变动，请稍后再试", editing: "等待编辑器保存",
   conflict: "合并冲突待处理", offline: "远端暂不可用",
   push: "推送失败，本地提交已保留", unverified: "未能确认远端版本，请重试",

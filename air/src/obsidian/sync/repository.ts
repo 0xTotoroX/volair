@@ -1,5 +1,5 @@
 // [INPUT] 桌面库根路径、旧插件状态与独占执行权。
-// [OUTPUT] 可授权的目标、干净索引检查、删除保护及暂存副本。
+// [OUTPUT] 可授权的目标、干净索引检查及暂存副本。
 // [POS] 只接受单仓库 origin/main。临时索引与原索引放在同一卷。
 // [PROTOCOL] 外部暂存或异常状态一律停下，只清理本次创建的临时文件。
 import { createHash, randomUUID } from "node:crypto";
@@ -13,7 +13,7 @@ import { changeSummary } from "./summary";
 import { git } from "./git";
 
 export type State = "ready" | "synced" | "busy" | "interrupted" | "legacy" | "other" | "repository"
-  | "approval" | "staged" | "abnormal" | "deletions" | "changed" | "editing" | "conflict"
+  | "approval" | "staged" | "abnormal" | "changed" | "editing" | "conflict"
   | "offline" | "push" | "unverified" | "auth" | "stopped" | "failed";
 
 export class Stop extends Error {
@@ -118,19 +118,11 @@ export class Repository {
     const index = hash(readFileSync(join(this.dir, "index")));
     const changes = await this.status();
     if (changes.some(line => ![" ", "?"].includes(line[0]) || line.startsWith(" A"))) throw new Stop("staged");
-    return { head, count: changes.length, tracked: entries.length, index };
+    return { head, count: changes.length, index };
   }
 
-  // 只统计真正消失的路径，完全相同的改名交给 Git 配对。小库删除约五分之一即停。
-  async deletions(tracked: number, refs: string[], index?: string) {
-    const raw = await git(this.root, ["diff", "--no-ext-diff", "--find-renames=100%",
-      "--diff-filter=D", "--name-only", "-z", ...refs, "--"], index);
-    const count = raw.split("\0").length - 1;
-    if (count >= Math.min(20, Math.max(1, Math.ceil(tracked / 5)))) throw new Stop("deletions");
-  }
-
-  async commit(snapshot: { head: string; tracked: number; index: string }, check: () => Promise<void>) {
-    const { head, tracked, index } = snapshot;
+  async commit(snapshot: { head: string; index: string }, check: () => Promise<void>) {
+    const { head, index } = snapshot;
     const real = join(this.dir, "index"), temp = join(this.dir, "air-" + randomUUID());
     await check();
     if (hash(readFileSync(real)) !== index) throw new Stop("changed");
@@ -139,7 +131,6 @@ export class Repository {
       await git(this.root, ["read-tree", head], temp);
       await check();
       await git(this.root, ["add", "-A", "--", "."], temp);
-      await this.deletions(tracked, ["--cached", head], temp);
       const staged = await this.status(temp);
       if (staged.some(line => line[1] !== " " || line.startsWith("??"))) throw new Stop("changed");
       if (!staged.length) return head;

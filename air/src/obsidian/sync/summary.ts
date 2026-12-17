@@ -1,6 +1,6 @@
 // [INPUT] 临时索引相对已核对 HEAD 的 --name-status -z 差异。
 // [OUTPUT] 按笔记、其他文件和 Obsidian 配置汇总的中文标题。
-// [POS] 只用于提交说明，不读取正文，不参与暂存和删除保护。
+// [POS] 只用于提交说明，不读取正文，不参与暂存和合并决策。
 // [PROTOCOL] 不在标题中写入文件名、目录名、时间、账号或插件来源。
 export function changeSummary(raw: string): string {
   const fields = raw.split("\0");
