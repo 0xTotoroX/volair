@@ -14,6 +14,7 @@ export const browserScripts = {
   "popup.js": "browser/popup/index.ts",
   "options.js": "browser/options/index.ts",
   "background.js": "browser/background.ts",
+  "edge.js": "browser/entries/edge.ts",
   ...Object.fromEntries(featureIDs.map(id => [id + ".js", "browser/entries/" + id + ".ts"])),
   ...(featureIDs.some(id => id === "speed" || id === "pip") ? { "video.js": "browser/entries/video.ts" } : {}),
   ...(featureIDs.includes("speed") ? { "keys.js": "browser/entries/keys.ts" } : {}),
@@ -33,7 +34,8 @@ export const retiredFiles = [...modules.map(id => id + ".js"), "keys.js", "hover
   "trial.html", "trial.css", "trial.js", "coast.webm"]
   .filter(name => !Object.hasOwn(browserScripts, name));
 
-const shortcuts = {reader: "切换阅读模式", outline: "切换网页大纲", pip: "切换画中画"};
+const shortcuts = {reader: ["切换阅读模式","R"], outline: ["切换网页大纲","O"],
+  pip: ["切换画中画","P"], "image-preview": ["切换图片预览","I"]};
 export const browserManifest = {
   manifest_version: 3, name: "Air", version: "1.0.0",
   version_name: "1.1.0 开发版",
@@ -44,7 +46,8 @@ export const browserManifest = {
   options_ui: { page: "options.html", open_in_tab: true },
   background: { service_worker: "background.js" },
   commands: Object.fromEntries(Object.entries(shortcuts).filter(([id]) => featureIDs.includes(id))
-    .map(([id, description]) => [id, {description}])),
+    .map(([id, [description,key]]) => [id, {description,
+      suggested_key:{default:"Alt+Shift+"+key, mac:"MacCtrl+Shift+"+key}}])),
   permissions: ["favicon", "activeTab", "scripting", "storage"],
   optional_host_permissions: ["https://*/*", "http://*/*"],
 };

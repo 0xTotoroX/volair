@@ -65,7 +65,7 @@ svg { display:block; flex:none; width:20px; height:20px; fill:none; stroke:curre
   border-radius:11px; padding:7px 11px; min-height:41px;
 }
 .row > svg:first-child { width:18px; height:18px; color:var(--muted); }
-.row > svg:last-child { width:15px; height:15px; color:var(--muted); }
+.popup .shortcut { color:var(--muted); font-size:13px; font-weight:400; white-space:nowrap; }
 .row[aria-pressed=true], .row[aria-pressed=true] > svg { color:var(--accent); }
 .popup .switch { width:32px; height:19px; border:0; background:#c9c9ce; }
 @media(prefers-color-scheme:dark) { .popup .switch { background:#606064; } }
@@ -88,11 +88,8 @@ svg { display:block; flex:none; width:20px; height:20px; fill:none; stroke:curre
 .retry svg { width:16px; height:16px; }
 .popup footer { padding:5px 2px 0; justify-content:flex-end; min-height:36px; }
 .popup footer button { padding:6px 8px; gap:4px; font-size:14px; color:var(--accent); }
-.popup footer svg { width:16px; height:16px; }
 .popup footer:not(:has(button:not([hidden]))) { display:none; }
 .popup .detect { color:var(--muted); padding:10px 11px; font-size:14px; }
-.popup footer button:last-child { color:var(--muted); gap:0; }
-.popup footer button:last-child svg { width:14px; height:14px; }
 .settings { margin:auto; max-width:1100px; display:grid; grid-template-columns:180px minmax(0,1fr);
   gap:clamp(36px,7vw,100px); padding:clamp(42px,7vh,80px) clamp(28px,5vw,60px); }
 .settings main { min-width:0; padding-bottom:60px; }

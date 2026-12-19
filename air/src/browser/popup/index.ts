@@ -5,7 +5,7 @@
 import { features, names, read, readAll, sitePattern, update, type FeatureID, type Settings } from "../core/settings";
 import { runCommand, snapshot, type Snapshot } from "../core/dispatch";
 import { syncPages } from "../core/sites";
-import { speedCommand } from "../core/shortcuts";
+import { speedCommand, speedPresets } from "../core/shortcuts";
 import type { Command } from "../core/page";
 import { button, dismiss, el, icon, showError, text, toggle } from "../ui/controls";
 
@@ -16,10 +16,7 @@ const options = button("打开设置", "settings");
 nav.append(manage, options);
 const footer = document.querySelector("footer")!;
 const finish = button("完成选择", undefined, "完成");
-const sites = button("设置本站自动运行", undefined, "本站自动运行");
-sites.append(icon("next"));
-footer.append(finish, sites);
-sites.onclick = () => goSettings("sites");
+footer.append(finish);
 finish.onclick = () => { editing = false; void refresh(); };
 let config: Settings;
 let tab: chrome.tabs.Tab | undefined;
@@ -29,14 +26,13 @@ let editing = false;
 let busy = false;
 let generation = 0;
 
-function goSettings(section = "modules") {
+options.onclick = () => {
   const url = new URL(chrome.runtime.getURL("options.html"));
   const site = sitePattern(tab?.url);
-  if (site && section === "sites") url.searchParams.set("site", site);
-  url.hash = section;
+  if (site) url.searchParams.set("site", site);
+  url.hash = "modules";
   void chrome.tabs.create({url:url.href}).catch(showError);
-}
-options.onclick = () => goSettings();
+};
 manage.onclick = () => {
   if (busy) return;
   editing = !editing;
@@ -130,7 +126,7 @@ function renderSpeed() {
   }
   row.append(icon("speed"),text("span",names.speed,"grow"),controls);
   const presets = el("div",{className:"rates",attrs:{role:"group","aria-label":"常用倍速"}});
-  for (const rate of [1, 1.25, 1.5, 1.75, 2, 3]) {
+  for (const rate of speedPresets) {
     const btn = button("切换到 " + rate + " 倍速", undefined, String(rate));
     btn.dataset.action = String(rate);
     btn.onclick = () => void act("speed", rate);
@@ -144,7 +140,11 @@ function viewButton(id:ViewID | "pip", active?:boolean) {
   const row = button(names[id],id);
   row.className = "row";
   row.dataset.tool = id;
-  row.append(text("span",names[id],"grow"),icon("next"));
+  row.append(text("span",names[id],"grow"),text("span","","shortcut"));
+  void shortcuts.then(keys => {
+    const key = keys.find(key => key.name === id)?.shortcut;
+    if (key) row.querySelector(".shortcut")!.textContent = key;
+  });
   row.onclick = () => void act(id);
   if (active !== undefined) mark(row,id,active);
   return row;
@@ -154,12 +154,11 @@ function mark(row:HTMLElement, id:FeatureID, on:boolean) {
   row.title = (on ? "关闭" : "开启") + names[id];
   row.setAttribute("aria-label",row.title);
   row.setAttribute("aria-pressed",String(on));
-  row.lastElementChild?.replaceWith(icon(on ? "check" : "next"));
+  row.firstElementChild?.replaceWith(icon(on ? "check" : id));
 }
 
 function inaccessible() {
   host.replaceChildren(text("p", "请在普通网页上使用 Air。", "hint"));
-  sites.hidden = true;
 }
 
 async function updateViews(seq:number, documentId?:string) {
@@ -204,7 +203,11 @@ async function detectVideo(seq:number) {
     if (seq !== generation || !box.isConnected) return;
     if (next.documentId !== current.documentId) return retry("网页已切换，重新检测");
     mediaTarget = next;
-    if (!next.video) return retry("未找到视频，重新检测");
+    if (!next.video) {
+      if (host.childElementCount === 1) return retry("未找到视频，重新检测");
+      box.replaceChildren();
+      return;
+    }
     const focus = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-action") : null;
     box.replaceChildren();
     if (config.speed?.enabled) {
@@ -230,6 +233,7 @@ chrome.runtime.onMessage.addListener((msg,sender) => {
   } else if (state.video || mediaTarget.video) void detectVideo(generation);
 });
 
+const shortcuts = chrome.commands.getAll().catch(() => []);
 const activeTab = chrome.tabs.query({active:true,currentWindow:true}).then(([current])=>current);
 
 async function refresh() {
@@ -245,7 +249,7 @@ async function refresh() {
     const available = features.filter(id => config[id].enabled);
     manage.hidden = !available.length || editing;
     finish.disabled = false;
-    finish.hidden = sites.hidden = true;
+    finish.hidden = true;
     host.replaceChildren();
     if (!available.length || editing) return selection();
     host.setAttribute("aria-label","网页工具");
@@ -256,10 +260,9 @@ async function refresh() {
     const media = available.includes("speed") || available.includes("pip");
     if (media) {
       const box = el("div",{id:"media"});
-      box.append(text("p","正在查找视频…","detect"));
+      if (!host.childElementCount) box.append(text("p","正在查找视频…","detect"));
       host.append(box);
     }
-    sites.hidden = !(available.includes("speed") || available.includes("image-preview"));
     void updateViews(seq);
     if (media) void detectVideo(seq);
   } catch (e) { showError(e); }

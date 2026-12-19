@@ -11,7 +11,23 @@ import { execFileSync } from "node:child_process";
 import { allSites, applies, features, parse, readerDefaults, sitePattern } from "./src/browser/core/settings";
 import { combo, validKeys, speedKeys } from "./src/browser/core/shortcuts";
 import { sourceFor, placement } from "./src/browser/features/image-preview";
+import { rateLabel } from "./src/browser/ui/rate-icon";
 import { browserFiles, browserManifest } from "./browser-package.mjs";
+
+test("工具栏只显示实际倍速，普通页面恢复原图标", () => {
+  expect([undefined,0,Infinity,NaN,-1].map(rateLabel)).toEqual(["","","","",""]);
+  expect([1,1.25,1.5,2.5,3.999999].map(rateLabel)).toEqual(["1","1.25","1.5","2.5","4"]);
+});
+
+test("四项网页工具有独立快捷入口，保留原来的弹窗和遥控器", () => {
+  const commands = browserManifest.commands;
+  expect(Object.keys(commands).sort()).toEqual(["image-preview","outline","pip","reader"]);
+  for (const platform of ["mac","default"]) {
+    expect(new Set(Object.values(commands).map(item=>item.suggested_key[platform])).size).toBe(4);
+  }
+  expect(browserManifest.action.default_popup).toBe("popup.html");
+  expect(speedKeys).toEqual({increase:"Numpad8",decrease:"Numpad2",reset:"Numpad5"});
+});
 
 test("网页功能默认停用，常驻脚本与网站权限只按需申请", () => {
   expect(features).toEqual(["reader","outline","speed","pip","image-preview"]);

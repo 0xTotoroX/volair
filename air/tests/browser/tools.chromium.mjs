@@ -186,8 +186,15 @@ async function test() {
   await options.getByText("Numpad7").waitFor();
   await options.getByText("恢复默认键位").click();
   await options.getByText("Numpad8").waitFor();
-  assert.deepEqual(await options.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
-  console.log("通过 · 配置和初始化，五个开关独立，默认无网页注册");
+  assert.deepEqual(await options.evaluate(async()=> (await chrome.scripting.getRegisteredContentScripts()).map(s=>s.id)),["air-edge"]);
+  await web.bringToFront();
+  await web.mouse.move(2,200);
+  await web.waitForSelector("[data-air-edge]");
+  const edge = await web.locator("[data-air-edge]").boundingBox();
+  assert.ok(edge && edge.x >= 0 && edge.x < 14 && edge.y <= 200 && edge.y + edge.height >= 200);
+  await web.mouse.move(400,200);
+  await web.waitForSelector("[data-air-edge]",{state:"detached"});
+  console.log("通过 · 已授权页面左侧停留显示工具，移开收起");
   await toggle("outline");
   await web.waitForSelector("[data-air-outline] nav");
   await web.evaluate(() => {
@@ -249,12 +256,29 @@ async function test() {
   console.log("通过 · 50 次阅读与大纲开关未遗留界面或活动状态");
   await web.goto(origin+"/blank");
   await openPopup();
+  await popup.waitForSelector('[data-tool="reader"][aria-pressed]');
+  assert.equal(await popup.locator("footer").isVisible(),false);
+  assert.equal(await popup.getByText("本站自动运行").count(),0);
+  assert.equal(await popup.locator("#media .retry").count(),0);
   await clickPopup('[data-tool="reader"]');
   await until(async()=> (await targetWindow())?.includes("未找到可阅读"),"提取失败提示");
   await closePopup();
   console.log("通过 · 原网页大纲、阅读正文、章节跳转、跨页关闭与提取失败");
   await web.goto(origin+"/video");
   await web.waitForFunction(()=>document.querySelector("video").readyState>1);
+  await web.mouse.move(2,260);
+  await web.waitForFunction(()=>document.querySelector("[data-air-edge]")?.offsetWidth > 220);
+  const bar = await web.locator("[data-air-edge]").boundingBox();
+  assert.ok(bar);
+  const x = bar.x + bar.width - 60;
+  await web.mouse.move(x,260);
+  await web.mouse.move(x,300,{steps:28});
+  await web.mouse.click(x,300);
+  await rate(2);
+  await web.mouse.click(x,260);
+  await rate(1);
+  await web.mouse.move(500,260);
+  await web.waitForSelector("[data-air-edge]",{state:"detached"});
   await web.keyboard.press("Numpad8");
   await rate(1);
   await openPopup();
@@ -302,13 +326,15 @@ async function test() {
   await web.bringToFront();
   await web.keyboard.press("Numpad8"); await rate(1.5);
   await web.keyboard.press("Numpad8"); await rate(2);
-  const readBadge = () => worker.evaluate(async () => {
+  const readIcon = () => worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
-    return chrome.action.getBadgeText({tabId:tab.id});
+    const id = {tabId:tab.id};
+    if (await chrome.action.getBadgeText(id)) throw Error("倍速覆盖了工具栏图标");
+    return chrome.action.getTitle(id);
   });
-  await until(async()=>await readBadge()==="2×","工具栏显示快捷键调速结果");
+  await until(async()=>await readIcon()==="Air · 2×","工具栏显示快捷键调速结果");
   await web.locator("video").evaluate(video => { video.playbackRate = 1.25; });
-  await until(async()=>await readBadge()==="1.25","跟随播放器实际倍速");
+  await until(async()=>await readIcon()==="Air · 1.25×","跟随播放器实际倍速");
   await web.locator("video").evaluate(video => { video.playbackRate = 2; });
   await web.keyboard.press("Numpad2"); await rate(1.5);
   await web.keyboard.press("Numpad5"); await rate(1);
@@ -333,8 +359,8 @@ async function test() {
   await set("speed",false);
   await web.bringToFront();
   await web.keyboard.press("Numpad8"); await rate(1.5);
-  await until(async()=>await readBadge()==="","停用后移除倍速读数");
-  assert.deepEqual(await options.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
+  await until(async()=>await readIcon()==="Air · 网页工具","停用后移除倍速读数");
+  assert.deepEqual(await options.evaluate(async()=> (await chrome.scripting.getRegisteredContentScripts()).map(s=>s.id)),["air-edge"]);
   console.log("通过 · 快捷键、输入框、按住去重、刷新首按、新视频不沿用倍速和停用清理");
   const speed = {enabled:true,sites:[second+"/*"]};
   const writeKeys = config => options.evaluate(async value=>{

@@ -3,7 +3,7 @@
 // [POS] 扩展选项页。与首页收藏和用户真实网页分别运行。
 // [PROTOCOL] 切换页面或操作过快时，迟到的结果不能覆盖当前值。
 import {
-  allSites, applies, automatic, features, fonts, fontLabels, names, readAll, readerDefaults,
+  edgeKey, allSites, applies, automatic, features, fonts, fontLabels, names, readAll, readerDefaults,
   sitePattern, themes, update, type FeatureID, type Settings,
 } from "../core/settings";
 import { everywhere, revoke, setScope, syncPages } from "../core/sites";
@@ -261,13 +261,27 @@ async function sites(seq:number) {
       group.append(line);
     }
     if (!activeSite && !entries.length && !everywhere(item)) {
-      group.append(text("p","仅授权一个网站时，请从那个网页打开 Air，点「本站自动运行」。","hint footer"));
+      group.append(text("p","要单独授权，请在对应网页打开 Air 的设置，选择「网站权限」。","hint footer"));
     }
     panel.append(group);
   }
-  const {origins} = await chrome.permissions.getAll();
+  const [{origins},prefs] = await Promise.all([chrome.permissions.getAll(),chrome.storage.local.get(edgeKey)]);
   if (seq !== revision) return;
   const granted = origins?.filter(value => value.startsWith("http")) ?? [];
+  const edge = row("左侧快捷栏","鼠标停在网页左边缘时显示，仅用于已授权的网站。");
+  const show = toggle("左侧快捷栏",granted.length > 0 && prefs[edgeKey] !== false);
+  show.onchange = () => {
+    const enabled = show.checked;
+    void commit(async () => {
+      if (enabled && !granted.length && !await chrome.permissions.request({origins:activeSite ? [activeSite] : allSites})) {
+        throw Error("未获得网站权限");
+      }
+      await chrome.storage.local.set({[edgeKey]:enabled});
+      await syncPages();
+    },show);
+  };
+  edge.append(show);
+  panel.prepend(edge);
   if (!granted.length) return;
   panel.append(text("h2","浏览器已授权"));
   const all = allSites.every(p => granted.includes(p));

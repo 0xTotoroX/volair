@@ -10,6 +10,7 @@ export type Command = SpeedCommand | number | "toggle";
 export interface VideoState { score: number; rate: number; pip: boolean }
 type Run = (action: Command) => Promise<number | void>;
 export type PageTools = {
+  edge?: AbortController;
   commands: Partial<Record<FeatureID, Run>>;
   active: Partial<Record<FeatureID | "keys", AbortController>>;
   video?: () => VideoState | null;

@@ -2,6 +2,7 @@
 // [OUTPUT] 仅调速的三个命令，供设置录入和网页分发共用。
 // [POS] 保留 Volair 遥控器输出，不区分实体键盘和遥控器。
 // [PROTOCOL] 键位改变时同步快捷键测试及 air/README.md。
+export const speedPresets = [1,1.25,1.5,1.75,2,3];
 export const speedKeys = { increase: "Numpad8", decrease: "Numpad2", reset: "Numpad5" };
 export type SpeedCommand = keyof typeof speedKeys;
 export const actions = Object.keys(speedKeys) as SpeedCommand[];
