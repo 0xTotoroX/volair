@@ -1,5 +1,5 @@
 // [INPUT] 用户授予的网站范围、独立功能偏好、工具栏请求及浏览器快捷键。
-// [OUTPUT] 对已授权网站注册轻量监听，复查打开的页面并协调跨帧调速。
+// [OUTPUT] 对已授权网站注册轻量监听，协调跨帧调速，按标签显示播放器实际倍速。
 // [POS] Manifest V3 事件入口。网页状态留在各自文档，后台可以随时休眠。
 // [PROTOCOL] 不查询历史或管理标签，不向未授权的网站发送工具脚本。
 import { automatic, features, read, storageKey, type AutoID } from "./core/settings";
@@ -9,7 +9,7 @@ import { runCommand, snapshot } from "./core/dispatch";
 
 const filenames = {speed:"keys.js", "image-preview":"hover.js"};
 
-async function sync(id:AutoID) {
+async function sync(id:AutoID, reload:boolean) {
   const key = "air-" + id;
   const settings = await read(id);
   const matches = automatic.includes(id) ? patterns(settings) : [];
@@ -23,9 +23,10 @@ async function sync(id:AutoID) {
     runAt:"document_start", allFrames:id === "speed", persistAcrossSessions:true,
   };
   if (previous) {
-    if (same(previous.matches, matches) && same(previous.excludeMatches, settings.excluded)
-        && previous.js?.[0] === filenames[id]) return;
-    await chrome.scripting.updateContentScripts([registration]);
+    const unchanged = same(previous.matches, matches) && same(previous.excludeMatches, settings.excluded)
+      && previous.js?.[0] === filenames[id];
+    if (unchanged && !reload) return;
+    if (!unchanged) await chrome.scripting.updateContentScripts([registration]);
   } else {
     await chrome.scripting.registerContentScripts([registration]);
   }
@@ -41,20 +42,44 @@ function same(a?:string[], b?:string[]) {
 }
 
 let pending = Promise.resolve(true);
-function reconcile() {
+function reconcile(reload = false) {
   pending = pending.then(async () => {
     await removeUnavailable();
-    const results = await Promise.allSettled((Object.keys(filenames) as AutoID[]).map(sync));
+    const results = await Promise.allSettled((Object.keys(filenames) as AutoID[]).map(id => sync(id,reload)));
     return results.every(item => item.status === "fulfilled");
   }).catch(() => false);
   return pending;
 }
-chrome.runtime.onInstalled.addListener(() => { void reconcile(); });
+chrome.runtime.onInstalled.addListener(() => { void reconcile(true); });
 chrome.runtime.onStartup.addListener(() => { void reconcile(); });
 chrome.permissions.onRemoved.addListener(() => { void reconcile(); });
 chrome.storage.local.onChanged.addListener(changes => {
   if (automatic.some(id => changes[storageKey(id)])) void reconcile();
 });
+// 每个标签只保留正在进行的回读。导航、关闭或更新一轮后，迟到的读数直接作废。
+const checking = new Map<number,symbol>();
+chrome.tabs.onRemoved.addListener(id => { checking.delete(id); });
+chrome.tabs.onUpdated.addListener((id,info) => {
+  if (info.status === "loading") checking.delete(id);
+});
+async function refreshBadge(tabId:number) {
+  const ticket = Symbol();
+  checking.set(tabId,ticket);
+  try {
+    const state = await snapshot(tabId,true,undefined,true).catch(() => undefined);
+    if (checking.get(tabId) !== ticket) return;
+    const rate = state?.video?.rate;
+    const value = rate && Number.isFinite(rate) ? String(+rate.toFixed(2)) : "";
+    const text = value && value.length < 4 ? value + "×" : value;
+    await chrome.action.setBadgeText({tabId,text});
+    if (state && checking.get(tabId) === ticket) {
+      void chrome.runtime.sendMessage({type:"air.videoState",tabId,state}).catch(() => {});
+    }
+  } finally {
+    if (checking.get(tabId) === ticket) checking.delete(tabId);
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   if (msg?.type === "air.sync" && sender.url?.startsWith(chrome.runtime.getURL(""))) {
@@ -62,7 +87,12 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     return true;
   }
   const id = sender.tab?.id;
-  if (!features.includes("speed") || !sender.documentId || !sender.tab?.active || id == null || msg?.type !== "air.frameSpeed" || !actions.includes(msg.command)) return;
+  if (!features.includes("speed") || !sender.documentId || id == null) return;
+  if (msg?.type === "air.videoChanged") {
+    void refreshBadge(id).catch(() => {});
+    return;
+  }
+  if (!sender.tab?.active || msg?.type !== "air.frameSpeed" || !actions.includes(msg.command)) return;
   void snapshot(id, true, sender.documentId).then(state => {
     if (state.video && state.video.documentId !== sender.documentId) {
       return runCommand(id, state, "speed", msg.command, true);

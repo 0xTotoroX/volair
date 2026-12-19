@@ -9,5 +9,5 @@ import { findVideo } from "../shared/video";
 page.commands.speed = async action => {
   const video = findVideo();
   if (!video || action === "toggle") throw Error("未找到可调速的视频");
-  changeSpeed(video, action);
+  return changeSpeed(video, action);
 };

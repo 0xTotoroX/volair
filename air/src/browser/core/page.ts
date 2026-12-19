@@ -6,13 +6,15 @@ import { applies, parse, read, sitePattern, storageKey, type AutoID, type Featur
 import type { SpeedCommand } from "./shortcuts";
 
 type View = "reader" | "outline" | "image-preview";
-type Command = SpeedCommand | "toggle";
+export type Command = SpeedCommand | number | "toggle";
 export interface VideoState { score: number; rate: number; pip: boolean }
-type Run = (action: Command) => Promise<void>;
+type Run = (action: Command) => Promise<number | void>;
 export type PageTools = {
   commands: Partial<Record<FeatureID, Run>>;
   active: Partial<Record<FeatureID | "keys", AbortController>>;
   video?: () => VideoState | null;
+  badgeVideo?: () => VideoState | null;
+  trackVideo?: (video:HTMLVideoElement) => void;
 };
 
 declare global {

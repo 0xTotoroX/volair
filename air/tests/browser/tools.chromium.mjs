@@ -262,6 +262,12 @@ async function test() {
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video.png")});
   await popup.emulateMedia({colorScheme:"dark"});
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video-dark.png")});
+  await clickPopup('[data-action="2"]');
+  await rate(2);
+  await popup.waitForSelector('[data-action="2"][aria-pressed="true"]');
+  assert.equal(await popup.locator('[data-action="reset"]').textContent(),"2×");
+  await clickPopup('[data-action="1"]');
+  await rate(1);
   await clickPopup('[data-action="increase"]');
   await rate(1.5);
   await until(async()=> (await targetWindow())?.includes("1.5×"),"倍速读数");
@@ -296,6 +302,14 @@ async function test() {
   await web.bringToFront();
   await web.keyboard.press("Numpad8"); await rate(1.5);
   await web.keyboard.press("Numpad8"); await rate(2);
+  const readBadge = () => worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    return chrome.action.getBadgeText({tabId:tab.id});
+  });
+  await until(async()=>await readBadge()==="2×","工具栏显示快捷键调速结果");
+  await web.locator("video").evaluate(video => { video.playbackRate = 1.25; });
+  await until(async()=>await readBadge()==="1.25","跟随播放器实际倍速");
+  await web.locator("video").evaluate(video => { video.playbackRate = 2; });
   await web.keyboard.press("Numpad2"); await rate(1.5);
   await web.keyboard.press("Numpad5"); await rate(1);
   await web.locator("input").focus();
@@ -319,6 +333,7 @@ async function test() {
   await set("speed",false);
   await web.bringToFront();
   await web.keyboard.press("Numpad8"); await rate(1.5);
+  await until(async()=>await readBadge()==="","停用后移除倍速读数");
   assert.deepEqual(await options.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
   console.log("通过 · 快捷键、输入框、按住去重、刷新首按、新视频不沿用倍速和停用清理");
   const speed = {enabled:true,sites:[second+"/*"]};

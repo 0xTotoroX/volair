@@ -5,7 +5,8 @@
 import { features, names, read, readAll, sitePattern, update, type FeatureID, type Settings } from "../core/settings";
 import { runCommand, snapshot, type Snapshot } from "../core/dispatch";
 import { syncPages } from "../core/sites";
-import type { SpeedCommand } from "../core/shortcuts";
+import { speedCommand } from "../core/shortcuts";
+import type { Command } from "../core/page";
 import { button, dismiss, el, icon, showError, text, toggle } from "../ui/controls";
 
 const host = document.querySelector<HTMLElement>("#tools")!;
@@ -74,35 +75,69 @@ function selection() {
 
 type ViewID = "reader" | "outline" | "image-preview";
 
-async function act(id:FeatureID, action:SpeedCommand | "toggle" = "toggle") {
+async function act(id:FeatureID, action:Command = "toggle") {
   if (busy || !tab?.id || !pageReady) return;
   busy = true;
   dismiss();
   try {
     const target = id === "speed" || id === "pip" ? mediaTarget : await pageReady;
     if (!target) throw Error("未找到可用的视频");
-    await runCommand(tab.id, target, id, action);
-    if (id === "speed") void detectVideo(generation);
-    else if (id === "image-preview") void updateViews(generation, target.documentId);
+    const actual = await runCommand(tab.id, target, id, action);
+    if (id === "speed") {
+      if (typeof actual === "number" && target === mediaTarget && target.video) {
+        target.video.rate = actual;
+        showRate(actual);
+      } else void detectVideo(generation);
+    } else if (id === "image-preview") void updateViews(generation, target.documentId);
     else window.close();
   } catch (e) { showError(e); }
   finally { busy = false; }
 }
 
-function renderSpeed(current: number) {
-  const row = el("div",{className:"row speed",attrs:{"data-tool":"speed"}});
-  const controls = el("div",{className:"speed-controls"});
+window.addEventListener("keydown", event => {
+  if (!config?.speed?.enabled || !mediaTarget?.video || !event.isTrusted) return;
+  const action = speedCommand(config.speed.keys, event);
+  if (!action) return;
+  event.preventDefault();
+  if (!event.repeat) void act("speed", action);
+});
+
+function showRate(current:number) {
+  const row = host.querySelector<HTMLElement>('[data-tool="speed"]');
+  if (!row) return;
   const rate = +current.toFixed(2);
+  for (const btn of row.querySelectorAll("button")) {
+    const action = btn.dataset.action;
+    if (action === "reset") {
+      btn.textContent = rate + "×";
+      btn.setAttribute("aria-label", "当前 " + rate + " 倍，恢复 1 倍速");
+    } else if (action === "increase") btn.disabled = current >= 4;
+    else if (action === "decrease") btn.disabled = current <= 0.25;
+    else btn.setAttribute("aria-pressed",String(Number(action) === current));
+  }
+}
+
+function renderSpeed() {
+  const group = el("div",{className:"speed-group",attrs:{"data-tool":"speed"}});
+  const row = el("div",{className:"row speed"});
+  const controls = el("div",{className:"speed-controls"});
   for (const [action, label] of [["decrease","降低 0.5 倍速"],["reset","恢复 1 倍速"],["increase","增加 0.5 倍速"]] as const) {
-    const btn = action === "reset" ? button(label, undefined, rate + "×")
+    const btn = action === "reset" ? button(label)
       : button(label, action === "decrease" ? "minus" : "plus");
     btn.dataset.action = action;
-    btn.disabled = action === "increase" ? rate >= 4 : action === "decrease" && rate <= 0.25;
     btn.onclick = () => void act("speed", action);
     controls.append(btn);
   }
   row.append(icon("speed"),text("span",names.speed,"grow"),controls);
-  return row;
+  const presets = el("div",{className:"rates",attrs:{role:"group","aria-label":"常用倍速"}});
+  for (const rate of [1, 1.25, 1.5, 1.75, 2, 3]) {
+    const btn = button("切换到 " + rate + " 倍速", undefined, String(rate));
+    btn.dataset.action = String(rate);
+    btn.onclick = () => void act("speed", rate);
+    presets.append(btn);
+  }
+  group.append(row,presets);
+  return group;
 }
 
 function viewButton(id:ViewID | "pip", active?:boolean) {
@@ -172,13 +207,28 @@ async function detectVideo(seq:number) {
     if (!next.video) return retry("未找到视频，重新检测");
     const focus = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-action") : null;
     box.replaceChildren();
-    if (config.speed?.enabled) box.append(renderSpeed(next.video.rate));
+    if (config.speed?.enabled) {
+      box.append(renderSpeed());
+      showRate(next.video.rate);
+    }
     if (config.pip?.enabled) box.append(viewButton("pip",next.video.pip));
     if (focus) box.querySelector<HTMLElement>('[data-action="'+focus+'"]')?.focus({preventScroll:true});
   } catch {
     if (seq === generation && box.isConnected) retry("无法读取视频，重新检测");
   } finally { clearTimeout(limit); }
 }
+
+// 站点菜单和遥控器也可能改变速度。只接受后台对当前页面的实际回读。
+chrome.runtime.onMessage.addListener((msg,sender) => {
+  if (sender.id !== chrome.runtime.id || sender.tab || msg?.type !== "air.videoState" ||
+      !tab?.id || msg.tabId !== tab.id || !config?.speed?.enabled || !mediaTarget || busy) return;
+  const state:Snapshot = msg.state;
+  if (state.documentId !== mediaTarget.documentId) return;
+  if (state.video && state.video.documentId === mediaTarget.video?.documentId) {
+    mediaTarget = state;
+    showRate(state.video.rate);
+  } else if (state.video || mediaTarget.video) void detectVideo(generation);
+});
 
 const activeTab = chrome.tabs.query({active:true,currentWindow:true}).then(([current])=>current);
 

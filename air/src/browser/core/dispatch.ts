@@ -3,8 +3,7 @@
 // [POS] 工具栏和浏览器命令共用，不常驻采集标签或网页数据。
 // [PROTOCOL] 注入方法在目标文档序列化运行，不引用调用方闭包。
 import { read, type FeatureID } from "./settings";
-import type { SpeedCommand } from "./shortcuts";
-import type { VideoState } from "./page";
+import type { Command, VideoState } from "./page";
 
 export type Snapshot = {
   documentId: string;
@@ -14,29 +13,28 @@ export type Snapshot = {
   keys: boolean;
   video?: VideoState & {documentId:string};
 };
-type Action = SpeedCommand | "toggle";
 const notAccessible = "请在允许扩展访问的普通网页上使用";
 
-export async function snapshot(tabId:number, media:boolean, sourceDocument?:string): Promise<Snapshot> {
+export async function snapshot(tabId:number, media:boolean, sourceDocument?:string, automaticOnly = false): Promise<Snapshot> {
   try {
-    if (media) {
+    if (media && !automaticOnly) {
       // 未获跨域框架访问权时，至少可以检测当前主文档。
       await chrome.scripting.executeScript({target: {tabId, allFrames:true}, injectImmediately:true, files:["video.js"]})
         .catch(() => chrome.scripting.executeScript({target:{tabId}, injectImmediately:true, files:["video.js"]}));
     }
     const options = {
       injectImmediately:true,
-      func: (withVideo:boolean, onlyKeys:boolean) => {
+      func: (withVideo:boolean, onlyKeys:boolean, badge:boolean) => {
         const host = globalThis.__volairAir;
         const active = host?.active;
         const inspect = withVideo && (!onlyKeys || active?.keys);
         return {
           reader: !!active?.reader, outline: !!active?.outline,
           "image-preview": !!active?.["image-preview"], keys: !!active?.keys,
-          video: inspect ? host?.video?.() : null,
+          video: !inspect ? null : badge ? host?.badgeVideo?.() : host?.video?.(),
         };
       },
-      args: [media, !!sourceDocument] as [boolean, boolean],
+      args: [media, automaticOnly || !!sourceDocument, automaticOnly] as [boolean, boolean, boolean],
     };
     const mainFrame = () => chrome.scripting.executeScript({target:{tabId}, ...options});
     const frames = media
@@ -62,8 +60,8 @@ export async function snapshot(tabId:number, media:boolean, sourceDocument?:stri
 }
 
 export async function runCommand(
-  tabId:number, state:Snapshot, id:FeatureID, action:Action = "toggle", fromKey = false,
-): Promise<void> {
+  tabId:number, state:Snapshot, id:FeatureID, action:Command = "toggle", fromKey = false,
+): Promise<number | void> {
   const documentId = id === "pip" || id === "speed" ? state.video?.documentId : state.documentId;
   if (!documentId) throw Error("未找到可用的视频");
   if (!(await read(id)).enabled) throw Error("请先在设置中开启该功能");
@@ -73,14 +71,15 @@ export async function runCommand(
   if (!injected.some(frame => frame.documentId === documentId)) throw Error(stale);
   const [result] = await chrome.scripting.executeScript({
     target,
-    func: async (key:FeatureID, value:Action, requireKeys:boolean) => {
+    func: async (key:FeatureID, value:Command, requireKeys:boolean) => {
       const air = globalThis.__volairAir;
       const execute = air?.commands[key];
       if (!execute || requireKeys && !air?.active.keys) return "本页未启用此操作";
-      try { await execute(value); return ""; }
+      try { return (await execute(value)) ?? ""; }
       catch (error) { return error instanceof Error ? error.message : "无法完成操作"; }
     },
     args:[id, action, fromKey],
   }).catch(() => []);
+  if (typeof result?.result === "number") return result.result;
   if (result?.result !== "") throw Error(result?.result || stale);
 }

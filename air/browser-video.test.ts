@@ -35,6 +35,18 @@ test("调速触及边界时钳位，从外部越界速度向区间内调整才�
   expect(changeSpeed(video, "increase")).toBeCloseTo(0.6);
 });
 
+test("直接选档从任意倍速一步到位，仍以播放器实际接受的值为准", () => {
+  const video = {playbackRate:0.75, currentTime:45, paused:true} as HTMLVideoElement;
+  for (const rate of [2,1.25,1.5,1.75,3,1]) expect(changeSpeed(video,rate)).toBe(rate);
+  expect(changeSpeed(video,99)).toBe(4);
+  expect(changeSpeed(video,0)).toBe(0.25);
+  expect(() => changeSpeed(video,NaN)).toThrow();
+  expect(video.currentTime).toBe(45);
+  expect(video.paused).toBe(true);
+  const fixed = {get playbackRate(){return 1.5;},set playbackRate(_:number){}} as HTMLVideoElement;
+  expect(changeSpeed(fixed,3)).toBe(1.5);
+});
+
 test("调速返回读回值，包含媒体实现拒绝覆盖时保留的速度", () => {
   const video = {
     get playbackRate() { return 2; },

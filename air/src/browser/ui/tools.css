@@ -79,7 +79,11 @@ svg { display:block; flex:none; width:20px; height:20px; fill:none; stroke:curre
 .speed-controls svg { width:15px; height:15px; }
 .speed-controls button { height:30px; padding:6px 8px; border-radius:14px; }
 .speed-controls button:enabled:hover { background:var(--line); }
-.speed-controls [data-action=reset] { min-width:48px; font-variant-numeric:tabular-nums; }
+.speed-controls [data-action=reset] { min-width:54px; font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
+.rates { display:grid; grid-template-columns:repeat(6,1fr); margin:1px 5px 5px; }
+.rates button { min-width:0; padding:6px 0; font-variant-numeric:tabular-nums; }
+.rates button[aria-pressed=true] { color:var(--accent); background:var(--active); font-weight:650; }
+@media (forced-colors:active) { .rates button[aria-pressed=true] { border:1px solid Highlight; } }
 .retry { width:100%; color:var(--muted); font-size:14px; padding:10px; gap:12px; justify-content:flex-start; }
 .retry svg { width:16px; height:16px; }
 .popup footer { padding:5px 2px 0; justify-content:flex-end; min-height:36px; }
