@@ -14,7 +14,6 @@ export const browserScripts = {
   "popup.js": "browser/popup/index.ts",
   "options.js": "browser/options/index.ts",
   "background.js": "browser/background.ts",
-  "edge.js": "browser/entries/edge.ts",
   ...Object.fromEntries(featureIDs.map(id => [id + ".js", "browser/entries/" + id + ".ts"])),
   ...(featureIDs.some(id => id === "speed" || id === "pip") ? { "video.js": "browser/entries/video.ts" } : {}),
   ...(featureIDs.includes("speed") ? { "keys.js": "browser/entries/keys.ts" } : {}),
@@ -31,11 +30,12 @@ export const browserFiles = [
 
 // 仅允许清理由本构建器负责的已退役文件，绝不根据目标目录内容猜测。
 export const retiredFiles = [...modules.map(id => id + ".js"), "keys.js", "hover.js", "video.js",
-  "trial.html", "trial.css", "trial.js", "coast.webm"]
+  "edge.js", "trial.html", "trial.css", "trial.js", "coast.webm"]
   .filter(name => !Object.hasOwn(browserScripts, name));
 
-const shortcuts = {reader: ["切换阅读模式","R"], outline: ["切换网页大纲","O"],
-  pip: ["切换画中画","P"], "image-preview": ["切换图片预览","I"]};
+// 浏览器最多预分配四组按键。图片预览仍可通过扩展快捷键页单独绑定。
+const shortcuts = {_execute_action: ["打开 Air","A"], reader: ["切换阅读模式","R"], outline: ["切换网页大纲","O"],
+  pip: ["切换画中画","P"], "image-preview": ["切换图片预览",""]};
 export const browserManifest = {
   manifest_version: 3, name: "Air", version: "1.0.0",
   version_name: "1.1.0 开发版",
@@ -45,9 +45,11 @@ export const browserManifest = {
   action: { default_popup: "popup.html", default_title: "Air · 网页工具", default_icon: icons },
   options_ui: { page: "options.html", open_in_tab: true },
   background: { service_worker: "background.js" },
-  commands: Object.fromEntries(Object.entries(shortcuts).filter(([id]) => featureIDs.includes(id))
-    .map(([id, [description,key]]) => [id, {description,
-      suggested_key:{default:"Alt+Shift+"+key, mac:"MacCtrl+Shift+"+key}}])),
+  commands: Object.fromEntries(Object.entries(shortcuts).filter(([id]) => id === "_execute_action" || featureIDs.includes(id))
+    .map(([id, [description,key]]) => [id, {
+      ...(id === "_execute_action" ? {} : {description}),
+      ...(key ? {suggested_key:{default:"Alt+Shift+"+key, mac:"MacCtrl+Shift+"+key}} : {}),
+    }])),
   permissions: ["favicon", "activeTab", "scripting", "storage"],
   optional_host_permissions: ["https://*/*", "http://*/*"],
 };

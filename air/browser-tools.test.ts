@@ -19,11 +19,14 @@ test("工具栏只显示实际倍速，普通页面恢复原图标", () => {
   expect([1,1.25,1.5,2.5,3.999999].map(rateLabel)).toEqual(["1","1.25","1.5","2.5","4"]);
 });
 
-test("四项网页工具有独立快捷入口，保留原来的弹窗和遥控器", () => {
+test("打开 Air 使用浏览器原生弹窗，保留四个工具命令和遥控器", () => {
   const commands = browserManifest.commands;
-  expect(Object.keys(commands).sort()).toEqual(["image-preview","outline","pip","reader"]);
+  expect(Object.keys(commands).sort()).toEqual(["_execute_action","image-preview","outline","pip","reader"]);
   for (const platform of ["mac","default"]) {
-    expect(new Set(Object.values(commands).map(item=>item.suggested_key[platform])).size).toBe(4);
+    const keys = Object.values(commands).map(item=>item.suggested_key?.[platform]).filter(Boolean);
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
+    expect(commands._execute_action.suggested_key[platform]).toBe(platform === "mac" ? "MacCtrl+Shift+A" : "Alt+Shift+A");
   }
   expect(browserManifest.action.default_popup).toBe("popup.html");
   expect(speedKeys).toEqual({increase:"Numpad8",decrease:"Numpad2",reset:"Numpad5"});
@@ -121,7 +124,7 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     for (const name of browserFiles) {
       assert.deepEqual(fs.readFileSync(path.join(target,name)),fs.readFileSync(path.join(output,name)));
     }
-    const obsolete = ["trial.js","trial.css","trial.html","coast.webm"];
+    const obsolete = ["edge.js","trial.js","trial.css","trial.html","coast.webm"];
     for (const name of obsolete) {
       expect(fs.existsSync(path.join(output,name))).toBe(false);
       fs.writeFileSync(path.join(target,name),"obsolete");

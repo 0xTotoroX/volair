@@ -8,7 +8,7 @@
 | --- | --- |
 | `build.mjs`、`browser-package.mjs`、`install.mjs` | 两个宿主独立构建。按浏览器功能目录选择入口，构建和升级使用同一份文件清单，保留私人收藏与扩展身份 |
 | [浏览器工具](README.md#网页工具) · `src/browser/core/` | settings.ts 管理逐项配置和写入锁，shortcuts.ts 处理键码与输入保护，sites.ts 管理授权。dispatch.ts 只操作已核对的标签和文档，page.ts 在隔离环境控制每个功能的挂载、取消和清理 |
-| `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速，按标签显示当前视频倍速。edge.ts 在已授权的顶层页面按需显示左侧快捷栏，复用相同的文档校验与派发。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
+| `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速，按标签显示当前视频倍速。打开 Air 由浏览器的 _execute_action 直接触发弹窗。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
 | `src/browser/popup/`、`options/`、`ui/` | 工具栏、独立设置、图标和控件。rate-icon.ts 根据视频状态切换图标和悬停文字。保留原首页，功能开关与当前页面是否在使用分开 |
 | `src/browser/features/reader/`、`outline/`、`shared/reading.ts` | 本地识别正文、按允许的节点重建内容、排版与大纲切换。大纲只订阅当前阅读区域，也可单独用于普通网页 |
 | `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 手动操作按需寻找当前视频。工具栏只在已授权的页面按媒体事件回读倍速。画中画使用原生接口。图片悬停与取消由 `features/image-preview/` 独立负责 |

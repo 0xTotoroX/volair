@@ -13,7 +13,6 @@ export type AutoID = "speed" | "image-preview";
 export const features = (Object.keys(names) as FeatureID[]).filter(
   id => typeof AIR_INCLUDED === "undefined" || AIR_INCLUDED.includes(id));
 export const automatic = features.filter((id): id is AutoID => id === "speed" || id === "image-preview");
-export const edgeKey = "air.edge.v1";
 export const allSites = ["https://*/*", "http://*/*"];
 export const themes = ["system", "light", "dark", "paper"] as const;
 export const fonts = ["LXGW Neo ZhiSong Screen", "system", "serif", "sans-serif"] as const;

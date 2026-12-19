@@ -38,26 +38,30 @@ svg { display:block; flex:none; width:20px; height:20px; fill:none; stroke:curre
 @media (prefers-reduced-motion:reduce) { .switch::after { transition:none; } }
 @media (forced-colors:active) { .switch { appearance:auto; } .switch::after { display:none; } }
 #notice { color:var(--danger); font-size:.92rem; margin-block:10px; overflow-wrap:anywhere; }
+/* 宿主窗口由浏览器绘制，标题、动作和页脚共用一块圆角面板。 */
+.popup-frame { background:#e9e9eb; padding:5px; }
 .popup {
-  --tray: #fff;
-  width: 294px;
-  padding: 0 10px 10px;
-  color: var(--ink);
-  font-size: 14px;
-  background: #f1f1f3;
+  width:284px;
+  padding:0 6px 6px;
+  color:var(--ink);
+  font-size:14px;
+  background:var(--paper);
+  border-radius:18px;
+  overflow:clip;
 }
 @media (prefers-color-scheme:dark) {
-  .popup { --tray: #2c2c2e; background:#1d1d1f; }
-  .popup .row:hover { background: #39393c; }
+  .popup-frame { background:#19191b; }
+  .popup { background:#2c2c2e; }
+  .popup .row:hover { background:#39393c; }
 }
 .popup header, .popup nav, .row, .line, .speed-controls, .popup footer { display:flex; align-items:center; }
-.popup header { padding:9px 4px 8px 10px; justify-content:space-between; }
+.popup header { padding:8px 6px 6px 12px; justify-content:space-between; }
 .popup .wordmark { font-size:26px; }
 .popup nav { gap:2px; color:var(--muted); }
 .popup nav svg { width:17px; height:17px; }
 .popup header button, .popup footer button { border-radius:14px; }
-.popup header button:hover, .popup footer button:hover { background:var(--tray); }
-.popup #tools { padding:5px; border-radius:17px; background:var(--tray); }
+.popup header button:hover, .popup footer button:hover { background:var(--soft); }
+.popup #tools { padding:0 4px; }
 .popup #tools:empty, .popup #tools:empty ~ footer { display:none; }
 .popup #notice,.popup .hint { padding:6px 10px; font-size:14px; }
 .row {
