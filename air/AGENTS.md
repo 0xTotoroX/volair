@@ -17,8 +17,9 @@
 | [笔记库模块契约](INTEGRATION.md)、`src/obsidian/library.ts`、`vault-guard.ts` | 本机隐私与写入互斥、中断恢复、编辑器核对，见 `vault-guard.test.ts`、`library-integration.test.ts` |
 | [navigation/](navigation.md) | 单栏树与双击聚焦。model.ts 过滤初始展开目录，outline.ts 计算可见行和树枝，breadcrumbs.ts 负责多级路径与窄栏收纳，view.ts 维护图标、跳转、历史和搜索，menu.ts 处理路径复制，drag.ts 管理手势、预览与原生交接，style.css 负责图标与树线衔接，changes.ts 保护文件操作 |
 | [images/](images.md) | index.ts 负责手动入口和程序信任，paste.ts 与 paste-rules.ts 负责粘贴预览、光标定位和恢复，client.ts 核验签名团队或原程序摘要并调用原生服务，svg-editor.ts 处理当前笔记的 SVG 选图与校验预览，workflow.ts 核对现有引用和新版地址，见 paste-images.test.ts 和 images.test.ts |
-| [sync/](sync.md) | Git 入口和状态页在 index.ts，icon.ts 统一设置、底栏、窗口和提醒的图标。session.ts 处理本机许可、编辑状态、空闲检查与重试，页面退出或停用时结束会话 |
-| `sync/git.ts`、`transport.ts` | 本机 Git 命令、单轮 SSH 连接复用、瞬时连接错误的有限读取重试。见 `sync-transport.test.ts` |
+| [sync/](sync.md) | Git 入口、状态页和系统唤醒监听在 index.ts，icon.ts 统一设置、底栏、窗口和提醒的图标。页面退出或停用时结束会话 |
+| `sync/session.ts`、`recovery.ts` | 本机许可、编辑与空闲计时、到期补执行、异常分类和只读复查。见 `sync-session.test.ts`、`sync-recovery.test.ts`。后者与 `sync.test.ts` 共用 `sync-fixture.ts` 的隔离双克隆与裸远端 |
+| `sync/git.ts`、`transport.ts` | 本机 Git 命令、短锁与临时错误识别、单轮 SSH 连接复用和瞬时断线的有限读取重试。见 `sync-transport.test.ts` |
 | `sync/activity.ts`、`notices.ts` | 本次会话的近期结果、持续失败与超时提醒、状态恢复和停用清理。通知不包含文件名或正文 |
 | `sync/engine.ts`、`repository.ts`、`summary.ts` | 用 macOS 卷 UUID 与仓库目录身份核对目标，同库互斥、双向合并、临时索引与中文提交摘要、远端回读和旧许可升级。见 `sync.test.ts`、`sync-session.test.ts` |
 | `sync/conflicts.ts`、`merge.ts` | 普通 Markdown 冲突分块、原始合并校验与限定索引的合并提交，见 `sync.test.ts` |

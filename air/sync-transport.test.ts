@@ -35,3 +35,13 @@ test("认证、主机指纹和服务端拒绝不短重试，延时内撤权立�
     async () => { throw new Error("revoked"); }, async () => {})).rejects.toThrow("revoked");
   expect(n).toBe(1);
 });
+
+test("本机 Git 明确的并发锁与权限拒绝、日志中的普通文件名分开", () => {
+  for (const line of [
+    "fatal: Unable to create '/tmp/repo/.git/index.lock': File exists.",
+    "error: cannot lock ref 'refs/heads/main': Unable to create '/tmp/repo/.git/refs/heads/main.lock': File exists.",
+  ]) expect(failureKind(line)).toBe("locked");
+  expect(failureKind("fatal: Unable to create '/tmp/repo/.git/index.lock': Permission denied")).toBe("auth");
+  expect(failureKind("remote: error: Unable to create 'refs/heads/main.lock': File exists.")).toBe("failed");
+  expect(failureKind("local file index.lock changed")).toBe("failed");
+});

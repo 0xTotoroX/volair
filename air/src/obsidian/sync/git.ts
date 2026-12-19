@@ -1,18 +1,24 @@
 // [INPUT] 已核实的工作目录和分开的 Git 参数。
-// [OUTPUT] 有大小及时限的命令结果。错误不带路径、远端、文件名或凭据。
+// [OUTPUT] 有大小及时限的命令结果，区分短锁、资源暂不可用和未知写入失败。错误不含原文。
 // [POS] 同步引擎的本机 Git 适配。
 // [PROTOCOL] 无 shell，不沿用外部仓库环境，不弹出认证窗口。超时终止整组并等管道关闭。
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 
 export class GitError extends Error {
-  constructor(readonly kind: "failed" | "transient" | "timeout" | "auth" | "limit" | "missing") {
+  constructor(readonly kind: "failed" | "transient" | "timeout" | "auth" | "limit" | "missing" | "locked" | "temporary") {
     super(kind);
   }
 }
 
-export function failureKind(error: string): "auth" | "transient" | "failed" {
+export function temporaryIO(error: unknown) {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return !!code && ["EAGAIN", "EBUSY", "EMFILE", "ENFILE", "EINTR", "ESTALE", "ETIMEDOUT"].includes(code);
+}
+
+export function failureKind(error: string): GitError["kind"] {
   if (/Authentication failed|Permission denied|could not read (Username|Password)|Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .*host key is known/i.test(error)) return "auth";
+  if (/^(?:fatal|error): (?:.*cannot lock ref .*: )?Unable to create '[^\r\n]+\.lock': File exists\.?\r?$/im.test(error)) return "locked";
   if (/^(?:ssh: |kex_exchange_identification: |banner exchange: )?(?:Connection (?:closed by|reset by|timed out)|connect to host .*: (?:Connection timed out|Connection refused)|Could not resolve hostname)|^client_loop: send disconnect: Broken pipe|^mux_client_request_session: read from master failed/im.test(error)) return "transient";
   return "failed";
 }
@@ -63,9 +69,12 @@ export function git(root: string, args: string[], index?: string, input?: string
     child.stderr!.on("data", chunk => {
       if (error.length < 8192) error += chunk.toString();
     });
-    child.on("error", () => { failure = new GitError("missing"); });
+    child.on("error", error => { failure ??= new GitError(temporaryIO(error) ? "temporary" : "missing"); });
     child.on("close", code => {
       clearTimeout(timeout);
+      // 读超时可以整轮重查。写入结果未知时不自动重放提交、合并或钩子。
+      if (failure?.kind === "timeout" && ["rev-parse", "status", "ls-files", "ls-tree", "diff",
+        "symbolic-ref", "merge-base", "cat-file", "log"].includes(args[0])) return reject(new GitError("temporary"));
       if (failure) return reject(failure);
       if (code !== 0) {
         return reject(new GitError(failureKind(error)));

@@ -1,5 +1,5 @@
 // [INPUT] 桌面库根路径、macOS 卷 UUID、仓库目录身份与独占执行权。
-// [OUTPUT] 可授权的目标、干净索引检查及暂存副本。
+// [OUTPUT] 可授权的目标、只读占用检查、索引锁与暂存副本。
 // [POS] 只接受单仓库 origin/main。临时索引与原索引放在同一卷。
 // [PROTOCOL] 外部暂存或异常状态一律停下，只清理本次创建的临时文件。
 import { execFile } from "node:child_process";
@@ -12,14 +12,14 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { ownerRecord, ownerState } from "../vault-guard";
 import { changeSummary } from "./summary";
-import { git } from "./git";
+import { git, GitError, temporaryIO } from "./git";
 
 export type State = "ready" | "synced" | "busy" | "interrupted" | "legacy" | "other" | "repository"
-  | "approval" | "volume" | "staged" | "abnormal" | "changed" | "editing" | "conflict"
+  | "approval" | "volume" | "storage" | "staged" | "abnormal" | "locked" | "temporary" | "changed" | "editing" | "conflict"
   | "offline" | "push" | "unverified" | "auth" | "stopped" | "failed";
 
 export class Stop extends Error {
-  constructor(readonly state: State) { super(state); }
+  constructor(readonly state: State, readonly head?: string) { super(state); }
 }
 
 function hash(value: string | Buffer) {
@@ -53,14 +53,19 @@ export class Executor {
   private readonly token = randomUUID();
   private held?: { file: string; value: string };
 
-  claim(root: string, store: string) {
-    mkdirSync(store, { recursive: true, mode: 0o700 });
+  check(root: string, store: string) {
     const file = join(store, hash(root.normalize("NFC")));
     const state = ownerState(file);
-    if (state === "busy") {
-      if (this.held?.file === file && readFileSync(file, "utf8") === this.held.value) return;
+    if (state === "busy" && !(this.held?.file === file && readFileSync(file, "utf8") === this.held.value)) {
       throw new Stop("other");
     }
+    return { file, state };
+  }
+
+  claim(root: string, store: string) {
+    mkdirSync(store, { recursive: true, mode: 0o700 });
+    const { file, state } = this.check(root, store);
+    if (state === "busy") return; // 本实例仍持有同一个令牌。
     if (state === "interrupted") {
       // 仅在持有 VaultGuard 时回收，复查期间若换过文件或无法确认失效就保留。
       const before = lstatSync(file);
@@ -125,19 +130,23 @@ export class Repository {
       const destination = remote.replace(/^[^/]*@/, "").replace(/^\w+:\/\/(?:[^/]*@)?/, "").split(/[?#]/)[0];
       return { ...keys, destination, ssh: /^(?:ssh:\/\/|[\w.-]+@)/.test(remote) };
     } catch (error) {
-      if (error instanceof Stop) throw error;
+      if (error instanceof Stop || temporaryIO(error) ||
+          (error instanceof GitError && ["temporary", "locked", "auth"].includes(error.kind))) throw error;
       throw new Stop("repository");
     }
   }
 
   checkLocks(allowMerge = false) {
     for (const name of ["index.lock", "HEAD.lock", "refs/heads/main.lock", "packed-refs.lock",
-      "refs/remotes/origin/main.lock", "config.lock", "rebase-apply", "rebase-merge", "sequencer",
+      "refs/remotes/origin/main.lock", "config.lock", "shallow.lock"]) {
+      if (existsSync(join(this.dir, name))) throw new Stop("locked");
+    }
+    for (const name of ["rebase-apply", "rebase-merge", "sequencer",
       "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "MERGE_AUTOSTASH", "shallow", "commondir"]) {
       if (existsSync(join(this.dir, name))) throw new Stop("abnormal");
     }
     if (!allowMerge && existsSync(join(this.dir, "MERGE_HEAD"))) throw new Stop("conflict");
-    if (!lstatSync(join(this.dir, "index")).isFile()) throw new Stop("abnormal");
+    if (!lstatSync(join(this.dir, "index"), { throwIfNoEntry: false })?.isFile()) throw new Stop("abnormal");
   }
 
   async status(index?: string) {
@@ -154,8 +163,26 @@ export class Repository {
     // 在读取状态之前固定索引。检查之后到复制之前的新暂存同样属于用户。
     const index = hash(readFileSync(join(this.dir, "index")));
     const changes = await this.status();
-    if (changes.some(line => ![" ", "?"].includes(line[0]) || line.startsWith(" A"))) throw new Stop("staged");
+    if (changes.some(line => ![" ", "?"].includes(line[0]) || line.startsWith(" A"))) throw new Stop("staged", head);
     return { head, count: changes.length, index };
+  }
+
+  // 检查与创建之间仍可能被其他工具抢先。只清理自己创建的锁，不按锁的年龄判断所有权。
+  async withIndexLock(index: string, work: (assertHeld: () => void) => Promise<void>) {
+    const lock = join(this.dir, "index.lock");
+    const source = lstatSync(index, { bigint: true });
+    try { linkSync(index, lock); }
+    catch (error: any) {
+      if (error.code === "EEXIST") throw new Stop("locked");
+      throw error;
+    }
+    const held = () => {
+      const current = lstatSync(lock, { bigint: true, throwIfNoEntry: false });
+      return current && current.dev === source.dev && current.ino === source.ino;
+    };
+    const assertHeld = () => { if (!held()) throw new Stop("abnormal"); };
+    try { await work(assertHeld); }
+    finally { if (held()) unlinkSync(lock); }
   }
 
   async commit(snapshot: { head: string; index: string }, check: () => Promise<void>) {
@@ -180,16 +207,17 @@ export class Repository {
       await check();
       this.checkLocks();
       // 以 Git 自己的 index.lock 排斥外部暂存。加锁后再比原始字节，不覆盖他人的索引。
-      const lock = real + ".lock";
-      linkSync(temp, lock);
-      try {
+      await this.withIndexLock(temp, async assertHeld => {
         if (hash(readFileSync(real)) !== index || await this.head() !== head) throw new Stop("changed");
         await check();
         if ((await this.status(temp)).some(line => line[1] !== " ")) throw new Stop("changed");
         await check();
+        if (hash(readFileSync(real)) !== index) throw new Stop("changed");
+        assertHeld();
         await git(this.root, ["commit", "-m", subject], temp);
+        assertHeld();
         renameSync(temp, real);
-      } finally { unlinkSync(lock); }
+      });
       return await this.head();
     } finally {
       if (existsSync(temp)) unlinkSync(temp);

@@ -208,7 +208,7 @@ export async function commitMerge(repo: Repository, store: string, key: string,
   if (requested.id !== preview.snapshot.id || JSON.stringify(requested.files) !== JSON.stringify(preview.snapshot.files)) stale();
   const text = resolveText(preview.snapshot, choices);
   await check();
-  const real = join(repo.dir, "index"), lock = real + ".lock";
+  const real = join(repo.dir, "index");
   const dir = mkdtempSync(join(repo.dir, "air-merge-")), index = join(dir, "index");
   try {
     copyFileSync(real, index, constants.COPYFILE_EXCL);
@@ -217,13 +217,13 @@ export async function commitMerge(repo: Repository, store: string, key: string,
     const current = await readMerge(repo, store, key);
     if (current.snapshot.id !== preview.snapshot.id) stale();
     await check();
-    linkSync(index, lock);
-    try {
+    await repo.withIndexLock(index, async assertHeld => {
       if (await repo.head() !== preview.head) stale();
       await check();
       const meta = metadata(repo);
       if (digest(readFileSync(real)) !== initial || meta.token !== preview.token ||
           meta.remote !== preview.remote || meta.tree !== preview.tree) stale();
+      assertHeld();
       const restore = installNotes(repo, dir, preview, next, text);
       try {
         await git(repo.root, ["commit", "-m", "解决 " + preview.snapshot.files.length + " 篇笔记的合并冲突"], index);
@@ -232,8 +232,9 @@ export async function commitMerge(repo: Repository, store: string, key: string,
         throw error;
       }
       committed();
+      assertHeld();
       renameSync(index, real);
-    } finally { unlinkSync(lock); }
+    });
     const [head, actualTree, ...parents] = (await repo.git("log", "-1", "--format=%H %T %P")).trim().split(" ");
     if (actualTree !== tree || parents.join(" ") !== preview.head + " " + preview.remote) throw new Stop("changed");
     unlinkSync(receipt(store, key));

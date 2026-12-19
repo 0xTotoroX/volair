@@ -1,5 +1,5 @@
 // [INPUT] 本机确认的目标指纹、库路径、宿主存盘检查、共享互斥与生命周期。
-// [OUTPUT] 只读检查与一次完整同步结果，成功回读后可升级完全匹配的旧许可。
+// [OUTPUT] 只读复查执行权、仓库及索引，或进行一次完整同步。成功回读后可升级匹配的旧许可。
 // [POS] 手动、启动、编辑、空闲与重试的唯一写入口。
 // [PROTOCOL] 所有写入均在 guard.run 内，失败不重置、不强推，不以本地跟踪引用冒充远端。
 import { realpathSync } from "node:fs";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { VaultBusy, type VaultGuard } from "../vault-guard";
 import { ConflictError, type ConflictChoice, type ConflictResult, type ConflictSnapshot } from "./conflicts";
 import { commitMerge, readMerge, rememberMerge } from "./merge";
-import { GitError } from "./git";
+import { GitError, temporaryIO } from "./git";
 import { RemoteTransport, retryRead } from "./transport";
 import { Executor, Repository, Stop, type State } from "./repository";
 
@@ -35,13 +35,20 @@ export type Report = {
 function reason(error: unknown): State {
   if (error instanceof VaultBusy) return error.state === "interrupted" ? "interrupted" : "busy";
   if (error instanceof Stop) return error.state;
-  if (error instanceof GitError && error.kind === "auth") return "auth";
+  if (error instanceof GitError && (error.kind === "auth" || error.kind === "locked" || error.kind === "temporary")) {
+    return error.kind;
+  }
+  if (temporaryIO(error)) return "temporary";
   return "failed";
+}
+
+function failure(error: unknown): Report {
+  return error instanceof Stop && error.head ? { state: error.state, head: error.head } : { state: reason(error) };
 }
 
 export class SyncEngine {
   private readonly owner = new Executor();
-  private readonly repo: Repository;
+  private repository?: Repository;
   private readonly store: string;
   private transport?: RemoteTransport;
   private running = false;
@@ -50,7 +57,12 @@ export class SyncEngine {
 
   constructor(private readonly options: Options) {
     this.store = options.store ?? join(homedir(), "Library/Application Support/Volair/sync-executors");
-    this.repo = new Repository(realpathSync.native(options.root));
+  }
+
+  private get repo() {
+    // 挂载尚未就绪时保留会话，后续可复查。首次成功解析后不跟随路径重定向。
+    try { return this.repository ??= new Repository(realpathSync.native(this.options.root)); }
+    catch { throw new Stop("repository"); }
   }
 
   close() {
@@ -60,8 +72,11 @@ export class SyncEngine {
 
   private active() {
     if (this.closed || !this.options.scope.active) throw new Stop("stopped");
-    if (realpathSync.native(this.options.root) !== this.repo.root) throw new Stop("repository");
     if (this.permitted && !this.permitted()) throw new Stop("approval");
+    let root: string;
+    try { root = realpathSync.native(this.options.root); }
+    catch { throw new Stop("repository"); }
+    if (root !== this.repo.root) throw new Stop("repository");
     if (this.options.legacyEnabled()) throw new Stop("legacy");
   }
 
@@ -70,12 +85,13 @@ export class SyncEngine {
       this.active();
       const state = this.options.guard.state();
       if (state !== "idle") throw new VaultBusy(state);
+      this.owner.check(this.repo.root, this.store);
       const target = await this.repo.target();
       const { count, head } = await this.repo.inspect();
       if (checkEditors && !count && !await this.options.editorsClean()) throw new Stop("editing");
       this.active();
       return { state: "ready", ...target, count, head };
-    } catch (error) { return { state: reason(error) }; }
+    } catch (error) { return failure(error); }
   }
 
   run(key: string | undefined, permitted?: () => boolean, idle = false): Promise<Report> {
@@ -136,7 +152,7 @@ export class SyncEngine {
       return result;
     } catch (error) {
       if (error instanceof ConflictError) return { state: "conflict", issue: error.issue };
-      return { state: reason(error) };
+      return failure(error);
     } finally {
       this.running = false;
       this.permitted = undefined;
@@ -211,9 +227,9 @@ export class SyncEngine {
     if (idle && local.count) return { state: "ready", count: local.count, head };
     if (local.count) {
       head = await repo.commit(local, async () => {
-        await this.validate(key);
-        if (!await this.options.editorsClean()) throw new Stop("editing");
         this.active();
+        if (!await this.options.editorsClean()) throw new Stop("editing");
+        await this.validate(key);
       });
     }
 

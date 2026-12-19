@@ -399,3 +399,148 @@ test("冲突、已有暂存与授权问题立即提示，暂停、撤权或停�
     s.close();
   }
 });
+
+test("页面恢复只补到期的一轮，旧计时回调、重复聚焦和手动暂停不触发重复同步", async () => {
+  const f = setup(), callbacks: (() => void)[] = [];
+  let now = 0;
+  f.local.write({ key, mode: "auto" });
+  const s = new Session(f.engine, f.local, () => {}, {
+    now: () => now,
+    after: (_ms, cb) => { callbacks.push(cb); return () => {}; },
+  });
+  await s.run(true);
+  const old = callbacks[0];
+  s.edited();
+  now = 59000;
+  await s.wake();
+  expect(f.counters().calls).toBe(1);
+  const saved = callbacks.at(-1)!;
+  now += 3600000;
+  await Promise.all([s.wake(), s.wake()]);
+  old();
+  saved();
+  expect(f.counters().calls).toBe(2);
+  expect(s.next).toBe(now + 600000);
+  s.set("paused");
+  now += 3600000;
+  await s.wake();
+  expect(f.counters().calls).toBe(2);
+  expect(s.next).toBeUndefined();
+  s.close();
+});
+
+test("联网不能提前提交正在编辑的下一批，停笔后只同步一次", async () => {
+  const { s, calls, result, advance } = timed();
+  result({ state: "offline" });
+  await s.run(true);
+  await advance(20000);
+  s.edited();
+  result({ state: "synced" });
+  s.online();
+  await advance(59999);
+  expect(calls).toHaveLength(1);
+  await advance(1);
+  expect(calls).toHaveLength(2);
+  expect(s.trigger).toBe("idle");
+  s.close();
+});
+
+test("遇到保护时只读复查，撤权、暂停、替换许可或停用后迟到结果不能续传", async () => {
+  for (const action of ["revoke", "pause", "replace", "close"]) {
+    const { s, engine, local, calls, result, advance } = timed();
+    let complete!: (report: Report) => void;
+    engine.inspect = () => new Promise(resolve => { complete = resolve; });
+    result({ state: "staged" });
+    await s.run(true);
+    await advance(10000);
+    expect(s.busy).toBe("reading");
+    if (action === "close") s.close();
+    else if (action === "revoke") local.write(null);
+    else local.write({ mode: action === "pause" ? "paused" : "auto", key: action === "replace" ? "d".repeat(64) : key });
+    complete({ state: "ready", key, count: 0 });
+    await Promise.resolve();
+    s.online();
+    await advance(3600000);
+    expect(calls).toHaveLength(1);
+    expect(s.next).toBeUndefined();
+    expect(s.reviewAt).toBeUndefined();
+    s.close();
+  }
+});
+
+test("复查时遇上锁不会取消冲突保护，冲突标志消失但仍有正文改动时保留现场", async () => {
+  const { s, engine, calls, result, advance } = timed();
+  result({ state: "conflict" });
+  await s.run(true);
+  engine.inspect = async () => ({ state: "locked" });
+  await advance(10000);
+  expect(s.report?.state).toBe("conflict");
+  engine.inspect = async () => ({ state: "ready", key, count: 1 });
+  await advance(20000);
+  expect(s.needsClean).toBeTrue();
+  expect(calls).toHaveLength(1);
+  expect(s.next).toBeUndefined();
+  expect(s.reviewAt).toBeDefined();
+  s.set("paused");
+  await advance(3600000);
+  expect(calls).toHaveLength(1);
+  s.close();
+});
+
+test("本机许可暂时不能读取时只等待读回，长期无授权或暂停不能放行", async () => {
+  for (const mode of ["auto", "paused", "manual", null]) {
+    const { engine, counters } = setup();
+    let time = 0, unreadable = true;
+    const s = new Session(engine, {
+      read() { if (unreadable) throw Error("storage"); return mode ? { key, mode } : null; },
+      write() { throw Error("不能补写"); },
+    }, () => {}, { now: () => time, after: () => () => {} });
+    await s.run(true);
+    expect(counters().calls).toBe(0);
+    expect(s.report?.state).toBe("storage");
+    time = 60000;
+    await s.wake();
+    expect(counters().calls).toBe(0);
+    unreadable = false;
+    time += 60000;
+    await s.wake();
+    expect(counters().calls).toBe(mode === "auto" ? 1 : 0);
+    if (mode !== "auto") expect(s.next).toBeUndefined();
+    s.close();
+  }
+});
+
+test("保护复查只接受原许可，目标变更、认证异常、未知写入失败不循环重试", async () => {
+  for (const state of ["approval", "auth", "failed", "stopped"] as const) {
+    const { s, calls, result, advance } = timed();
+    result({ state });
+    await s.run(true);
+    s.online();
+    s.edited(true);
+    await advance(3600000);
+    expect(s.next).toBeUndefined();
+    expect(s.reviewAt).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    s.close();
+  }
+});
+
+test("短锁逐级等候，不显示永久停机；恢复后清除提醒，下一次从短间隔开始", async () => {
+  const { s, result, advance } = timed();
+  let now = 0;
+  result({ state: "locked" });
+  await s.run(true);
+  for (const delay of [10000, 20000, 40000, 60000, 60000]) {
+    expect(s.next).toBe(now + delay);
+    expect(s.activity.warn).toBe(now < 30000 ? undefined : "locked");
+    await advance(delay);
+    now += delay;
+  }
+  result({ state: "synced" });
+  await advance(60000);
+  expect(s.activity.issue).toBeUndefined();
+  result({ state: "locked" });
+  await s.run(true);
+  expect(s.next).toBe(now + 70000);
+  s.close();
+});

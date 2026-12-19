@@ -51,7 +51,8 @@ export class SyncNotices {
     this.shown = key;
     if (panelOpen) return;
     const conflict = warn === "conflict", count = session.report?.conflictNotes;
-    const title = key === "network" ? "Git 连续多次同步失败" : warn ? "Git 同步已暂停" : "Git 同步需要检查";
+    const title = key === "network" ? "Git 连续多次同步失败" : session.reviewAt ? "Git 等待复查"
+      : session.trigger === "retry" ? "Git 将自动重试" : warn ? "Git 同步已暂停" : "Git 同步需要检查";
     let body = message;
     if (conflict) body = count ? count + " 篇笔记有冲突，双方内容都已保留。" : "有合并冲突，请核对双方内容。";
     else if (key === "network") body = "尚未确认远端版本，连接恢复后会自动重试。";

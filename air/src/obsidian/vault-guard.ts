@@ -1,5 +1,5 @@
 // [INPUT] 桌面库真实路径、功能生命周期与写入任务。
-// [OUTPUT] 同库互斥执行、未完成写入标记与显式恢复。
+// [OUTPUT] 同库互斥执行、暂时无法核实持有者时拒绝写入、未完成写入标记与显式恢复。
 // [POS] 导航、图片和 Git 共用。宿主重载也不能越过前一操作。
 // [PROTOCOL] 文件变更完整落盘后才能返回。中途失败抛错，禁止定时清理标记。
 import { createHash, randomUUID } from "node:crypto";
@@ -23,7 +23,7 @@ function startOf(pid: number): string | undefined {
 let started: string | undefined;
 export function ownerRecord() {
   started ??= startOf(process.pid);
-  if (!started) throw new Error("无法核实本机进程，已停止写入。");
+  if (!started) throw new VaultBusy("busy", "暂时无法核实本机进程，已停止写入。");
   return { pid: process.pid, started };
 }
 
@@ -54,8 +54,8 @@ function claim(file: string, value: string) {
 }
 
 export class VaultBusy extends Error {
-  constructor(public state: GuardState) {
-    super(state === "interrupted" ? "上次写入未完成，请先核对文件并解除保护。" : "笔记库正在处理其他操作，请稍后重试。");
+  constructor(public state: GuardState, message?: string) {
+    super(message ?? (state === "interrupted" ? "上次写入未完成，请先核对文件并解除保护。" : "笔记库正在处理其他操作，请稍后重试。"));
   }
 }
 

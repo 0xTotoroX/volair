@@ -5,9 +5,14 @@
 import type { Report } from "./engine";
 import type { State } from "./repository";
 import type { Clock } from "./session";
+import { recovery } from "./recovery";
 
 export function networkFailure(state: State) {
-  return state === "offline" || state === "push" || state === "unverified";
+  return recovery[state] === "network";
+}
+
+function delayed(state: State) {
+  return networkFailure(state) || recovery[state] === "retry" || state === "other";
 }
 
 export class Activity {
@@ -20,7 +25,7 @@ export class Activity {
   constructor(private clock: Clock, private update: () => void) {}
 
   get warn() {
-    return this.issue && (!networkFailure(this.issue) || this.failures >= 3) ? this.issue : undefined;
+    return this.issue && (!delayed(this.issue) || this.failures >= 3) ? this.issue : undefined;
   }
 
   pending(since = this.clock.now()) {
@@ -32,17 +37,29 @@ export class Activity {
     });
   }
 
+  clearIssue() {
+    this.issue = undefined;
+    this.failures = 0;
+  }
+
   reset() {
     this.timer?.();
     this.timer = undefined;
     this.overdue = false;
-    this.issue = undefined;
-    this.failures = 0;
+    this.clearIssue();
+  }
+
+  // 只读复查不挤占最近五次同步记录，也不重置编辑的等待时间。
+  waiting(state: State) {
+    if (this.issue !== state) this.clearIssue();
+    this.issue = state;
+    this.failures++;
   }
 
   record(result: Report, auto: boolean) {
     const { state } = result;
     if (state === "ready") {
+      this.clearIssue();
       if (auto && result.count) this.pending();
       return;
     }
@@ -53,12 +70,14 @@ export class Activity {
       return;
     }
     if (networkFailure(state)) {
+      if (this.issue && !networkFailure(this.issue)) this.clearIssue();
       this.failures++;
       this.issue = state;
       if (state === "push" || result.pending) this.pending();
-    } else if (!["busy", "changed", "editing"].includes(state)) {
-      this.failures = 0;
-      this.issue = state;
+    } else if (state === "changed" || state === "editing") {
+      this.clearIssue();
+    } else {
+      this.waiting(state);
       if (state === "conflict" || state === "staged") this.pending();
     }
   }

@@ -3,65 +3,14 @@
 // [POS] 不依赖 Obsidian 或真实账号。
 // [PROTOCOL] Git 只接触测试创建的仓库，测试完成后清除临时数据。
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { fixture, type Fixture } from "./sync-fixture";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownerRecord, VaultGuard } from "./src/obsidian/vault-guard";
 import { SyncEngine } from "./src/obsidian/sync/engine";
 import { targetKeys } from "./src/obsidian/sync/repository";
 import { Session } from "./src/obsidian/sync/session";
 import { renderConflict, type ConflictChoice } from "./src/obsidian/sync/conflicts";
-
-async function fixture(work: (fixture: ReturnType<typeof setup>) => Promise<void>) {
-  const dir = mkdtempSync(join(tmpdir(), "air-sync-"));
-  const home = process.env.HOME;
-  try {
-    process.env.HOME = dir;
-    const f = setup(dir);
-    try { await work(f); }
-    finally { f.engine.close(); }
-  } finally {
-    process.env.HOME = home;
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function setup(dir: string) {
-  const a = join(dir, "本地 库"), b = join(dir, "另一个库"), origin = join(dir, "origin.git");
-  function git(cwd: string, ...args: string[]) {
-    const env = { ...process.env };
-    for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete env[key];
-    return execFileSync("/usr/bin/git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  }
-  git(dir, "init", "--bare", "-b", "main", origin);
-  git(dir, "clone", origin, a);
-  function identity(root: string) {
-    git(root, "config", "user.name", "Air Test");
-    git(root, "config", "user.email", "air@example.invalid");
-  }
-  function save(root: string, name = "保存") {
-    git(root, "add", "-A");
-    git(root, "commit", "-m", name);
-    git(root, "push", "origin", "main");
-  }
-  identity(a);
-  for (let i = 0; i < 10; i++) writeFileSync(join(a, i + ".md"), String(i));
-  save(a, "初始");
-  git(dir, "clone", origin, b);
-  identity(b);
-  const guard = new VaultGuard(() => a, join(dir, "guards"));
-  const opts = { root: a, guard, store: join(dir, "owners"), scope: { active: true },
-    legacyEnabled: () => false, editorsClean: async () => true };
-  const engine = new SyncEngine(opts);
-  const head = (root = origin) => git(root, "rev-parse", "HEAD");
-  const hook = (root: string, name: string, script: string) => {
-    const path = join(root, "hooks", name);
-    writeFileSync(path, "#!/bin/sh\n" + script + "\n", { mode: 0o700 });
-    return path;
-  };
-  return { a, b, dir, origin, git, save, head, guard, opts, engine, hook };
-}
 
 test("同一卷重挂后设备号变化不影响新许可，换卷、换目录、换目标仍隔离", () => {
   const dir = { dev: 16777241n, ino: 123n, birthtimeNs: 456n };
@@ -164,7 +113,7 @@ test("停用、旧插件、未授权、目标变化、仓库锁、未保存、�
   git(a, "remote", "set-url", "origin", f.origin);
   const lock = join(a, ".git/index.lock");
   writeFileSync(lock, "其他进程");
-  expect((await engine.run(key)).state).toBe("abnormal");
+  expect((await engine.run(key)).state).toBe("locked");
   expect(readFileSync(lock, "utf8")).toBe("其他进程");
   rmSync(lock);
   opts.editorsClean = async () => false;
@@ -490,7 +439,7 @@ for (const custom of [false, true]) {
 }
 
 
-async function conflict(f: ReturnType<typeof setup>) {
+async function conflict(f: Fixture) {
   const { a, b, engine, save } = f;
   const { key } = await engine.inspect();
   writeFileSync(join(a, "0.md"), "本机\n");
