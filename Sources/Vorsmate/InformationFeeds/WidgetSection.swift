@@ -1,5 +1,5 @@
 // [INPUT]: 本机绑定列表、可见状态及用户显式选择的 JSON 快照。
-// [OUTPUT]: 可独立排序和停用的摘要、原生详情与文件更新反馈。
+// [OUTPUT]: 可独立排序、停用和悬停的来源摘要、原生详情与文件更新反馈。
 // [POS]: 信息页唯一的自定义信息模块，不执行写入端的任何指令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import SwiftUI
@@ -52,6 +52,8 @@ struct WidgetSection: View {
                 ) {
                     if source.id == enabled.first?.id { menu }
                 }
+                // 一条来源的标题、操作和详情共用悬停状态，隔开外层插件的整块跟踪。
+                .panelIconHoverRegion()
             }
             if let feedback {
                 HStack {

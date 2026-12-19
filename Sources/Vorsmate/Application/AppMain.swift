@@ -1,5 +1,5 @@
 // [INPUT]: AppKit 生命周期、PanelView 按内容与实际视口校准的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
-// [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、遥控器和自动化交互保护、独立预览、按需图床、本机命令和只读 JSON 检查。
+// [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、遥控器和自动化交互保护、按首屏内容定高的独立预览、按需图床、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -140,7 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         installStandardMenus()
         let model = AppModel(previewOptions: previewOptions, development: DevelopmentBuild.enabled)
-        model.panelVisible = preview && !previewOptions.popover
         model.translation.onPrepareScreenshot = { [weak self] in
             self?.popover.performClose(nil)
         }
@@ -173,6 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.styleMask = [.titled, .closable, .miniaturizable]
             previewWindow = window
             window.setContentSize(initialPanelSize)
+            // 预览窗口就绪后才测量内容，避免初始尺寸覆盖已经提交的详情高度。
+            model.panelVisible = true
             window.center()
             window.makeKeyAndOrderFront(nil)
             // 打开面板时不自动聚焦第一个按钮；Tab 仍可进入正常键盘导航。

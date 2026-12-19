@@ -2,7 +2,7 @@
 
 > L2 | 父级: ../../AGENTS.md
 
-- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、按实际尺寸调整弹窗及预览窗口、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
+- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、按实际尺寸调整弹窗，独立预览在窗口就绪后测量首屏、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
 - ImageHost/：PhotoPanel.swift 注册「工具 → 图床」，处理本机配置、显式上传和补收。ImageHostCLI.swift 在主实例前分流 image-host，接收版本化请求、SVG 本地校验与本机设置命令。
 - Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制；遥控器 CLI 写入后让配套插件重新读盘。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
@@ -78,6 +78,6 @@
 - InformationFeeds/WeatherLandscape.swift 负责今日温标、观测地昼夜与天气插画。云雨雪使用合成图层，关闭面板、显示旧数据或减少动态效果时停用动画。
 - `InformationFeeds/WeatherMarketsView.swift` 展示天气、可取消的选城与三项行情（纳指100、BTC 和美元兑人民币），按顺序连接变化的报价样本，保留行情更新失败的收起态提示。
 - `InformationFeeds/GitHubContributionsView.swift` 收起时展示贡献总数和最近 14 周缩图，展开后按周显现整年日历，同步期间可展开等高占位，在热力图悬停时标出日期和次数，失败可原位重试。
-- InformationFeeds/WidgetSection.swift：自定义信息的本机来源管理、可见期间刷新、到期与错误提示、四种原生内容展示。
+- InformationFeeds/WidgetSection.swift：自定义信息的本机来源管理、逐来源图标悬停、可见期间刷新、到期与错误提示、四种原生内容展示。
 
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md

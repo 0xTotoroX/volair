@@ -1,5 +1,5 @@
 // [INPUT]: 内存绑定、可控日期与本机临时目录中的测试状态。
-// [OUTPUT]: 覆盖过期撤销、解析失败、恢复、绑定排序与窄面板展示。
+// [OUTPUT]: 覆盖过期撤销、解析失败、恢复、绑定排序、逐来源悬停与窄面板展示。
 // [POS]: 自定义信息的状态和原生组件验收，不依赖外部程序。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -48,6 +48,63 @@ struct WidgetSectionTests {
         try model.updateWidgetSources([])
         #expect(model.widgetSources.isEmpty)
         model.setPlugin(.widgets, enabled: false)
+    }
+
+    @Test("悬停只影响鼠标所在来源，跨行与离开后原图标复位")
+    func hoverPerSource() async throws {
+        _ = NSApplication.shared
+        var hidden = WidgetSource(path: "/tmp/hidden.json")
+        hidden.enabled = false
+        let sources = [WidgetSource(path: "/tmp/a.json"), hidden, WidgetSource(path: "/tmp/b.json")]
+        // 与主面板、固定面板一样保留外层跟踪。用未读取状态隔离文件和时间变化。
+        let root = WidgetSection(
+            sources: sources, visible: false, expanded: .constant(false), protectInteraction: { _ in }, save: { _ in }
+        )
+        .panelIconHoverRegion().frame(width: 360).background(.white)
+        .environment(\.colorScheme, .light)
+        let host = NSHostingController(rootView: root)
+        host.sizingOptions = []
+        let window = NSWindow(contentViewController: host)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = host.view
+        window.setContentSize(host.sizeThatFits(in: .init(width: 360, height: 480)))
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(140))
+        let size = view.bounds.size
+        try #require(size.width == 360 && size.height > 60)
+        func trackers(_ node: NSView) -> [IconTrackingView] {
+            if let item = node as? IconTrackingView { return [item] }
+            return node.subviews.flatMap(trackers)
+        }
+        func move(to point: NSPoint) {
+            for tracker in trackers(view) {
+                #expect(tracker.hitTest(.zero) == nil)
+                tracker.hover?(tracker.bounds.contains(tracker.convert(point, from: view)))
+            }
+        }
+        func icons() async throws -> [Data] {
+            try await Task.sleep(for: .milliseconds(100))
+            view.layoutSubtreeIfNeeded()
+            return try (0...1).map { index in
+                let rect = NSRect(x: 0, y: CGFloat(index) * size.height / 2, width: 46, height: size.height / 2)
+                let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: rect))
+                view.cacheDisplay(in: rect, to: bitmap)
+                return Data(bytes: try #require(bitmap.bitmapData), count: bitmap.bytesPerRow * bitmap.pixelsHigh)
+            }
+        }
+        let idle = try await icons()
+        move(to: NSPoint(x: 330, y: size.height * 0.25))
+        let first = try await icons()
+        #expect(first[0] != idle[0])
+        #expect(first[1] == idle[1])
+        move(to: NSPoint(x: 40, y: size.height * 0.75))
+        let second = try await icons()
+        #expect(second[0] == idle[0])
+        #expect(second[1] != idle[1])
+        move(to: NSPoint(x: -10, y: -10))
+        #expect(try await icons() == idle)
+        #expect(view.bounds.size == size)
     }
 
     @Test func narrowLayout() throws {
