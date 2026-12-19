@@ -1,0 +1,268 @@
+// INPUT: 宿主提供的排版选项、取消信号和关闭回调，以及当前网页。
+// OUTPUT: 独立阅读视图及可订阅的正文和滚动区域。
+// POS: 浏览器 Air 阅读模式入口，供宿主独立打包和按需调用。
+// PROTOCOL: 用户关闭交回宿主。取消时同步撤回共享区域、视图、监听和焦点。
+
+import {
+  activeElement, closeButton, installStyle, publishReadingRegion,
+} from "../../shared/reading"
+import { extractArticle } from "./extract"
+
+export type ReaderOptions = {
+  font: string
+  fontSize: number
+  lineHeight: number
+  width: number
+  theme: "system" | "light" | "dark" | "paper"
+}
+
+const style = `
+:host { all: initial !important; }
+dialog {
+  --surface: #f8f9fb;
+  --foreground: #22252b;
+  --secondary: #525b69;
+  --line: #dce1e8;
+  --tint: #ecf0f5;
+  --link: #1d57a3;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  max-inline-size: none;
+  max-block-size: none;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--foreground);
+  color-scheme: light;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+dialog::backdrop { background: var(--surface); }
+dialog[data-theme="paper"] {
+  --surface: #f7f1e4;
+  --foreground: #352d22;
+  --secondary: #685c4a;
+  --line: #dbd0bd;
+  --tint: #efe6d5;
+  --link: #80501e;
+}
+dialog[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1b1e24;
+  --foreground: #e5e9ef;
+  --secondary: #aab2c0;
+  --line: #3c434f;
+  --tint: #262b34;
+  --link: #a8c9ff;
+}
+@media (prefers-color-scheme: dark) {
+  dialog[data-theme="system"] {
+    color-scheme: dark;
+    --surface: #1b1e24;
+    --foreground: #e5e9ef;
+    --secondary: #aab2c0;
+    --line: #3c434f;
+    --tint: #262b34;
+    --link: #a8c9ff;
+  }
+}
+header {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 52px;
+  padding-inline: clamp(16px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-block-end: 1px solid var(--line);
+  color: var(--secondary);
+}
+.close {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--secondary);
+  font: 25px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.close:hover { background: var(--tint); color: var(--foreground); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.scroll {
+  position: absolute;
+  inset: 52px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block-start: 24px;
+}
+article {
+  box-sizing: content-box;
+  max-inline-size: var(--measure);
+  margin-inline: auto;
+  padding: clamp(28px, 6vw, 84px) clamp(18px, 5vw, 60px) 18vh;
+  font: var(--size)/var(--leading) var(--font);
+  overflow-wrap: anywhere;
+}
+article h1, article h2, article h3, article h4, article h5, article h6 {
+  margin: 1.65em 0 .5em;
+  line-height: 1.26;
+  font-weight: 680;
+}
+article > h1 { margin: 0 0 .85em; font-size: clamp(1.65em, 4.2vw, 2.35em); }
+h2 { font-size: 1.5em; }
+h3 { font-size: 1.25em; }
+h4, h5, h6 { font-size: 1.05em; }
+p, ul, ol, dl, pre, figure, blockquote, .table { margin: 0 0 1.2em; }
+li + li { margin-block-start: .23em; }
+li :is(ul, ol, p) { margin-block-end: .35em; }
+figcaption { color: var(--secondary); font-size: .88em; }
+.image { max-inline-size: 100%; block-size: auto; vertical-align: middle; }
+blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 1em; color: var(--secondary); }
+a[href] { color: var(--link); text-decoration-thickness: .06em; text-underline-offset: .18em; }
+pre, code, kbd, samp { font-family: ui-monospace, monospace; font-size: .88em; }
+pre { padding: .85em 1em; overflow: auto; border-radius: 10px; background: var(--tint); }
+pre code { font-size: inherit; }
+:not(pre) > code { background: var(--tint); border-radius: 4px; padding-inline: .2em; }
+hr { border: 0; border-block-start: 1px solid var(--line); margin: 2em 0; }
+.table { overflow: auto; }
+table { border-collapse: collapse; text-align: start; font-size: .91em; }
+th, td { border: 1px solid var(--line); padding: .4em .7em; }
+th { background: var(--tint); text-align: start; }
+summary { cursor: pointer; }
+.companion { display: contents; }
+@media (min-width: 800px) {
+  dialog:has(.companion > *) .scroll { inset-inline-end: 314px; }
+}
+@media (width < 800px) {
+  dialog:modal {
+    display: grid;
+    grid-template-rows: 52px minmax(0, 1fr) auto;
+  }
+  header, .scroll { position: static; }
+  .companion:has(> *) { display: block; padding: 6px 10px 10px; }
+}
+`
+
+function range(value: number, low: number, high: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : fallback
+}
+
+function fontFamily(font: string): string {
+  if (!font || font === "system" || /[\u0000-\u001f\u007f]/.test(font)) return "system-ui, sans-serif"
+  const name = font.replace(/["\\]/g, character => `\\${character}`)
+  return `"${name}", system-ui, sans-serif`
+}
+
+export function openReader(options: ReaderOptions, signal: AbortSignal, close: () => void): void {
+  if (signal.aborted) return
+  if (document.querySelector("[data-air-reader]")) throw new Error("阅读模式已打开")
+  const { title, content, anchors, localLinks } = extractArticle()
+  const previousFocus = activeElement()
+  const pagePosition = { left: window.scrollX, top: window.scrollY }
+  const host = document.createElement("div")
+  host.dataset.airReader = ""
+  const shadow = host.attachShadow({ mode: "open" })
+  installStyle(shadow, style)
+
+  const dialog = document.createElement("dialog")
+  dialog.dataset.theme = options.theme
+  dialog.dir = "ltr"
+  dialog.setAttribute("aria-labelledby", "air-reader-title")
+  dialog.style.setProperty("--font", fontFamily(options.font))
+  dialog.style.setProperty("--size", `${range(options.fontSize, 14, 30, 18)}px`)
+  dialog.style.setProperty("--leading", String(range(options.lineHeight, 1.4, 2.2, 1.75)))
+  dialog.style.setProperty("--measure", `${range(options.width, 520, 960, 720)}px`)
+
+  const header = document.createElement("header")
+  const label = document.createElement("span")
+  label.textContent = "阅读模式"
+  const dismiss = closeButton("关闭阅读模式")
+  header.append(label, dismiss)
+
+  const scroller = document.createElement("div")
+  scroller.className = "scroll"
+  scroller.tabIndex = 0
+  scroller.setAttribute("aria-label", "阅读正文")
+  const article = document.createElement("article")
+  const heading = document.createElement("h1")
+  heading.id = "air-reader-title"
+  heading.textContent = title
+  for (const [id, anchor] of anchors) {
+    if (anchor.hasAttribute("data-air-article-title")) {
+      anchors.set(id, heading)
+      anchor.remove()
+    }
+  }
+  if (content.dir) article.dir = content.dir
+  if (content.lang) article.lang = content.lang
+  article.append(heading, content)
+  scroller.append(article)
+
+  const companion = document.createElement("div")
+  companion.className = "companion"
+  dialog.append(header, scroller, companion)
+  shadow.append(dialog)
+
+  dismiss.addEventListener("click", close, { signal })
+  dialog.addEventListener("cancel", event => {
+    event.preventDefault()
+    close()
+  }, { signal })
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented ||
+        event.composedPath().includes(companion)) return
+    event.preventDefault()
+    event.stopPropagation()
+    close()
+  }, { signal })
+  content.addEventListener("click", event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey || !(event.target instanceof Element)) return
+    const link = event.target.closest("a")
+    if (!link) return
+    const hash = localLinks.get(link)
+    if (!hash) return
+    let target = anchors.get(hash)
+    if (!target) {
+      try { target = anchors.get(decodeURIComponent(hash)) } catch { return }
+    }
+    if (!target) return
+    event.preventDefault()
+    target.scrollIntoView({ block: "start", behavior: "instant" })
+  }, { signal })
+
+  let withdraw: (() => void) | undefined
+  const remove = () => {
+    withdraw?.()
+    dialog.close()
+    host.remove()
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
+    if (window.scrollX !== pagePosition.left || window.scrollY !== pagePosition.top) {
+      window.scrollTo({ ...pagePosition, behavior: "instant" })
+    }
+  }
+  try {
+    document.documentElement.append(host)
+    dialog.showModal()
+    scroller.focus({ preventScroll: true })
+    signal.addEventListener("abort", remove, { once: true })
+    withdraw = publishReadingRegion({ content: article, scroller, companion })
+  } catch {
+    signal.removeEventListener("abort", remove)
+    remove()
+    throw new Error("无法打开阅读模式")
+  }
+}
