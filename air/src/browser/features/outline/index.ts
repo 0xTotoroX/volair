@@ -28,46 +28,40 @@ const style = `
   direction: ltr !important;
 }
 nav {
-  --panel: #f8f9fb;
+  --panel: #fffeff;
   --ink: #282d35;
   --muted: #566170;
   --line-color: #dce1e8;
-  --hover: #ecf0f5;
-  --current: #e4efff;
   --accent: #1d57a3;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   max-block-size: min(680px, calc(100dvh - 80px));
   border: 1px solid var(--line-color);
-  border-radius: 14px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--panel);
   color: var(--ink);
   color-scheme: light;
-  box-shadow: 0 12px 38px #172a4429;
   font: 14px/1.45 system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   nav {
-    --panel: #22262e;
+    --panel: #1f1f20;
     --ink: #e5e9ef;
     --muted: #b4bbca;
     --line-color: #404754;
-    --hover: #2c3440;
-    --current: #30435e;
     --accent: #b0ceff;
     color-scheme: dark;
-    box-shadow: 0 12px 38px #0006;
   }
 }
 :host([data-reading]) nav {
-  --panel: var(--surface);
+  --panel: transparent;
+  border: 0;
+  border-radius: 0;
   --ink: var(--foreground);
   --muted: var(--secondary);
   --line-color: var(--line);
-  --hover: var(--tint);
-  --current: color-mix(in srgb, var(--link) 13%, var(--surface));
   --accent: var(--link);
   color-scheme: inherit;
 }
@@ -77,20 +71,26 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 8px 3px 14px;
-  border-block-end: 1px solid var(--line-color);
+  padding: 4px 10px 0 18px;
+  color: var(--muted);
 }
-strong { font-size: 15px; font-weight: 650; }
+strong { font-size: 14px; font-weight: 500; letter-spacing: .04em; }
+:host([data-reading]) header { padding-inline-start: 10px; }
+:host([data-reading]) .scroller { padding-inline: 0 8px; }
+@media (min-width: 800px) {
+  :host([data-reading]) { inset-block-start: calc(42px + clamp(28px, 6vw, 84px)) !important; }
+  :host([data-reading]) nav { max-block-size: min(720px, calc(100dvh - 154px)); }
+}
 button {
   appearance: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: 4px;
   background: transparent;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
-button:hover { background: var(--hover); }
+button:hover { color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .close {
   flex: 0 0 36px;
@@ -105,11 +105,11 @@ ol { list-style: none; margin: 0; padding: 0; }
 .row {
   display: flex;
   align-items: start;
-  padding-inline-start: calc(var(--depth) * 12px);
+  padding-inline-start: calc(var(--depth) * 15px);
   margin-block: 1px;
 }
 .fold, .space {
-  flex: 0 0 28px;
+  flex: 0 0 20px;
   block-size: 32px;
   padding: 0;
   color: var(--muted);
@@ -121,15 +121,14 @@ ol { list-style: none; margin: 0; padding: 0; }
   flex: 1;
   min-inline-size: 0;
   min-block-size: 32px;
-  padding: 6px 8px;
+  padding: 6px 6px;
+  color: var(--muted);
   text-align: start;
   overflow-wrap: anywhere;
 }
 .jump[aria-current] {
-  box-shadow: inset 2px 0 var(--accent);
-  background: var(--current);
-  color: var(--accent);
-  font-weight: 650;
+  color: var(--ink);
+  font-weight: 680;
 }
 .empty { color: var(--muted); margin: 8px 10px 10px; }
 @media (width < 800px) {
@@ -138,6 +137,7 @@ ol { list-style: none; margin: 0; padding: 0; }
     inline-size: auto !important;
   }
   :host([data-reading]) { display: block !important; position: static !important; }
+  :host([data-reading]) nav { border-block-start: 1px solid var(--line-color); }
   nav { max-block-size: min(calc(40dvh - 16px), 314px); }
 }
 `
@@ -413,7 +413,7 @@ export function openOutline(signal: AbortSignal, close: () => void): void {
     window.addEventListener("keydown", event => {
       if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return
       const path = event.composedPath()
-      if (!path.includes(host) && (region || path.some(node => node instanceof HTMLDialogElement && node.open))) return
+      if (!path.includes(host)) return
       event.preventDefault()
       event.stopImmediatePropagation()
       close()

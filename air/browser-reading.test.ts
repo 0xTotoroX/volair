@@ -5,7 +5,8 @@
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { spawn, type ChildProcess } from "node:child_process"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 type Reply = { id: number; error?: { message: string }; result: any }
@@ -96,9 +97,7 @@ async function bundle(entry: "reader" | "outline"): Promise<string> {
 }
 
 beforeAll(async () => {
-  const directory = join(import.meta.dir, "tests/browser")
-  await mkdir(directory, { recursive: true })
-  folder = await mkdtemp(join(directory, "reading-"))
+  folder = await mkdtemp(join(tmpdir(), "air-reading-"))
   const bundles = await Promise.all([bundle("reader"), bundle("outline")])
   reader = bundles[0]
   outline = bundles[1]
@@ -158,8 +157,16 @@ afterAll(async () => {
   socket?.close()
   if (processHandle && processHandle.exitCode === null && processHandle.pid) {
     const ended = new Promise<void>(resolve => processHandle!.once("exit", () => resolve()))
-    processHandle.kill()
-    await ended
+    const child = processHandle
+    const limit = setTimeout(() => {
+      if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL")
+    }, 4000)
+    try {
+      child.kill()
+      await ended
+    } finally {
+      clearTimeout(limit)
+    }
   }
   server?.stop(true)
   if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 })
@@ -232,7 +239,7 @@ test("阅读模式安全重建可见正文，应用设置并独立恢复原页",
   `)
   expect(initial).toEqual({
     dialog: true, title: "山间步道笔记", headings: ["路线", "渡河", "返程"],
-    style: ['"LXGW Neo ZhiSong Screen", system-ui, sans-serif', "20px", "37px", "810px", "rgb(247, 241, 228)"],
+    style: ['"LXGW Neo ZhiSong Screen", "Songti SC", SimSun, serif', "20px", "37px", "810px", "rgb(247, 241, 228)"],
     dangerous: false, unsafeLink: false, safeLink: "/more", image: "步道图", images: 1, sources: 0, alt: true,
     colSpan: 2, list: 3, code: "const elevation = 250;\n  return elevation;", outline: false,
   })
@@ -310,10 +317,14 @@ test("分开打包后双向衔接，两个关闭顺序各自保留另一视图",
     button.click()
     ;[root.querySelector("strong").textContent, activeRow(),
       readerRoot().querySelector(".scroll").scrollTop > 0, window.scrollY,
+      getComputedStyle(readerRoot().querySelector("dialog")).backgroundColor,
       getComputedStyle(root.querySelector("nav")).backgroundColor,
+      getComputedStyle(root.querySelector("nav")).boxShadow,
+      getComputedStyle(button).boxShadow, getComputedStyle(button).backgroundColor,
       readerRoot().querySelector(".scroll").getBoundingClientRect().right <
         root.querySelector("nav").getBoundingClientRect().left]
-  `)).toEqual(["正文大纲", "渡河", true, 0, "rgb(27, 30, 36)", true])
+  `)).toEqual(["正文大纲", "渡河", true, 0, "rgb(31, 31, 32)",
+    "rgba(0, 0, 0, 0)", "none", "none", "rgba(0, 0, 0, 0)", true])
   expect(await evaluate(`
     escape(readerRoot().querySelector(".scroll"))
     ;[Boolean(readerRoot()), rows(), outlineRoot().querySelector("strong").textContent]

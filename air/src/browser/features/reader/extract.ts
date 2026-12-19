@@ -8,7 +8,7 @@ import { headingLevel, headingSelector, peripheralContent, visible } from "../..
 const landmarks = "article,main,[role~='main'],[role~='article']"
 const noise = [
   peripheralContent, "script", "style", "noscript", "template", "iframe", "object", "embed", "svg", "math",
-  "button", "input", "select", "textarea", "audio", "video", "canvas", "menu", "[contenteditable='true']",
+  "button", "input", "select", "textarea", "audio", "video", "canvas", "menu", "[contenteditable]:not([contenteditable='false'])", "[role~='textbox']",
   "[hidden]", "[aria-hidden='true']", "[inert]", "[role~='button']", "[role~='menu']", "[role~='toolbar']",
 ].join(",")
 const noiseName = /(?:^|[\s_-])(?:advert(?:isement)?s?|ads|breadcrumb[s]?|comments?|newsletter|related|share|social)(?:$|[\s_-])/i

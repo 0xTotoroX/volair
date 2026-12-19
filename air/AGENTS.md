@@ -6,7 +6,13 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `build.mjs` | 用 Bun 输出两个独立的宿主入口与清单 |
+| `build.mjs`、`browser-package.mjs`、`install.mjs` | 两个宿主独立构建。按浏览器功能目录选择入口，构建和升级使用同一份文件清单，保留私人收藏与扩展身份 |
+| [浏览器工具](README.md#网页工具) · `src/browser/core/` | settings.ts 管理逐项配置和写入锁，shortcuts.ts 处理键码与输入保护，sites.ts 管理授权。dispatch.ts 只操作已核对的标签和文档，page.ts 在隔离环境控制每个功能的挂载、取消和清理 |
+| `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
+| `src/browser/popup/`、`options/`、`ui/` | 工具栏、独立设置、图标和控件。保留原首页，功能开关与当前页面是否在使用分开 |
+| `src/browser/features/reader/`、`outline/`、`shared/reading.ts` | 本地识别正文、按允许的节点重建内容、排版与大纲切换。大纲只订阅当前阅读区域，也可单独用于普通网页 |
+| `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 按操作寻找当前视频，分别调整倍速、使用原生画中画。图片悬停与取消由 `features/image-preview/` 独立负责 |
+| `browser-*.test.ts`、`tests/browser/` | 配置与权限、独立构建、收藏保护、阅读与大纲、视频选择、工具栏和实际文档的隔离验收 |
 | `src/ext-entry.ts`、`src/site-launcher.ts`、`src/site-search.ts` | 新标签页复用、只读首页、搜索与编辑切换 |
 | `src/site-layout.ts`、`src/launcher.css` | 浏览、编辑和拖动预览共用分组、网站、首组布局及响应式列数 |
 | `src/site-editor.ts`、`src/site-edit.ts`、`src/group-order.ts` | 在编辑草稿中交换分组和移动网站，处理撤销、键盘排序、网址校验、导出和旧分组顺序键 |
@@ -44,4 +50,4 @@
 | `obsidian.test.ts`、`migration.test.ts`、`image-size.test.ts`、`selection-tools.test.ts` | 独立启停、资源清理、失败回退、并发保存、标签复用、迁移、命令目标、图片缩放与选区浮层回归测试 |
 | `migration/obsidian.mjs`、`install.mjs` | 迁移笔记库设置、工作区与已知命令快捷键，写入前备份并保留恢复入口 |
 
-个人收藏、配对凭据、笔记库和测试宿主用户目录只留在本机。发布包只分发源文件列出的默认网址。修改宿主配置或迁移契约时核对本页及 [安装说明](README.md)。
+网页工具之间禁止直接导入业务实现，只有入口负责装配。共享能力不得反向依赖具体功能。个人收藏、配对凭据、笔记库和测试宿主用户目录只留在本机。发布包只分发源文件列出的默认网址。修改宿主配置或迁移契约时核对本页及 [安装说明](README.md)。

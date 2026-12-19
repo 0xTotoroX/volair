@@ -19,10 +19,10 @@ export type ReaderOptions = {
 const style = `
 :host { all: initial !important; }
 dialog {
-  --surface: #f8f9fb;
-  --foreground: #22252b;
-  --secondary: #525b69;
-  --line: #dce1e8;
+  --surface: #fffeff;
+  --foreground: #242423;
+  --secondary: #676765;
+  --line: #e2e2df;
   --tint: #ecf0f5;
   --link: #1d57a3;
   box-sizing: border-box;
@@ -52,20 +52,20 @@ dialog[data-theme="paper"] {
 }
 dialog[data-theme="dark"] {
   color-scheme: dark;
-  --surface: #1b1e24;
-  --foreground: #e5e9ef;
-  --secondary: #aab2c0;
-  --line: #3c434f;
+  --surface: #1f1f20;
+  --foreground: #efefec;
+  --secondary: #b3b3af;
+  --line: #404040;
   --tint: #262b34;
   --link: #a8c9ff;
 }
 @media (prefers-color-scheme: dark) {
   dialog[data-theme="system"] {
     color-scheme: dark;
-    --surface: #1b1e24;
-    --foreground: #e5e9ef;
-    --secondary: #aab2c0;
-    --line: #3c434f;
+    --surface: #1f1f20;
+    --foreground: #efefec;
+    --secondary: #b3b3af;
+    --line: #404040;
     --tint: #262b34;
     --link: #a8c9ff;
   }
@@ -79,7 +79,7 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-block-end: 1px solid var(--line);
+  font-size: 14px;
   color: var(--secondary);
 }
 .close {
@@ -98,6 +98,8 @@ header {
 }
 .close:hover { background: var(--tint); color: var(--foreground); }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.scroll:focus-visible { outline: none; }
+header:has(+ .scroll:focus-visible) { color: var(--foreground); }
 .scroll {
   position: absolute;
   inset: 52px 0 0;
@@ -117,9 +119,9 @@ article {
 article h1, article h2, article h3, article h4, article h5, article h6 {
   margin: 1.65em 0 .5em;
   line-height: 1.26;
-  font-weight: 680;
+  font-weight: 600;
 }
-article > h1 { margin: 0 0 .85em; font-size: clamp(1.65em, 4.2vw, 2.35em); }
+article > h1 { margin: 0 0 .85em; font-size: clamp(1.55em, 3.7vw, 2em); }
 h2 { font-size: 1.5em; }
 h3 { font-size: 1.25em; }
 h4, h5, h6 { font-size: 1.05em; }
@@ -160,11 +162,13 @@ function range(value: number, low: number, high: number, fallback: number): numb
 
 function fontFamily(font: string): string {
   if (!font || font === "system" || /[\u0000-\u001f\u007f]/.test(font)) return "system-ui, sans-serif"
+  if (font === "serif" || font === "sans-serif") return font
+  if (font === "LXGW Neo ZhiSong Screen") return '"LXGW Neo ZhiSong Screen", "Songti SC", "SimSun", serif'
   const name = font.replace(/["\\]/g, character => `\\${character}`)
   return `"${name}", system-ui, sans-serif`
 }
 
-export function openReader(options: ReaderOptions, signal: AbortSignal, close: () => void): void {
+export function openReader(options: ReaderOptions, signal: AbortSignal, close: () => void) {
   if (signal.aborted) return
   if (document.querySelector("[data-air-reader]")) throw new Error("阅读模式已打开")
   const { title, content, anchors, localLinks } = extractArticle()
@@ -176,13 +180,16 @@ export function openReader(options: ReaderOptions, signal: AbortSignal, close: (
   installStyle(shadow, style)
 
   const dialog = document.createElement("dialog")
-  dialog.dataset.theme = options.theme
   dialog.dir = "ltr"
   dialog.setAttribute("aria-labelledby", "air-reader-title")
-  dialog.style.setProperty("--font", fontFamily(options.font))
-  dialog.style.setProperty("--size", `${range(options.fontSize, 14, 30, 18)}px`)
-  dialog.style.setProperty("--leading", String(range(options.lineHeight, 1.4, 2.2, 1.75)))
-  dialog.style.setProperty("--measure", `${range(options.width, 520, 960, 720)}px`)
+  function applyTypography(next: ReaderOptions) {
+    dialog.dataset.theme = next.theme
+    dialog.style.setProperty("--font", fontFamily(next.font))
+    dialog.style.setProperty("--size", `${range(next.fontSize, 14, 30, 18)}px`)
+    dialog.style.setProperty("--leading", String(range(next.lineHeight, 1.4, 2.2, 1.75)))
+    dialog.style.setProperty("--measure", `${range(next.width, 520, 960, 720)}px`)
+  }
+  applyTypography(options)
 
   const header = document.createElement("header")
   const label = document.createElement("span")
@@ -260,6 +267,13 @@ export function openReader(options: ReaderOptions, signal: AbortSignal, close: (
     scroller.focus({ preventScroll: true })
     signal.addEventListener("abort", remove, { once: true })
     withdraw = publishReadingRegion({ content: article, scroller, companion })
+    // 只更新当前视图，保留大纲折叠、焦点和阅读位置。
+    return (next: ReaderOptions) => {
+      const height = scroller.scrollHeight - scroller.clientHeight
+      const position = height > 0 ? scroller.scrollTop / height : 0
+      applyTypography(next)
+      scroller.scrollTop = position * Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    }
   } catch {
     signal.removeEventListener("abort", remove)
     remove()

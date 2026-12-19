@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { browserFiles, retiredScripts } from "./browser-package.mjs";
 import { NEW_PLUGIN, obsidianMigration } from "./migration/obsidian.mjs";
 
 const root = import.meta.dirname;
@@ -38,15 +39,20 @@ function checkCollection(books) {
 }
 
 function installBrowser(source, destination) {
-  const files = ["newtab.html", "newtab.js", "air.css", "manifest.json",
-    ...[16, 32, 48, 128].map(size => `icons/${size}.png`)];
-  const changes = packageFiles(source, destination, files);
+  const changes = packageFiles(source, destination, browserFiles);
   const collection = path.join(destination, "bookmarks.json");
   const existing = fs.existsSync(collection);
   const manifest = path.join(destination, "manifest.json");
   const installed = fs.existsSync(manifest) ? readJSON(manifest) : null;
   if (installed && installed.name !== "Air" && !refreshBrowser) {
     throw new Error("升级旧扩展需要 --upgrade，或在新目录安装");
+  }
+  if (installed?.name === "Air" && installed.background?.service_worker === "background.js"
+      && installed.action?.default_popup === "popup.html") {
+    for (const name of retiredScripts) {
+      const file = path.join(destination, name);
+      if (fs.lstatSync(file, { throwIfNoEntry:false })?.isFile()) changes.set(file, null);
+    }
   }
   if (existing) checkCollection(readJSON(collection));
   if (snapshotPath) {
@@ -105,7 +111,8 @@ function apply(changes, destination) {
     let written = 0;
     try {
       for (const [file, contents] of changes) {
-        write(file, contents, originals[written][2]);
+        if (contents === null) fs.unlinkSync(file);
+        else write(file, contents, originals[written][2]);
         written++;
       }
     } catch (error) {

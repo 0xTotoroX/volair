@@ -5,29 +5,18 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { browserManifest, browserScripts, browserStatic, featureIDs, icons, retiredScripts } from "./browser-package.mjs";
 
 const root = import.meta.dirname;
-const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icons/${size}.png`]));
 const targets = {
   browser: {
-    entry: "ext-entry.ts",
-    output: "newtab.js",
-    options: ["--target=browser", "--format=esm"],
-    files: { "newtab.html": "newtab.html", "launcher.css": "air.css", "default-bookmarks.json": "bookmarks.json" },
+    scripts: browserScripts,
+    files: { ...browserStatic, "default-bookmarks.json": "bookmarks.json" },
     assets: Object.values(icons),
-    manifest: {
-      manifest_version: 3,
-      name: "Air",
-      version: "1.0.0",
-      description: "按分组查找常用网站，一键打开。",
-      icons,
-      chrome_url_overrides: { newtab: "newtab.html" },
-      permissions: ["favicon"],
-    },
+    manifest: browserManifest,
   },
   obsidian: {
-    entry: "obsidian-plugin.ts",
-    output: "main.js",
+    scripts: { "main.js": "obsidian-plugin.ts" },
     options: ["--target=node", "--format=cjs", "--external=obsidian", "--external=electron", "--external=@electron/remote", "--external=@codemirror/view", "--external=@codemirror/state"],
     files: { "obsidian.css": "styles.css" },
     manifest: {
@@ -43,9 +32,15 @@ if (!Object.hasOwn(targets, name) || extra.length) throw new Error("用法：nod
 const target = targets[name];
 const output = path.join(root, "build", name);
 fs.mkdirSync(output, { recursive: true });
-execFileSync(process.env.AIR_BUN || "bun", [
-  "build", path.join(root, "src", target.entry), "--outfile", path.join(output, target.output), ...target.options, "--minify",
-], { stdio: "inherit" });
+for (const [file, entry] of Object.entries(target.scripts)) {
+  const options = target.options ?? [
+    "--target=browser", file === "newtab.js" ? "--format=esm" : "--format=iife",
+    "--define", "AIR_INCLUDED=" + JSON.stringify(featureIDs),
+  ];
+  execFileSync(process.env.AIR_BUN || "bun", [
+    "build", path.join(root, "src", entry), "--outfile", path.join(output, file), ...options, "--minify",
+  ], { stdio: "inherit" });
+}
 for (const [source, destination] of Object.entries(target.files)) {
   fs.copyFileSync(path.join(root, "src", source), path.join(output, destination));
 }
@@ -59,6 +54,9 @@ for (const asset of target.assets ?? []) {
   const destination = path.join(output, asset);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.copyFileSync(path.join(root, "assets", asset), destination);
+}
+if (name === "browser") {
+  for (const script of retiredScripts) fs.rmSync(path.join(output, script), { force: true });
 }
 fs.writeFileSync(path.join(output, "manifest.json"), JSON.stringify(target.manifest, null, 2) + "\n");
 console.log(output);
