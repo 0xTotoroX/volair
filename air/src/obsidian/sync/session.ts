@@ -1,7 +1,7 @@
 // [INPUT] 本机偏好、编辑事件与一次性同步引擎。
 // [OUTPUT] 待同步状态、停笔与最长等待时间、空闲检查和断线重试。
 // [POS] 每个功能生命周期一份，宿主负责事件与本机存储。
-// [PROTOCOL] 自动运行须有目标一致的本机许可。风险需人工复查，离线才退避。
+// [PROTOCOL] 自动运行须有目标一致的本机许可。升级旧许可不改变模式，不恢复已撤销的许可。
 import { Activity, networkFailure } from "./activity";
 import type { ConflictChoice, ConflictResult, ConflictSnapshot } from "./conflicts";
 import type { Report, SyncEngine } from "./engine";
@@ -114,7 +114,9 @@ export class Session {
     if (this.closed) return;
     this.busy = undefined;
     this.target = result.state === "ready" ? result : undefined;
-    this.report = result.key && this.permit && this.permit.key !== result.key ? { state: "approval" } : result;
+    const permit = this.permit;
+    this.report = result.key && permit && permit.key !== result.key && permit.key !== result.legacyKey
+      ? { state: "approval" } : result;
     if (version === this.version && this.report.state === "ready" && this.batch) this.count = result.count;
     this.update();
   }
@@ -150,7 +152,8 @@ export class Session {
     if (this.closed || this.busy || version !== this.version || !this.batch) return;
     const result = await this.engine.inspect(true);
     if (this.closed || this.busy || version !== this.version || !this.batch) return;
-    if (result.state === "ready" && result.key === this.permit?.key) {
+    const permit = this.permit;
+    if (result.state === "ready" && permit && (result.key === permit.key || result.legacyKey === permit.key)) {
       this.count = result.count;
       // 撤销编辑或远端合并引起的落盘通知。只有上次核对过的同一提交才可恢复原读数。
       if (result.count === 0 && result.head && result.head === this.verifiedHead && !this.report &&
@@ -259,6 +262,11 @@ export class Session {
     this.halted = false;
     const now = this.clock.now();
     if (result.state === "synced") {
+      const permit = this.permit;
+      if (permit && result.key && result.legacyKey === permit.key) {
+        try { this.local.write({ mode: permit.mode, key: result.key }); }
+        catch { /* 远端已核对，仍按保存的许可执行，下次成功时再升级。 */ }
+      }
       this.last = now;
       this.verifiedHead = result.head;
       this.failures = 0;
@@ -277,7 +285,7 @@ export class Session {
         // 空闲检查发现没有经过编辑器的本地修改。
         this.batch ??= { first: now, last: now };
         this.count = result.count;
-      } else if (["busy", "editing", "changed"].includes(result.state)) {
+      } else if (["busy", "editing", "changed", "volume"].includes(result.state)) {
         if (previous) this.batch = { first: previous.first, last: this.batch?.last ?? previous.last };
         this.retryAt = now + (result.state === "busy" ? 10_000 : minute);
       } else {

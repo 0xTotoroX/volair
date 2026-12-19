@@ -20,7 +20,7 @@
 | [sync/](sync.md) | Git 入口和状态页在 index.ts，icon.ts 统一设置、底栏、窗口和提醒的图标。session.ts 处理本机许可、编辑状态、空闲检查与重试，页面退出或停用时结束会话 |
 | `sync/git.ts`、`transport.ts` | 本机 Git 命令、单轮 SSH 连接复用、瞬时连接错误的有限读取重试。见 `sync-transport.test.ts` |
 | `sync/activity.ts`、`notices.ts` | 本次会话的近期结果、持续失败与超时提醒、状态恢复和停用清理。通知不包含文件名或正文 |
-| `sync/engine.ts`、`repository.ts`、`summary.ts` | 同库互斥、双向合并、临时索引与中文提交摘要、远端回读。见 `sync.test.ts`、`sync-session.test.ts` |
+| `sync/engine.ts`、`repository.ts`、`summary.ts` | 用 macOS 卷 UUID 与仓库目录身份核对目标，同库互斥、双向合并、临时索引与中文提交摘要、远端回读和旧许可升级。见 `sync.test.ts`、`sync-session.test.ts` |
 | `sync/conflicts.ts`、`merge.ts` | 普通 Markdown 冲突分块、原始合并校验与限定索引的合并提交，见 `sync.test.ts` |
 | `sync/choices.ts`、`conflict-view.ts` | 局部高亮、分段选择、内存草稿、整篇预览和确认入口，见 `merge-draft.test.ts`、`sync-session.test.ts` |
 | `src/obsidian/features.ts`、`src/obsidian/config.ts` | 功能注册与独立启停、命令和事件清理、按库串行写入配置 |

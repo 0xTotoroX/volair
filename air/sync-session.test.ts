@@ -57,6 +57,29 @@ test("本机授权和自动运行分离，重开保留暂停，撤销许可不�
   again.close();
 });
 
+test("暂时读不到卷标识会重试，旧回执不能恢复已撤销或已更换的许可", async () => {
+  const f = setup(), stable = "b".repeat(64);
+  f.local.write({ key, mode: "auto" });
+  const s = f.create();
+  try {
+    f.result({ state: "volume" });
+    await s.run(true);
+    expect(s.suspended).toBeFalse();
+    expect(s.next! - Date.now()).toBeWithin(59000, 60001);
+    f.result({ state: "synced", legacyKey: key, key: stable });
+    const pending = s.run(true);
+    f.local.write(null);
+    await pending;
+    expect(f.local.read()).toBeNull();
+    f.local.write({ key, mode: "manual" });
+    const second = s.run();
+    const replacement = { key: "c".repeat(64), mode: "paused" };
+    f.local.write(replacement);
+    await second;
+    expect(f.local.read()).toEqual(replacement);
+  } finally { s.close(); }
+});
+
 test("自动失败退避，冲突后不因编辑重试，手动核对成功后恢复", async () => {
   const f = setup();
   f.local.write({ key, mode: "auto" });

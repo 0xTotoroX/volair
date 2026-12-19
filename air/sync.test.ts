@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ownerRecord, VaultGuard } from "./src/obsidian/vault-guard";
 import { SyncEngine } from "./src/obsidian/sync/engine";
+import { targetKeys } from "./src/obsidian/sync/repository";
 import { Session } from "./src/obsidian/sync/session";
 import { renderConflict, type ConflictChoice } from "./src/obsidian/sync/conflicts";
 
@@ -61,6 +62,51 @@ function setup(dir: string) {
   };
   return { a, b, dir, origin, git, save, head, guard, opts, engine, hook };
 }
+
+test("同一卷重挂后设备号变化不影响新许可，换卷、换目录、换目标仍隔离", () => {
+  const dir = { dev: 16777241n, ino: 123n, birthtimeNs: 456n };
+  const keys = (stats = dir, volume = "volume-a", root = "/vault", branch = "refs/heads/main\n", remote = "/origin") =>
+    targetKeys(root, stats, branch, remote, volume);
+  const original = keys();
+  const remounted = keys({ ...dir, dev: 16777240n });
+  expect(remounted.legacyKey).not.toBe(original.legacyKey);
+  expect(remounted.key).toBe(original.key);
+  expect(original.key).not.toBe(original.legacyKey);
+  for (const changed of [keys(dir, "volume-b"), keys({ ...dir, ino: 124n }), keys({ ...dir, birthtimeNs: 457n }),
+    keys(dir, "volume-a", "/other"), keys(dir, "volume-a", "/vault", "other"),
+    keys(dir, "volume-a", "/vault", undefined, "/other")]) {
+    expect(changed.key).not.toBe(original.key);
+  }
+});
+
+test("只升级精确匹配并已回读远端的旧许可，暂停模式不变，替换同路径仓库后拒绝", () => fixture(async f => {
+  const { engine, a, b, origin, git, head } = f;
+  const { key, legacyKey } = await engine.inspect();
+  expect(legacyKey).toBeTruthy();
+  if (process.platform === "darwin") expect(key).not.toBe(legacyKey);
+  let stored: unknown = { key: legacyKey, mode: "paused" };
+  const session = new Session(engine, { read: () => stored, write: v => { stored = v; } }, () => {});
+  try {
+    await session.inspect();
+    expect(session.report?.state).toBe("ready");
+    renameSync(origin, origin + ".offline");
+    await session.run();
+    expect(session.report?.state).toBe("offline");
+    expect(stored).toEqual({ key: legacyKey, mode: "paused" });
+    renameSync(origin + ".offline", origin);
+    await session.run();
+    expect(session.report?.state).toBe("synced");
+    expect(stored).toEqual({ key, mode: "paused" });
+    const before = head();
+    renameSync(join(a, ".git"), join(f.dir, "old.git"));
+    renameSync(join(b, ".git"), join(a, ".git"));
+    writeFileSync(join(a, "0.md"), "待核对");
+    await session.run();
+    expect(session.report?.state).toBe("approval");
+    expect(git(a, "rev-parse", "HEAD")).toBe(before);
+    expect(head()).toBe(before);
+  } finally { session.close(); }
+}), 30000);
 
 test("断网仍先提交，重连遇到拒推，重试不重复提交并回查远端", () => fixture(async f => {
   const { engine, a, origin, git, head } = f;

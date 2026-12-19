@@ -1,19 +1,21 @@
-// [INPUT] 桌面库根路径、旧插件状态与独占执行权。
+// [INPUT] 桌面库根路径、macOS 卷 UUID、仓库目录身份与独占执行权。
 // [OUTPUT] 可授权的目标、干净索引检查及暂存副本。
 // [POS] 只接受单仓库 origin/main。临时索引与原索引放在同一卷。
 // [PROTOCOL] 外部暂存或异常状态一律停下，只清理本次创建的临时文件。
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync,
   renameSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { ownerRecord, ownerState } from "../vault-guard";
 import { changeSummary } from "./summary";
 import { git } from "./git";
 
 export type State = "ready" | "synced" | "busy" | "interrupted" | "legacy" | "other" | "repository"
-  | "approval" | "staged" | "abnormal" | "changed" | "editing" | "conflict"
+  | "approval" | "volume" | "staged" | "abnormal" | "changed" | "editing" | "conflict"
   | "offline" | "push" | "unverified" | "auth" | "stopped" | "failed";
 
 export class Stop extends Error {
@@ -22,6 +24,28 @@ export class Stop extends Error {
 
 function hash(value: string | Buffer) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+const execute = promisify(execFile);
+
+// macOS 重启后可能重新分配设备号。只用它查本次挂载，不把它写进新许可。
+async function volumeUUID(path: string) {
+  if (process.platform !== "darwin") return;
+  const options = { timeout: 5000, maxBuffer: 256 * 1024, encoding: "utf8" as const };
+  const device = (await execute("/usr/bin/stat", ["-f", "%Sd", path], options)).stdout.trim();
+  if (!/^disk\d+(?:s\d+)*$/.test(device)) return;
+  const { stdout } = await execute("/usr/sbin/diskutil", ["info", "-plist", device], options);
+  const uuid = /<key>VolumeUUID<\/key>\s*<string>([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})<\/string>/i.exec(stdout);
+  if (!uuid) throw new Stop("volume");
+  return uuid[1].toLowerCase();
+}
+
+export function targetKeys(root: string, dir: { dev: bigint; ino: bigint; birthtimeNs: bigint },
+  branch: string, remote: string, volume?: string) {
+  const legacyKey = hash(JSON.stringify([root, Number(dir.dev), Number(dir.ino), branch, remote]));
+  // 无本地磁盘标识的挂载仍严格按旧规则核对，不能把所有未知卷视为同一个卷。
+  const key = volume ? hash(JSON.stringify([root, volume, String(dir.ino), String(dir.birthtimeNs), branch, remote])) : legacyKey;
+  return { key, legacyKey };
 }
 
 // 竞争者只在共享 guard 内申请。活实例即使闲置也独占，正常卸载只释放自己的令牌。
@@ -69,6 +93,7 @@ export class Executor {
 
 export class Repository {
   readonly dir: string;
+  private volume?: { dev: bigint; ino: bigint; birthtimeNs: bigint; uuid?: string };
   constructor(readonly root: string) { this.dir = join(root, ".git"); }
 
   git(...args: string[]) { return git(this.root, args); }
@@ -76,8 +101,14 @@ export class Repository {
 
   async target() {
     try {
-      const dir = lstatSync(this.dir);
+      const dir = lstatSync(this.dir, { bigint: true });
       if (!dir.isDirectory() || !lstatSync(join(this.dir, "config")).isFile()) throw new Stop("repository");
+      // 同一会话会反复复核目标，只有挂载或目录身份不同才重新查询卷。
+      let volume = this.volume;
+      if (volume?.dev !== dir.dev || volume.ino !== dir.ino || volume.birthtimeNs !== dir.birthtimeNs) {
+        const uuid = await volumeUUID(this.dir).catch(() => { throw new Stop("volume"); });
+        volume = { dev: dir.dev, ino: dir.ino, birthtimeNs: dir.birthtimeNs, uuid };
+      }
       const top = (await this.git("rev-parse", "--show-toplevel")).replace(/\n$/, "");
       const branch = await this.git("symbolic-ref", "-q", "HEAD");
       const remote = (await this.git("remote", "get-url", "--all", "origin")).trim();
@@ -86,11 +117,17 @@ export class Repository {
           !remote || remote !== push || /[\r\n\0]/.test(remote) || !/^(?:ssh:\/\/|https:\/\/|file:\/\/|\/|[\w.-]+@[\w.-]+:)/.test(remote)) {
         throw new Stop("repository");
       }
-      const key = hash(JSON.stringify([this.root, dir.dev, dir.ino, branch, remote]));
+      const after = lstatSync(this.dir, { bigint: true });
+      if (dir.dev !== after.dev || dir.ino !== after.ino || dir.birthtimeNs !== after.birthtimeNs) throw new Stop("repository");
+      this.volume = volume;
+      const keys = targetKeys(this.root, dir, branch, remote, volume.uuid);
       // 只给用户看目标名称，不回传 URL、用户名或查询参数。
       const destination = remote.replace(/^[^/]*@/, "").replace(/^\w+:\/\/(?:[^/]*@)?/, "").split(/[?#]/)[0];
-      return { key, destination, ssh: /^(?:ssh:\/\/|[\w.-]+@)/.test(remote) };
-    } catch { throw new Stop("repository"); }
+      return { ...keys, destination, ssh: /^(?:ssh:\/\/|[\w.-]+@)/.test(remote) };
+    } catch (error) {
+      if (error instanceof Stop) throw error;
+      throw new Stop("repository");
+    }
   }
 
   checkLocks(allowMerge = false) {

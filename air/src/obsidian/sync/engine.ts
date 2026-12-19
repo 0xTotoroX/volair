@@ -1,5 +1,5 @@
 // [INPUT] 本机确认的目标指纹、库路径、宿主存盘检查、共享互斥与生命周期。
-// [OUTPUT] 无 Obsidian 依赖的只读检查与一次完整同步结果。
+// [OUTPUT] 只读检查与一次完整同步结果，成功回读后可升级完全匹配的旧许可。
 // [POS] 手动、启动、编辑、空闲与重试的唯一写入口。
 // [PROTOCOL] 所有写入均在 guard.run 内，失败不重置、不强推，不以本地跟踪引用冒充远端。
 import { realpathSync } from "node:fs";
@@ -24,6 +24,7 @@ type Options = {
 export type Report = {
   state: State;
   key?: string;
+  legacyKey?: string;
   destination?: string;
   count?: number;
   conflictNotes?: number;
@@ -119,8 +120,14 @@ export class SyncEngine {
         const target = await this.validate(key);
         this.owner.claim(this.repo.root, this.store);
         this.transport = new RemoteTransport(this.repo.root, target.ssh);
-        try { return await work(key); }
-        finally {
+        try {
+          const result = await work(key);
+          // 有合并现场时保留旧指纹对应的凭据，直到远端确认同步成功。
+          if (result.state === "synced" && key !== target.key) {
+            return { ...result, key: target.key, legacyKey: key };
+          }
+          return result;
+        } finally {
           await this.transport.close();
           this.transport = undefined;
         }
@@ -140,7 +147,7 @@ export class SyncEngine {
   private async validate(key: string) {
     this.active();
     const target = await this.repo.target();
-    if (target.key !== key) throw new Stop("approval");
+    if (target.key !== key && target.legacyKey !== key) throw new Stop("approval");
     this.active();
     return target;
   }
