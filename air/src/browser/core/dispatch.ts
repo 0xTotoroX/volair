@@ -11,6 +11,7 @@ export type Snapshot = {
   outline: boolean;
   "image-preview": boolean;
   keys: boolean;
+  panel: boolean;
   video?: VideoState & {documentId:string};
 };
 const notAccessible = "请在允许扩展访问的普通网页上使用";
@@ -30,7 +31,7 @@ export async function snapshot(tabId:number, media:boolean, sourceDocument?:stri
         const inspect = withVideo && (!onlyKeys || active?.keys);
         return {
           reader: !!active?.reader, outline: !!active?.outline,
-          "image-preview": !!active?.["image-preview"], keys: !!active?.keys,
+          "image-preview": !!active?.["image-preview"], keys: !!active?.keys, panel: !!active?.panel,
           video: !inspect ? null : badge ? host?.badgeVideo?.() : host?.video?.(),
         };
       },
@@ -45,8 +46,8 @@ export async function snapshot(tabId:number, media:boolean, sourceDocument?:stri
     }
     const main = frames.find(frame => frame.frameId === 0);
     if (!main?.documentId || !main.result) throw Error(notAccessible);
-    const {reader, outline, keys, "image-preview": image} = main.result;
-    const result: Snapshot = {documentId:main.documentId, reader, outline, keys, "image-preview":image};
+    const {reader, outline, keys, panel, "image-preview": image} = main.result;
+    const result: Snapshot = {documentId:main.documentId, reader, outline, keys, panel, "image-preview":image};
     for (const frame of frames) {
       const video = frame.result?.video;
       if (frame.documentId && video && video.score > (result.video?.score ?? 1)) {

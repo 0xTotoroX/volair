@@ -21,7 +21,7 @@ export const browserScripts = {
 };
 export const browserStatic = {
   "newtab.html": "newtab.html", "launcher.css": "air.css",
-  "browser/popup/index.html": "popup.html", "browser/options/index.html": "options.html",
+  "browser/options/index.html": "options.html",
   "browser/ui/tools.css": "tools.css",
 };
 export const browserFiles = [
@@ -30,7 +30,7 @@ export const browserFiles = [
 
 // 仅允许清理由本构建器负责的已退役文件，绝不根据目标目录内容猜测。
 export const retiredFiles = [...modules.map(id => id + ".js"), "keys.js", "hover.js", "video.js",
-  "edge.js", "trial.html", "trial.css", "trial.js", "coast.webm"]
+  "popup.html", "edge.js", "trial.html", "trial.css", "trial.js", "coast.webm"]
   .filter(name => !Object.hasOwn(browserScripts, name));
 
 // 浏览器最多预分配四组按键。图片预览仍可通过扩展快捷键页单独绑定。
@@ -42,7 +42,7 @@ export const browserManifest = {
   description: "在新标签页整理收藏，按需开启阅读、大纲、视频和图片工具。",
   icons,
   chrome_url_overrides: { newtab: "newtab.html" },
-  action: { default_popup: "popup.html", default_title: "Air · 网页工具", default_icon: icons },
+  action: { default_title: "Air · 网页工具", default_icon: icons },
   options_ui: { page: "options.html", open_in_tab: true },
   background: { service_worker: "background.js" },
   commands: Object.fromEntries(Object.entries(shortcuts).filter(([id]) => id === "_execute_action" || featureIDs.includes(id))

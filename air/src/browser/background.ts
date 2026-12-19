@@ -6,6 +6,7 @@ import { automatic, features, read, storageKey, type AutoID } from "./core/setti
 import { patterns, removeUnavailable } from "./core/sites";
 import { actions } from "./core/shortcuts";
 import { runCommand, snapshot } from "./core/dispatch";
+import { registerPanel } from "./popup/bridge";
 import { showRateIcon } from "./ui/rate-icon";
 
 const filenames = {speed:"keys.js", "image-preview":"hover.js"};
@@ -51,6 +52,8 @@ function reconcile(reload = false) {
   }).catch(() => false);
   return pending;
 }
+registerPanel(reconcile);
+
 // 旧版把左侧入口注册为持久脚本。只清理它自己的登记和开关。
 async function retireEdge() {
   const ids = ["air-edge"];
@@ -80,8 +83,9 @@ async function refreshIcon(tabId:number) {
     const state = await snapshot(tabId,true,undefined,true).catch(() => undefined);
     if (checking.get(tabId) !== ticket) return;
     await showRateIcon(tabId,state?.video?.rate);
-    if (state && checking.get(tabId) === ticket) {
-      void chrome.runtime.sendMessage({type:"air.videoState",tabId,state}).catch(() => {});
+    if (state?.panel && checking.get(tabId) === ticket) {
+      void chrome.tabs.sendMessage(tabId,{type:"air.videoState",video:state.video},
+        {documentId:state.documentId}).catch(() => {});
     }
   } finally {
     if (checking.get(tabId) === ticket) checking.delete(tabId);

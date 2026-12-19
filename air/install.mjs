@@ -48,7 +48,8 @@ function installBrowser(source, destination) {
     throw new Error("升级旧扩展需要 --upgrade，或在新目录安装");
   }
   if (installed?.name === "Air" && installed.background?.service_worker === "background.js"
-      && installed.action?.default_popup === "popup.html") {
+      && (installed.action?.default_popup === "popup.html" ||
+          (installed.commands?._execute_action && installed.options_ui?.page === "options.html"))) {
     for (const name of retiredFiles) {
       const file = path.join(destination, name);
       if (fs.lstatSync(file, { throwIfNoEntry:false })?.isFile()) changes.set(file, null);

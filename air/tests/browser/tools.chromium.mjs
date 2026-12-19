@@ -33,7 +33,7 @@ const video = '<!doctype html><title>Video</title><video src="/clip.webm" muted 
 const images = '<!doctype html><style>img{width:150px;height:90px}body{margin:60px}</style>' +
   '<a href="#original"><img src="/one.svg" alt="海岸"></a><img src="/two.svg" alt="岛屿">';
 const errors = [];
-let context, web, options, worker, base, popup;
+let context, web, options, worker, base;
 
 function monitor(page) {
   page.on("pageerror", err => errors.push(err.message));
@@ -56,38 +56,71 @@ async function until(predicate, name) {
   throw Error("未观察到 " + name);
 }
 
-async function targetWindow() {
-  return popup && !popup.isClosed() ? popup.locator("body").innerText().catch(() => "") : "";
+// 面板只在当前网页的隔离环境内可见。读取控件位置后使用浏览器鼠标，
+// 不给产品开放测试入口，也不从网页脚本模拟点击。
+async function panelItem(selector = ".panel") {
+  return worker.evaluate(async selector => {
+    const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    const [frame] = await chrome.scripting.executeScript({
+      target:{tabId:tab.id}, args:[selector],
+      func: selector => {
+        const reader = document.querySelector("[data-air-reader]")?.shadowRoot;
+        const parent = reader?.querySelector("dialog") ?? document;
+        const host = parent.querySelector("[data-air-panel]");
+        if (!host) return null;
+        const root = chrome.dom.openOrClosedShadowRoot(host);
+        const item = root?.querySelector(selector);
+        if (!item || !item.getClientRects().length) return null;
+        const style = getComputedStyle(item);
+        const rect = item.getBoundingClientRect();
+        return {text:item.innerText, pressed:item.getAttribute("aria-pressed"), disabled:item.disabled,
+          count:root.querySelectorAll(selector).length, x:rect.x+rect.width/2, y:rect.y+rect.height/2,
+          radius:[style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomRightRadius,style.borderBottomLeftRadius],
+          corners:[[rect.left+1,rect.top+1],[rect.right-1,rect.top+1],[rect.left+1,rect.bottom-1],[rect.right-1,rect.bottom-1]]
+            .map(([x,y])=>parent.getRootNode().elementFromPoint(x,y)===host)};
+      },
+    });
+    return frame.result;
+  },selector);
 }
-
+async function targetWindow() { return (await panelItem())?.text ?? ""; }
+async function waitPanel(selector) {
+  await until(async()=>!!await panelItem(selector),selector);
+}
 async function closePopup() {
-  if (popup && !popup.isClosed()) await popup.close();
+  if (!await panelItem()) return;
+  await web.keyboard.press("Escape");
+  await until(async()=>!await panelItem(),"收起面板");
 }
-
+async function triggerPopup() {
+  await worker.evaluate(async()=>{
+    const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:["popup.js"]});
+  });
+}
 async function openPopup() {
-  // 在独立空白测试页载入打包后的同一弹窗，不抢走正在操作的网页焦点。
-  await closePopup();
-  popup = await context.newPage();
   await web.bringToFront();
-  await popup.goto(base + "popup.html");
-  await popup.waitForSelector("#tools > *");
-  assert.deepEqual(await popup.evaluate(() => {
-    const style = getComputedStyle(document.body);
-    return [style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomRightRadius,style.borderBottomLeftRadius];
-  }),Array(4).fill("18px"));
+  await closePopup();
+  await triggerPopup();
+  await waitPanel("#tools > *");
+  const panel = await panelItem();
+  assert.equal(panel.count,1);
+  assert.deepEqual(panel.radius,Array(4).fill("20px"));
+  assert.deepEqual(panel.corners,Array(4).fill(false));
+  assert.equal(await panelItem(".shortcut, kbd"),null);
+  assert.doesNotMatch(panel.text,/⌃|⇧|⌥|⌘|Ctrl|Shift|Numpad/);
+  assert.equal(await web.evaluate(()=>document.querySelector("[data-air-panel]")?.shadowRoot ?? null),null);
 }
-
 async function clickPopup(selector) {
-  const btn = popup.locator(selector);
-  await btn.waitFor();
-  assert.equal(await btn.count(),1,selector + " · " + await targetWindow());
-  await btn.click();
+  await until(async()=>{ const item = await panelItem(selector); return item && !item.disabled; },selector);
+  const btn = await panelItem(selector);
+  assert.equal(btn.count,1,selector + " · " + await targetWindow());
+  await web.mouse.click(btn.x,btn.y);
 }
-
 async function toggle(id) {
   await openPopup();
   await clickPopup('[data-tool="'+id+'"]');
-  if (id !== "image-preview" && !popup.isClosed()) await popup.waitForEvent("close",{timeout:12500});
+  if (id !== "image-preview") await until(async()=>!await panelItem(),"工具执行后收起面板");
 }
 
 async function set(id, on) {
@@ -157,23 +190,23 @@ async function test() {
   assert.equal(await options.locator("input:checked").count(),0);
   await shot("settings",options);
   await openPopup();
-  assert.equal(await popup.getByRole("main",{name:"选择网页工具"}).count(),1);
-  if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-first.png")});
-  await popup.emulateMedia({colorScheme:"dark"});
-  if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-first-dark.png")});
-  assert.equal(await popup.getByRole("button",{name:"先试用"}).count(),0);
-  assert.equal(await popup.getByRole("button",{name:"完成选择"}).isVisible(),false);
-  const enable = popup.getByRole("switch",{name:"网页大纲"});
-  await enable.check();
-  const finish = popup.getByRole("button",{name:"完成选择"});
-  await finish.waitFor();
-  if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-selected.png")});
-  await finish.click();
-  await popup.getByRole("button",{name:"开启网页大纲"}).waitFor();
-  await popup.getByRole("button",{name:"选择工具"}).click();
-  await enable.uncheck();
-  await finish.waitFor({state:"hidden"});
-  await closePopup();
+  assert.ok(await panelItem('main[aria-label="选择网页工具"]'));
+  await shot("popup-first");
+  await web.emulateMedia({colorScheme:"dark"});
+  await shot("popup-first-dark");
+  assert.doesNotMatch(await targetWindow(),/先试用/);
+  assert.equal(await panelItem(".finish"),null);
+  await clickPopup('input[aria-label="网页大纲"]');
+  await waitPanel(".finish");
+  await shot("popup-selected");
+  await clickPopup(".finish");
+  await waitPanel('button[aria-label="开启网页大纲"]');
+  await clickPopup('button[aria-label="选择工具"]');
+  await clickPopup('input[aria-label="网页大纲"]');
+  await until(async()=>!await panelItem(".finish"),"关闭最后一个工具");
+  await triggerPopup();
+  await until(async()=>!await panelItem(),"再次激活同一面板应关闭");
+  await web.emulateMedia({colorScheme:"light"});
   for (const id of ["reader","outline","speed","pip","image-preview"]) await set(id,true);
   await shot("settings-enabled",options);
   await options.goto(base+"options.html#font");
@@ -253,10 +286,10 @@ async function test() {
   console.log("通过 · 50 次阅读与大纲开关未遗留界面或活动状态");
   await web.goto(origin+"/blank");
   await openPopup();
-  await popup.waitForSelector('[data-tool="reader"][aria-pressed]');
-  assert.equal(await popup.locator("footer").isVisible(),false);
-  assert.equal(await popup.getByText("本站自动运行").count(),0);
-  assert.equal(await popup.locator("#media .retry").count(),0);
+  await waitPanel('[data-tool="reader"][aria-pressed]');
+  assert.equal(await panelItem(".finish"),null);
+  assert.doesNotMatch(await targetWindow(),/本站自动运行/);
+  assert.equal(await panelItem("#media .retry"),null);
   await clickPopup('[data-tool="reader"]');
   await until(async()=> (await targetWindow())?.includes("未找到可阅读"),"提取失败提示");
   await closePopup();
@@ -266,14 +299,14 @@ async function test() {
   await web.keyboard.press("Numpad8");
   await rate(1);
   await openPopup();
-  await popup.waitForSelector('[data-action="increase"]');
-  if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video.png")});
-  await popup.emulateMedia({colorScheme:"dark"});
-  if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video-dark.png")});
+  await waitPanel('[data-action="increase"]');
+  await shot("popup-video");
+  await web.emulateMedia({colorScheme:"dark"});
+  await shot("popup-video-dark");
   await clickPopup('[data-action="2"]');
   await rate(2);
-  await popup.waitForSelector('[data-action="2"][aria-pressed="true"]');
-  assert.equal(await popup.locator('[data-action="reset"]').textContent(),"2×");
+  await waitPanel('[data-action="2"][aria-pressed="true"]');
+  assert.equal((await panelItem('[data-action="reset"]')).text,"2×");
   await clickPopup('[data-action="1"]');
   await rate(1);
   await clickPopup('[data-action="increase"]');
@@ -291,8 +324,8 @@ async function test() {
   await toggle("pip");
   await until(async()=>web.locator("video").evaluate(v=>v.getRootNode().pictureInPictureElement===v),"影子根画中画");
   await openPopup();
-  await popup.waitForSelector('[data-tool="pip"]');
-  assert.equal(await popup.locator('[data-tool="pip"]').getAttribute("aria-pressed"),"true");
+  await waitPanel('[data-tool="pip"]');
+  assert.equal((await panelItem('[data-tool="pip"]')).pressed,"true");
   await closePopup();
   await set("pip",false);
   await until(async()=>web.locator("video").evaluate(v=>!v.getRootNode().pictureInPictureElement),"关模块退出画中画");
@@ -368,7 +401,7 @@ async function test() {
   console.log("通过 · 按键监听同时尊重顶层网页和嵌入播放器的授权");
   await web.goto(origin+"/images");
   await toggle("image-preview");
-  await popup.waitForSelector('[data-tool="image-preview"][aria-pressed="true"]');
+  await waitPanel('[data-tool="image-preview"][aria-pressed="true"]');
   await closePopup();
   await web.locator("img").first().hover();
   await web.waitForSelector("[data-air-preview]");

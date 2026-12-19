@@ -11,7 +11,7 @@ export interface VideoState { score: number; rate: number; pip: boolean }
 type Run = (action: Command) => Promise<number | void>;
 export type PageTools = {
   commands: Partial<Record<FeatureID, Run>>;
-  active: Partial<Record<FeatureID | "keys", AbortController>>;
+  active: Partial<Record<FeatureID | "keys" | "panel", AbortController>>;
   video?: () => VideoState | null;
   badgeVideo?: () => VideoState | null;
   trackVideo?: (video:HTMLVideoElement) => void;
@@ -47,8 +47,15 @@ function lifetime(id: keyof PageTools["active"]): AbortController {
     if (page.active[id] === scope) delete page.active[id];
   }, {once:true});
   window.addEventListener("pagehide", stop, {once:true, signal:scope.signal});
-  if (id === "reader" || id === "outline" || id === "pip") watchHost(scope);
+  if (id === "reader" || id === "outline" || id === "pip" || id === "panel") watchHost(scope);
   return scope;
+}
+
+// 工具栏和激活快捷键共用一个开关。再次触发时只收起本页现有面板。
+export function togglePanel() {
+  const current = page.active.panel;
+  if (current) return current.abort();
+  return lifetime("panel");
 }
 
 function subscribe<K extends FeatureID>(id: K, scope: AbortController, changed: (settings: Settings[K]) => void) {

@@ -76,7 +76,7 @@ runOnLoad("keys", () => automaticKeys(({keys}, signal, stop) => {
   watchRate(signal);
   window.addEventListener("keydown", event => {
     if (!hostAvailable()) return stop();
-    if (!event.isTrusted || document.hidden) return;
+    if (!event.isTrusted || document.hidden || page.active.panel) return;
     const command = speedCommand(keys, event);
     if (!command) return;
     const target = findVideo();

@@ -11,15 +11,29 @@ import { execFileSync } from "node:child_process";
 import { allSites, applies, features, parse, readerDefaults, sitePattern } from "./src/browser/core/settings";
 import { combo, validKeys, speedKeys } from "./src/browser/core/shortcuts";
 import { sourceFor, placement } from "./src/browser/features/image-preview";
+import { panelPosition } from "./src/browser/popup/position";
 import { rateLabel } from "./src/browser/ui/rate-icon";
 import { browserFiles, browserManifest } from "./browser-package.mjs";
+
+test("面板贴近屏幕可见区域，处理窗口越界、缩放和窄屏", () => {
+  const full = {width:1302,height:900,top:0,left:0,viewWidth:1302,viewHeight:900,
+    clippedRight:0,clippedTop:0,clippedBottom:0};
+  expect(panelPosition(full,1)).toEqual({right:14,top:12,width:304,maxHeight:876});
+  expect(panelPosition({...full,clippedRight:205},1).right).toBe(219);
+  expect(panelPosition({...full,clippedRight:205},1.25).right).toBe(178);
+  const small = panelPosition({...full,viewWidth:260,viewHeight:272,left:100,top:18},1);
+  expect(small).toEqual({right:950,top:30,width:244,maxHeight:248});
+  const docked = panelPosition({...full,width:245,viewWidth:245,clippedRight:205},1);
+  expect(docked).toEqual({right:8,top:12,width:229,maxHeight:876});
+  expect(panelPosition({...full,clippedTop:100,clippedBottom:40},1).maxHeight).toBe(736);
+});
 
 test("工具栏只显示实际倍速，普通页面恢复原图标", () => {
   expect([undefined,0,Infinity,NaN,-1].map(rateLabel)).toEqual(["","","","",""]);
   expect([1,1.25,1.5,2.5,3.999999].map(rateLabel)).toEqual(["1","1.25","1.5","2.5","4"]);
 });
 
-test("打开 Air 使用浏览器原生弹窗，保留四个工具命令和遥控器", () => {
+test("图标和快捷键共用按需注入的圆角面板，保留四个工具命令和遥控器", () => {
   const commands = browserManifest.commands;
   expect(Object.keys(commands).sort()).toEqual(["_execute_action","image-preview","outline","pip","reader"]);
   for (const platform of ["mac","default"]) {
@@ -28,7 +42,10 @@ test("打开 Air 使用浏览器原生弹窗，保留四个工具命令和遥控
     expect(new Set(keys).size).toBe(4);
     expect(commands._execute_action.suggested_key[platform]).toBe(platform === "mac" ? "MacCtrl+Shift+A" : "Alt+Shift+A");
   }
-  expect(browserManifest.action.default_popup).toBe("popup.html");
+  expect(browserManifest.action).not.toHaveProperty("default_popup");
+  expect(browserFiles).toContain("popup.js");
+  expect(browserFiles).not.toContain("popup.html");
+  expect(browserManifest).not.toHaveProperty("web_accessible_resources");
   expect(speedKeys).toEqual({increase:"Numpad8",decrease:"Numpad2",reset:"Numpad5"});
 });
 
@@ -124,7 +141,7 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     for (const name of browserFiles) {
       assert.deepEqual(fs.readFileSync(path.join(target,name)),fs.readFileSync(path.join(output,name)));
     }
-    const obsolete = ["edge.js","trial.js","trial.css","trial.html","coast.webm"];
+    const obsolete = ["popup.html","edge.js","trial.js","trial.css","trial.html","coast.webm"];
     for (const name of obsolete) {
       expect(fs.existsSync(path.join(output,name))).toBe(false);
       fs.writeFileSync(path.join(target,name),"obsolete");
@@ -133,7 +150,7 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     const order = '["自定义"]';
     fs.writeFileSync(path.join(target,"bookmarks.json"),before);
     fs.writeFileSync(path.join(target,"group-order.json"),order);
-    fs.writeFileSync(manifest, JSON.stringify({...browserManifest,key:"fixture-identity"}));
+    fs.writeFileSync(manifest, JSON.stringify({...browserManifest,action:{...browserManifest.action,default_popup:"popup.html"},key:"fixture-identity"}));
     fs.writeFileSync(path.join(target,"options.js"),"old");
     run("install.mjs",target,"--upgrade");
     for (const name of obsolete) expect(fs.existsSync(path.join(target,name))).toBe(false);

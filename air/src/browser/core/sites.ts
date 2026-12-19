@@ -18,7 +18,7 @@ export async function syncPages(): Promise<void> {
 }
 
 export async function setScope(id:AutoID, enable:boolean, pattern?:string) {
-  // 浏览器弹窗会关闭工具栏，因此从选项页发起授权。先获授权再写开关。
+  // 只在独立设置页从当前用户操作发起授权，普通网页上的面板不申请权限。先获授权再写开关。
   if (enable && !await chrome.permissions.request({origins: pattern ? [pattern] : allSites})) {
     throw Error("未获得网站权限，设置未更改");
   }
