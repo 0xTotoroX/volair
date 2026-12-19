@@ -10,7 +10,6 @@
 | [浏览器工具](README.md#网页工具) · `src/browser/core/` | settings.ts 管理逐项配置和写入锁，shortcuts.ts 处理键码与输入保护，sites.ts 管理授权。dispatch.ts 只操作已核对的标签和文档，page.ts 在隔离环境控制每个功能的挂载、取消和清理 |
 | `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
 | `src/browser/popup/`、`options/`、`ui/` | 工具栏、独立设置、图标和控件。保留原首页，功能开关与当前页面是否在使用分开 |
-| `src/browser/trial/`、`assets/coast.webm` | 「先试用」页从扩展包加载真实模块和本地视频，仅读取排版及键位。临时启用仅限本扩展顶层试用文档。原始画面由 `assets/make-coast.cjs` 生成，不进入普通网页 |
 | `src/browser/features/reader/`、`outline/`、`shared/reading.ts` | 本地识别正文、按允许的节点重建内容、排版与大纲切换。大纲只订阅当前阅读区域，也可单独用于普通网页 |
 | `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 按操作寻找当前视频，分别调整倍速、使用原生画中画。图片悬停与取消由 `features/image-preview/` 独立负责 |
 | `browser-*.test.ts`、`tests/browser/` | 配置与权限、独立构建、收藏保护、阅读与大纲、视频选择、工具栏和实际文档的隔离验收 |

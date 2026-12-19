@@ -105,6 +105,11 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     for (const name of browserFiles) {
       assert.deepEqual(fs.readFileSync(path.join(target,name)),fs.readFileSync(path.join(output,name)));
     }
+    const obsolete = ["trial.js","trial.css","trial.html","coast.webm"];
+    for (const name of obsolete) {
+      expect(fs.existsSync(path.join(output,name))).toBe(false);
+      fs.writeFileSync(path.join(target,name),"obsolete");
+    }
     const before = JSON.stringify({lists:[{title:"自定义",items:[{name:"测试",url:"https://fixture.test/"}]}]});
     const order = '["自定义"]';
     fs.writeFileSync(path.join(target,"bookmarks.json"),before);
@@ -112,6 +117,7 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     fs.writeFileSync(manifest, JSON.stringify({...browserManifest,key:"fixture-identity"}));
     fs.writeFileSync(path.join(target,"options.js"),"old");
     run("install.mjs",target,"--upgrade");
+    for (const name of obsolete) expect(fs.existsSync(path.join(target,name))).toBe(false);
     expect(fs.readFileSync(path.join(target,"bookmarks.json"),"utf8")).toBe(before);
     expect(fs.readFileSync(path.join(target,"group-order.json"),"utf8")).toBe(order);
     expect(JSON.parse(fs.readFileSync(manifest,"utf8")).key).toBe("fixture-identity");

@@ -23,12 +23,6 @@ declare global {
 export const page = globalThis.__volairAir ??= {commands: {}, active: {}} as PageTools;
 export const stopped = () => Error("本页操作已取消");
 
-// 只允许本扩展的顶层试用页临时使用工具。普通网页不能通过路径、参数或消息开启试用。
-export function isTrialPage(): boolean {
-  return window === window.top && location.protocol === "chrome-extension:" &&
-    location.hostname === chrome.runtime?.id && location.pathname === "/trial.html";
-}
-
 export function hostAvailable(): boolean {
   try { return Boolean(chrome.runtime?.id); } catch { return false; }
 }
@@ -74,8 +68,7 @@ export function registerView<K extends View>(id: K, mount: Mount<K>) {
     if (page.active[id]) return;
     const scope = lifetime(id);
     const close = () => scope.abort();
-    const valid = (s: Settings[K]) => isTrialPage() ||
-      (s.enabled && (!auto || applies(s as Settings[AutoID], sitePattern(location.href))));
+    const valid = (s: Settings[K]) => s.enabled && (!auto || applies(s as Settings[AutoID], sitePattern(location.href)));
     try {
       let latest: Settings[K] | undefined;
       let refresh: void | Refresh<K>;
@@ -110,7 +103,6 @@ export function registerView<K extends View>(id: K, mount: Mount<K>) {
 
 // 跨域播放器本身获得授权还不够，顶层网站也必须允许自动快捷键。
 function keysAllowed(settings: Settings["speed"]) {
-  if (isTrialPage()) return true;
   if (!applies(settings, sitePattern(location.href))) return false;
   if (window === window.top) return true;
   const origins = location.ancestorOrigins;
@@ -150,7 +142,7 @@ export function markPicture(video: HTMLVideoElement) {
   page.active.pip?.abort();
   const scope = lifetime("pip");
   video.addEventListener("leavepictureinpicture", () => scope.abort(), {once:true, signal:scope.signal});
-  if (!isTrialPage()) subscribe("pip", scope, settings => { if (!settings.enabled) scope.abort(); });
+  subscribe("pip", scope, settings => { if (!settings.enabled) scope.abort(); });
   scope.signal.addEventListener("abort", () => {
     if ((video.getRootNode() as Document | ShadowRoot).pictureInPictureElement === video) {
       void document.exitPictureInPicture().catch(() => {});

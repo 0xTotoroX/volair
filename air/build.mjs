@@ -5,14 +5,14 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { browserAssets, browserManifest, browserScripts, browserStatic, featureIDs, retiredScripts } from "./browser-package.mjs";
+import { browserManifest, browserScripts, browserStatic, featureIDs, icons, retiredFiles } from "./browser-package.mjs";
 
 const root = import.meta.dirname;
 const targets = {
   browser: {
     scripts: browserScripts,
     files: { ...browserStatic, "default-bookmarks.json": "bookmarks.json" },
-    assets: browserAssets,
+    assets: Object.values(icons),
     manifest: browserManifest,
   },
   obsidian: {
@@ -56,7 +56,7 @@ for (const asset of target.assets ?? []) {
   fs.copyFileSync(path.join(root, "assets", asset), destination);
 }
 if (name === "browser") {
-  for (const script of retiredScripts) fs.rmSync(path.join(output, script), { force: true });
+  for (const script of retiredFiles) fs.rmSync(path.join(output, script), { force: true });
 }
 fs.writeFileSync(path.join(output, "manifest.json"), JSON.stringify(target.manifest, null, 2) + "\n");
 console.log(output);

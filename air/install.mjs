@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { browserFiles, retiredScripts } from "./browser-package.mjs";
+import { browserFiles, retiredFiles } from "./browser-package.mjs";
 import { NEW_PLUGIN, obsidianMigration } from "./migration/obsidian.mjs";
 
 const root = import.meta.dirname;
@@ -49,7 +49,7 @@ function installBrowser(source, destination) {
   }
   if (installed?.name === "Air" && installed.background?.service_worker === "background.js"
       && installed.action?.default_popup === "popup.html") {
-    for (const name of retiredScripts) {
+    for (const name of retiredFiles) {
       const file = path.join(destination, name);
       if (fs.lstatSync(file, { throwIfNoEntry:false })?.isFile()) changes.set(file, null);
     }

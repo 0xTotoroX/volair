@@ -75,6 +75,7 @@ async function openPopup() {
 
 async function clickPopup(selector) {
   const btn = popup.locator(selector);
+  await btn.waitFor();
   assert.equal(await btn.count(),1,selector + " · " + await targetWindow());
   await btn.click();
 }
@@ -147,79 +148,6 @@ async function setup() {
   console.log("已启动隔离扩展");
 }
 
-async function trial() {
-  // 通过工具栏实际的试用链接进入。保留一份原始配置，结束后逐项比较。
-  const snapshot = () => options.evaluate(async () => ({
-    settings:await chrome.storage.local.get(null),
-    scripts:await chrome.scripting.getRegisteredContentScripts(),
-    origins:(await chrome.permissions.getAll()).origins,
-  }));
-  const before = await snapshot();
-  const newTab = context.waitForEvent("page");
-  await popup.getByRole("button",{name:"先试用"}).click();
-  const demo = await newTab;
-  await demo.waitForURL(base + "trial.html");
-  await demo.bringToFront();
-  await demo.waitForSelector("#preview img");
-  await demo.waitForSelector('[data-action="increase"]');
-  await demo.waitForFunction(()=>document.querySelector("video").readyState >= 2);
-  assert.equal(await demo.evaluate(()=>performance.getEntriesByType("resource")
-    .some(entry=>entry.name.startsWith("http"))),false);
-  assert.equal(await demo.locator("#notice").isVisible(),false);
-  const readRate = async value => {
-    await demo.waitForFunction(rate => document.querySelector("#clip").playbackRate === rate &&
-      document.querySelector('[data-action="reset"]').innerText === rate+"×",value);
-  };
-  await readRate(1);
-  await demo.keyboard.press("Numpad8");
-  await readRate(1.5);
-  await demo.keyboard.press("Numpad2");
-  await readRate(1);
-  await demo.locator('[data-action="increase"]').click();
-  await readRate(1.5);
-  await demo.keyboard.press("Numpad5");
-  await readRate(1);
-  await demo.locator('[data-tool="pip"]').click();
-  await demo.waitForFunction(()=>!!document.pictureInPictureElement);
-  await demo.locator('[data-tool="pip"]').click();
-  await demo.waitForFunction(()=>!document.pictureInPictureElement);
-  await demo.locator("#clip").evaluate(async v => {
-    v.pause();
-    v.currentTime = 5;
-    await new Promise(resolve => v.addEventListener("seeked",resolve,{once:true}));
-  });
-  await demo.mouse.move(8,8);
-  await shot("trial",demo);
-  await demo.locator("#still").hover();
-  await demo.waitForSelector("[data-air-preview]");
-  await shot("trial-hover",demo);
-  await demo.mouse.move(8,8);
-  await demo.waitForSelector("[data-air-preview]",{state:"detached"});
-  await demo.locator('[data-tool="outline"]').click();
-  await demo.waitForSelector("[data-air-outline] nav");
-  await shot("trial-outline",demo);
-  await demo.locator('[data-tool="reader"]').click();
-  await demo.waitForSelector("[data-air-reader] dialog [data-air-outline] nav");
-  await shot("trial-reader",demo);
-  await demo.locator("[data-air-outline] .jump",{hasText:"远处的灯塔"}).click();
-  assert.ok(await demo.locator("[data-air-reader] .scroll").evaluate(el=>el.scrollTop)>70);
-  await demo.locator("[data-air-reader] .scroll").focus();
-  await demo.keyboard.press("Escape");
-  await demo.waitForSelector("[data-air-reader]",{state:"detached"});
-  await demo.waitForSelector("[data-air-outline] nav");
-  await demo.locator('[data-tool="outline"]').click();
-  await demo.waitForSelector("[data-air-outline]",{state:"detached"});
-  for (const width of [1080,760,360,320]) {
-    await demo.setViewportSize({width,height:800});
-    await demo.emulateMedia({colorScheme:"dark"});
-    await shot("trial-dark-"+width,demo);
-    assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  }
-  await demo.close();
-  assert.deepEqual(await snapshot(),before);
-  console.log("通过 · 离线试用五项真实功能，无网站访问、无权限和参数变化");
-}
-
 async function test() {
   assert.equal(await options.locator("[data-tool]").count(),5);
   assert.equal(await options.locator("input:checked").count(),0);
@@ -229,7 +157,7 @@ async function test() {
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-first.png")});
   await popup.emulateMedia({colorScheme:"dark"});
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-first-dark.png")});
-  await trial();
+  assert.equal(await popup.getByRole("button",{name:"先试用"}).count(),0);
   assert.equal(await popup.getByRole("button",{name:"完成选择"}).isVisible(),false);
   const enable = popup.getByRole("switch",{name:"网页大纲"});
   await enable.check();
@@ -330,6 +258,7 @@ async function test() {
   await web.keyboard.press("Numpad8");
   await rate(1);
   await openPopup();
+  await popup.waitForSelector('[data-action="increase"]');
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video.png")});
   await popup.emulateMedia({colorScheme:"dark"});
   if (shotDir) await popup.locator("body").screenshot({path:path.join(shotDir,"popup-video-dark.png")});
@@ -348,6 +277,7 @@ async function test() {
   await toggle("pip");
   await until(async()=>web.locator("video").evaluate(v=>v.getRootNode().pictureInPictureElement===v),"影子根画中画");
   await openPopup();
+  await popup.waitForSelector('[data-tool="pip"]');
   assert.equal(await popup.locator('[data-tool="pip"]').getAttribute("aria-pressed"),"true");
   await closePopup();
   await set("pip",false);

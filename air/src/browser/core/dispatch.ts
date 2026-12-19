@@ -21,10 +21,11 @@ export async function snapshot(tabId:number, media:boolean, sourceDocument?:stri
   try {
     if (media) {
       // 未获跨域框架访问权时，至少可以检测当前主文档。
-      await chrome.scripting.executeScript({target: {tabId, allFrames:true}, files:["video.js"]})
-        .catch(() => chrome.scripting.executeScript({target:{tabId}, files:["video.js"]}));
+      await chrome.scripting.executeScript({target: {tabId, allFrames:true}, injectImmediately:true, files:["video.js"]})
+        .catch(() => chrome.scripting.executeScript({target:{tabId}, injectImmediately:true, files:["video.js"]}));
     }
     const options = {
+      injectImmediately:true,
       func: (withVideo:boolean, onlyKeys:boolean) => {
         const host = globalThis.__volairAir;
         const active = host?.active;
@@ -37,8 +38,10 @@ export async function snapshot(tabId:number, media:boolean, sourceDocument?:stri
       },
       args: [media, !!sourceDocument] as [boolean, boolean],
     };
-    const frames = await chrome.scripting.executeScript({target:{tabId, allFrames:media}, ...options})
-      .catch(() => chrome.scripting.executeScript({target:{tabId}, ...options}));
+    const mainFrame = () => chrome.scripting.executeScript({target:{tabId}, ...options});
+    const frames = media
+      ? await chrome.scripting.executeScript({target:{tabId, allFrames:true}, ...options}).catch(mainFrame)
+      : await mainFrame();
     if (sourceDocument && !frames.some(frame => frame.documentId === sourceDocument && frame.result?.keys)) {
       throw Error("按键来源已离开");
     }

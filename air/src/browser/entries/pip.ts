@@ -2,7 +2,7 @@
 // [OUTPUT] 只跟踪由本扩展启动的画中画。
 // [POS] 与调速分离的按需入口。
 // [PROTOCOL] 受限页面交回真实错误。
-import { isTrialPage, markPicture, page } from "../core/page";
+import { markPicture, page } from "../core/page";
 import { togglePiP } from "../features/pip";
 import { read } from "../core/settings";
 import { findVideo } from "../shared/video";
@@ -14,5 +14,5 @@ page.commands.pip = async () => {
   markPicture(video);
   const owner = page.active.pip;
   // 打开系统小窗期间，其他窗口可能已经停用模块。
-  if (!isTrialPage() && !(await read("pip")).enabled) owner?.abort();
+  if (!(await read("pip")).enabled) owner?.abort();
 };

@@ -14,22 +14,16 @@ const manage = button("选择工具", "edit");
 const options = button("打开设置", "settings");
 nav.append(manage, options);
 const footer = document.querySelector("footer")!;
-const trial = button("先试用", "try", "先试用");
 const finish = button("完成选择", undefined, "完成");
 const sites = button("设置本站自动运行", undefined, "本站自动运行");
 sites.append(icon("next"));
-footer.append(trial, finish, sites);
-trial.onclick = () => {
-  const url = chrome.runtime.getURL("trial.html");
-  if (tab?.url === url) return window.close();
-  trial.disabled = true;
-  void chrome.tabs.create({url}).catch(showError).finally(() => { trial.disabled = false; });
-};
+footer.append(finish, sites);
 sites.onclick = () => goSettings("sites");
 finish.onclick = () => { editing = false; void refresh(); };
 let config: Settings;
 let tab: chrome.tabs.Tab | undefined;
-let state: Snapshot | undefined;
+let pageReady: Promise<Snapshot> | undefined;
+let mediaTarget: Snapshot | undefined;
 let editing = false;
 let busy = false;
 let generation = 0;
@@ -78,93 +72,147 @@ function selection() {
   }
 }
 
+type ViewID = "reader" | "outline" | "image-preview";
+
 async function act(id:FeatureID, action:SpeedCommand | "toggle" = "toggle") {
-  if (busy || !state || !tab?.id) return;
+  if (busy || !tab?.id || !pageReady) return;
   busy = true;
   dismiss();
   try {
-    await runCommand(tab.id, state, id, action);
-    if (id !== "speed" && id !== "image-preview") window.close();
-    else await refresh();
+    const target = id === "speed" || id === "pip" ? mediaTarget : await pageReady;
+    if (!target) throw Error("未找到可用的视频");
+    await runCommand(tab.id, target, id, action);
+    if (id === "speed") void detectVideo(generation);
+    else if (id === "image-preview") void updateViews(generation, target.documentId);
+    else window.close();
   } catch (e) { showError(e); }
   finally { busy = false; }
 }
 
-function tools() {
-  host.setAttribute("aria-label", "网页工具");
-  finish.hidden = sites.hidden = true;
-  const available = features.filter(id => config[id].enabled);
-  if (!available.length || editing) return selection();
-  const media = available.includes("speed") || available.includes("pip");
-  if (!state) {
-    host.append(text("p",tab?.url === chrome.runtime.getURL("trial.html")
-      ? "试用页上的按钮可以直接使用。"
-      : "在普通网页上点 Air 使用工具，或先试用。", "hint"));
-    return;
+function renderSpeed(current: number) {
+  const row = el("div",{className:"row speed",attrs:{"data-tool":"speed"}});
+  const controls = el("div",{className:"speed-controls"});
+  const rate = +current.toFixed(2);
+  for (const [action, label] of [["decrease","降低 0.5 倍速"],["reset","恢复 1 倍速"],["increase","增加 0.5 倍速"]] as const) {
+    const btn = action === "reset" ? button(label, undefined, rate + "×")
+      : button(label, action === "decrease" ? "minus" : "plus");
+    btn.dataset.action = action;
+    btn.disabled = action === "increase" ? rate >= 4 : action === "decrease" && rate <= 0.25;
+    btn.onclick = () => void act("speed", action);
+    controls.append(btn);
   }
-  for (const id of available) {
-    if (id === "speed") {
-      if (!state.video) continue;
-      const row = el("div",{className:"row speed",attrs:{"data-tool":id}});
-      const controls = el("div",{className:"speed-controls"});
-      const rate = +state.video.rate.toFixed(2);
-      for (const [action, label] of [["decrease","降低 0.5 倍速"],["reset","恢复 1 倍速"],["increase","增加 0.5 倍速"]] as const) {
-        const btn = action === "reset" ? button(label, undefined, rate + "×")
-          : button(label, action === "decrease" ? "minus" : "plus");
-        btn.dataset.action = action;
-        btn.disabled = action === "increase" ? rate >= 4 : action === "decrease" && rate <= 0.25;
-        btn.onclick = () => void act(id, action);
-        controls.append(btn);
-      }
-      row.append(icon(id),text("span",names[id],"grow"),controls);
-      host.append(row);
-      continue;
+  row.append(icon("speed"),text("span",names.speed,"grow"),controls);
+  return row;
+}
+
+function viewButton(id:ViewID | "pip", active?:boolean) {
+  const row = button(names[id],id);
+  row.className = "row";
+  row.dataset.tool = id;
+  row.append(text("span",names[id],"grow"),icon("next"));
+  row.onclick = () => void act(id);
+  if (active !== undefined) mark(row,id,active);
+  return row;
+}
+
+function mark(row:HTMLElement, id:FeatureID, on:boolean) {
+  row.title = (on ? "关闭" : "开启") + names[id];
+  row.setAttribute("aria-label",row.title);
+  row.setAttribute("aria-pressed",String(on));
+  row.lastElementChild?.replaceWith(icon(on ? "check" : "next"));
+}
+
+function inaccessible() {
+  host.replaceChildren(text("p", "请在普通网页上使用 Air。", "hint"));
+  sites.hidden = true;
+}
+
+async function updateViews(seq:number, documentId?:string) {
+  if (!tab?.id) return;
+  const ready = snapshot(tab.id,false).then(current => {
+    if (documentId && current.documentId !== documentId) throw Error("网页已切换，请重新打开 Air");
+    return current;
+  });
+  pageReady = ready;
+  try {
+    const current = await ready;
+    if (seq !== generation || pageReady !== ready) return;
+    for (const id of ["reader","outline","image-preview"] as const) {
+      const row = host.querySelector<HTMLElement>('[data-tool="'+id+'"]');
+      if (row) mark(row,id,current[id]);
     }
-    if (id === "pip" && !state.video) continue;
-    const on = id === "pip" ? !!state.video?.pip : state[id];
-    const row = button((on ? "关闭" : "开启") + names[id],id);
-    row.className = "row";
-    row.dataset.tool = id;
-    row.setAttribute("aria-pressed",String(on));
-    row.append(text("span",names[id],"grow"),icon(on ? "check" : "next"));
-    row.onclick = () => void act(id);
-    host.append(row);
-  }
-  if (media && !state.video) {
-    const retry = button("重新查找视频","refresh","未找到视频，重新检测");
-    retry.className = "retry";
-    retry.onclick = () => void refresh();
-    host.append(retry);
-  }
-  if ((available.includes("speed") || available.includes("image-preview")) && sitePattern(tab?.url)) {
-    sites.hidden = false;
+  } catch {
+    if (seq === generation && pageReady === ready) inaccessible();
   }
 }
+
+// 只更新末尾的视频区域。慢子帧不能阻止阅读、大纲、图片、设置或开关。
+async function detectVideo(seq:number) {
+  const box = host.querySelector<HTMLElement>("#media");
+  if (!box || !tab?.id || !pageReady) return;
+  const id = tab.id;
+  mediaTarget = undefined;
+  for (const btn of box.querySelectorAll("button")) btn.disabled = true;
+  const retry = (title:string) => {
+    const btn = button("重新查找视频","refresh",title);
+    btn.className = "retry";
+    btn.onclick = () => { if (!busy) void refresh(); };
+    box.replaceChildren(btn);
+  };
+  const limit = window.setTimeout(() => {
+    if (seq === generation && box.isConnected) retry("视频检测较慢，重新检测");
+  },1800);
+  try {
+    const current = await pageReady;
+    if (seq !== generation || !box.isConnected) return;
+    const next = await snapshot(id,true);
+    if (seq !== generation || !box.isConnected) return;
+    if (next.documentId !== current.documentId) return retry("网页已切换，重新检测");
+    mediaTarget = next;
+    if (!next.video) return retry("未找到视频，重新检测");
+    const focus = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-action") : null;
+    box.replaceChildren();
+    if (config.speed?.enabled) box.append(renderSpeed(next.video.rate));
+    if (config.pip?.enabled) box.append(viewButton("pip",next.video.pip));
+    if (focus) box.querySelector<HTMLElement>('[data-action="'+focus+'"]')?.focus({preventScroll:true});
+  } catch {
+    if (seq === generation && box.isConnected) retry("无法读取视频，重新检测");
+  } finally { clearTimeout(limit); }
+}
+
+const activeTab = chrome.tabs.query({active:true,currentWindow:true}).then(([current])=>current);
 
 async function refresh() {
   const seq = ++generation;
   dismiss();
   try {
-    const next = await readAll();
+    const [next,current] = await Promise.all([readAll(),activeTab]);
     if (seq !== generation) return;
     config = next;
-    const any = features.some(id => config[id].enabled);
-    const media = features.some(id => (id === "speed" || id === "pip") && config[id].enabled);
-    const current = any && !editing && tab?.id && sitePattern(tab.url)
-      ? await snapshot(tab.id, media).catch(() => undefined) : undefined;
-    if (seq !== generation) return;
-    state = current;
-    const focus = document.activeElement?.getAttribute("aria-label");
-    manage.hidden = !any || editing;
+    tab = current;
+    pageReady = undefined;
+    mediaTarget = undefined;
+    const available = features.filter(id => config[id].enabled);
+    manage.hidden = !available.length || editing;
     finish.disabled = false;
+    finish.hidden = sites.hidden = true;
     host.replaceChildren();
-    tools();
-    if (focus) Array.from(host.querySelectorAll<HTMLElement>("[aria-label]"))
-      .find(node => node.getAttribute("aria-label") === focus)?.focus({preventScroll:true});
+    if (!available.length || editing) return selection();
+    host.setAttribute("aria-label","网页工具");
+    if (!tab?.id || !sitePattern(tab.url)) return inaccessible();
+    for (const id of available) {
+      if (id !== "speed" && id !== "pip") host.append(viewButton(id));
+    }
+    const media = available.includes("speed") || available.includes("pip");
+    if (media) {
+      const box = el("div",{id:"media"});
+      box.append(text("p","正在查找视频…","detect"));
+      host.append(box);
+    }
+    sites.hidden = !(available.includes("speed") || available.includes("image-preview"));
+    void updateViews(seq);
+    if (media) void detectVideo(seq);
   } catch (e) { showError(e); }
 }
 
-void chrome.tabs.query({active:true,currentWindow:true}).then(([current]) => {
-  tab = current;
-  return refresh();
-}).catch(showError);
+void refresh();

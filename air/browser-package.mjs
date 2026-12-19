@@ -14,7 +14,6 @@ export const browserScripts = {
   "popup.js": "browser/popup/index.ts",
   "options.js": "browser/options/index.ts",
   "background.js": "browser/background.ts",
-  "trial.js": "browser/trial/index.ts",
   ...Object.fromEntries(featureIDs.map(id => [id + ".js", "browser/entries/" + id + ".ts"])),
   ...(featureIDs.some(id => id === "speed" || id === "pip") ? { "video.js": "browser/entries/video.ts" } : {}),
   ...(featureIDs.includes("speed") ? { "keys.js": "browser/entries/keys.ts" } : {}),
@@ -24,15 +23,14 @@ export const browserStatic = {
   "newtab.html": "newtab.html", "launcher.css": "air.css",
   "browser/popup/index.html": "popup.html", "browser/options/index.html": "options.html",
   "browser/ui/tools.css": "tools.css",
-  "browser/trial/index.html": "trial.html", "browser/trial/trial.css": "trial.css",
 };
-export const browserAssets = [...Object.values(icons), "coast.webm"];
 export const browserFiles = [
-  ...Object.keys(browserScripts), ...Object.values(browserStatic), ...browserAssets, "manifest.json",
+  ...Object.keys(browserScripts), ...Object.values(browserStatic), ...Object.values(icons), "manifest.json",
 ];
 
-// 仅允许清理由本构建器负责的可选脚本，绝不根据目标目录内容猜测。
-export const retiredScripts = [...modules.map(id => id + ".js"), "keys.js", "hover.js", "video.js"]
+// 仅允许清理由本构建器负责的已退役文件，绝不根据目标目录内容猜测。
+export const retiredFiles = [...modules.map(id => id + ".js"), "keys.js", "hover.js", "video.js",
+  "trial.html", "trial.css", "trial.js", "coast.webm"]
   .filter(name => !Object.hasOwn(browserScripts, name));
 
 const shortcuts = {reader: "切换阅读模式", outline: "切换网页大纲", pip: "切换画中画"};
