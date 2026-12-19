@@ -14,6 +14,7 @@ export const browserScripts = {
   "popup.js": "browser/popup/index.ts",
   "options.js": "browser/options/index.ts",
   "background.js": "browser/background.ts",
+  "trial.js": "browser/trial/index.ts",
   ...Object.fromEntries(featureIDs.map(id => [id + ".js", "browser/entries/" + id + ".ts"])),
   ...(featureIDs.some(id => id === "speed" || id === "pip") ? { "video.js": "browser/entries/video.ts" } : {}),
   ...(featureIDs.includes("speed") ? { "keys.js": "browser/entries/keys.ts" } : {}),
@@ -23,9 +24,11 @@ export const browserStatic = {
   "newtab.html": "newtab.html", "launcher.css": "air.css",
   "browser/popup/index.html": "popup.html", "browser/options/index.html": "options.html",
   "browser/ui/tools.css": "tools.css",
+  "browser/trial/index.html": "trial.html", "browser/trial/trial.css": "trial.css",
 };
+export const browserAssets = [...Object.values(icons), "coast.webm"];
 export const browserFiles = [
-  ...Object.keys(browserScripts), ...Object.values(browserStatic), ...Object.values(icons), "manifest.json",
+  ...Object.keys(browserScripts), ...Object.values(browserStatic), ...browserAssets, "manifest.json",
 ];
 
 // 仅允许清理由本构建器负责的可选脚本，绝不根据目标目录内容猜测。

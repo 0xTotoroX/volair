@@ -1,0 +1,69 @@
+/* 试用工具与样文分列。小屏保留首屏视频以及键盘可达的操作。 */
+.trial {
+  max-width: 1130px;
+  padding: 0 clamp(24px, 5vw, 62px) 14vh;
+  margin: 0 auto;
+  --action: #286852;
+}
+@media(prefers-color-scheme:dark) {
+  .trial { --action:#a0d5b7; }
+}
+.trial header, .rate-row, .pair, #preview, .trial button { display:flex; align-items:center; }
+.trial header { justify-content:space-between; padding-block:30px; }
+.trial header a { font-size:14px; color:var(--muted); padding-inline:10px; }
+.trial header svg { width:16px; height:16px; }
+.spread {
+  display:grid;
+  grid-template-columns:minmax(235px, 270px) minmax(0, 1fr);
+  gap:clamp(36px, 7vw, 100px);
+  margin-top:clamp(12px, 4vh, 50px);
+}
+.trial aside { align-self:start; position:sticky; top:36px; }
+.trial aside h1 { font-size:21px; line-height:1.5; margin-bottom:5px; }
+.trial aside p { font-size:14px; color:var(--muted); line-height:1.65; text-wrap:balance; }
+.trial section { padding-block:23px; border-bottom:1px solid var(--line); }
+.trial section:last-of-type { border:none; }
+.trial aside strong { font-weight:550; font-size:15px; }
+.trial .pair { gap:10px; margin-bottom:12px; }
+.trial .pair button, .trial #picture button {
+  font-size:15px; justify-content:center; padding:9px 10px; border-radius:10px;
+  background:var(--soft); flex:1; white-space:nowrap;
+}
+.trial button svg { width:17px; height:17px; }
+.trial button:enabled:hover { background:var(--line); }
+.trial button[aria-pressed=true] { color:var(--action); }
+.trial #picture:not(:empty) { display:flex; }
+.trial #speed:not([hidden]) + #picture:not(:empty) { margin-top:16px; }
+.trial .rate-row { justify-content:space-between; margin-bottom:10px; }
+.trial .speed-controls { background:var(--soft); border-radius:18px; }
+.trial .speed-controls button { height:36px; min-width:36px; font-size:16px; }
+.trial .speed-controls [data-action=reset] { min-width:56px; }
+#preview { gap:14px; }
+#preview img { display:block; width:42%; height:auto; aspect-ratio:2; border-radius:5px; cursor:zoom-in; }
+#preview p { margin-top:3px; }
+.trial #notice { color:var(--danger); }
+.trial main { min-width:0; }
+.trial article { font:18px/1.9 "LXGW Neo ZhiSong Screen", "Songti SC", SimSun, serif; color:var(--ink); }
+.trial article h1 { font:600 clamp(30px,3.4vw,40px)/1.25 "LXGW Neo ZhiSong Screen", "Songti SC", SimSun, serif; letter-spacing:.025em; margin:0 0 26px; }
+.trial video { display:block; width:100%; height:auto; max-height:48vh; margin:0 0 30px; background:#173e41; border-radius:8px; }
+.trial article h2 { font-weight:600; line-height:1.4; font-size:1.35em; margin:1.9em 0 .55em; }
+.trial article h3 { font-size:1.1em; margin:1.55em 0 .5em; }
+.trial article p { margin:0 0 1.1em; }
+@media(min-width:1050px) {
+  html:has(> [data-air-outline]) .trial { margin-inline-start:max(0px, (100vw - 1400px) / 2); max-width:min(1100px, calc(100% - 292px)); }
+  html:has(> [data-air-outline]) .spread { gap:40px; }
+}
+@media(max-width:799px) {
+  .trial { padding-inline:clamp(16px,5vw,32px); }
+  .trial header { padding-block:16px; }
+  .spread { display:block; margin:0; }
+  .trial aside { position:static; margin-bottom:12px; }
+  .trial section { padding-block:12px; }
+  #preview img { width:min(32%,114px); }
+  .trial aside h1 { font-size:19px; margin-bottom:0; }
+  .trial article h1 { font-size:27px; margin-bottom:12px; }
+  .trial video { margin-bottom:18px; }
+  .trial .pair { margin-bottom:5px; }
+  .trial .rate-row { margin-bottom:4px; }
+  .trial #speed:not([hidden]) + #picture:not(:empty) { margin-top:7px; }
+}

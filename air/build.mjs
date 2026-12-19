@@ -5,14 +5,14 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { browserManifest, browserScripts, browserStatic, featureIDs, icons, retiredScripts } from "./browser-package.mjs";
+import { browserAssets, browserManifest, browserScripts, browserStatic, featureIDs, retiredScripts } from "./browser-package.mjs";
 
 const root = import.meta.dirname;
 const targets = {
   browser: {
     scripts: browserScripts,
     files: { ...browserStatic, "default-bookmarks.json": "bookmarks.json" },
-    assets: Object.values(icons),
+    assets: browserAssets,
     manifest: browserManifest,
   },
   obsidian: {

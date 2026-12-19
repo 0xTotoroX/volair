@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>试用 Air</title>
+  <link rel="icon" href="./icons/48.png">
+  <link rel="stylesheet" href="./tools.css">
+  <link rel="stylesheet" href="./trial.css">
+  <script defer src="./trial.js"></script>
+</head>
+<body class="trial">
+  <header>
+    <span class="wordmark">Air</span>
+    <a href="./options.html#modules">选择日常工具</a>
+  </header>
+  <div class="spread">
+    <aside aria-label="试用工具">
+      <h1>试用网页工具</h1>
+      <p class="intro">只在本页生效，不会改变你的设置。</p>
+      <section id="reading" hidden>
+        <div id="text-actions" class="pair"></div>
+        <p id="read-help">先开大纲，再试阅读。按 Esc 返回。</p>
+      </section>
+      <section id="media" hidden>
+        <div id="speed" hidden>
+          <div class="rate-row"><strong>视频倍速</strong><div class="speed-controls"></div></div>
+          <p id="key-help"></p>
+        </div>
+        <div id="picture"></div>
+      </section>
+      <section id="preview" hidden>
+        <img id="still" alt="海边灯塔" width="108" height="54">
+        <div><strong>图片预览</strong><p id="hover-help">移到左图上试试。</p></div>
+      </section>
+      <p id="notice" role="alert" hidden></p>
+    </aside>
+    <main>
+      <article>
+        <h1>海岸漫行</h1>
+        <video id="clip" aria-label="帆船驶过灯塔" src="./coast.webm" muted loop controls playsinline preload="auto" width="800" height="400"></video>
+        <p>天没亮，渔船已经把海湾划开了。码头边卖早餐的小店刚刚开门，老板从蒸笼里夹出两只包子，用纸袋包好了递给我。</p>
+        <p>我问去灯塔要走多久。他想了想，说，顺着潮水往回走，等太阳照到你左边肩膀的时候，就到了。</p>
+        <h2>小径的起点</h2>
+        <p>旧船厂后面有一段石阶，地上落满松针。转过弯，村里的声音一下子远了，只剩下鞋底偶尔踩碎一颗空松果的脆响。</p>
+        <h3>沿溪而上</h3>
+        <p>溪水在脚下绕了一个圈，钻进一堆灰白的石头。隔着一层薄雾，能听见山下的浪声，却还看不见海。</p>
+        <p>我停下来吃第一个包子。纸袋里的热气散得快，露水还挂在一片芦苇上。一只白鹭从石头后面走出来，先看了我一眼，又低头去找它的早饭。</p>
+        <h2>远处的灯塔</h2>
+        <p>走到山脊，视野突然开阔。风把海面吹出一道道银线，远处一艘小船张着黄帆，慢慢地从灯塔下经过。</p>
+        <p>塔边的小屋开着窗。一位头发花白的老人正把洗净的蓝衬衫晾到绳上。他看见我手里的纸袋，指了指山下，说他今早也买了两个。</p>
+        <p>我们坐在背风的墙根，一人朝东，一人朝西。等我想起早餐店老板的话，左边肩膀已经晒得发热。</p>
+        <h2>回到港湾</h2>
+        <p>下山时挑了另一条路。退潮后的石滩露出来，岩缝里有几汪浅水，映着一小片一小片蓝天。</p>
+        <p>回到码头，小店已经收摊。老板坐在门口补一张旧网，没问我走了多久，只问，今天看见黄帆了吗？</p>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

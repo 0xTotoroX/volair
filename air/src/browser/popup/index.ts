@@ -13,6 +13,20 @@ const nav = document.querySelector<HTMLElement>("nav")!;
 const manage = button("选择工具", "edit");
 const options = button("打开设置", "settings");
 nav.append(manage, options);
+const footer = document.querySelector("footer")!;
+const trial = button("先试用", "try", "先试用");
+const finish = button("完成选择", undefined, "完成");
+const sites = button("设置本站自动运行", undefined, "本站自动运行");
+sites.append(icon("next"));
+footer.append(trial, finish, sites);
+trial.onclick = () => {
+  const url = chrome.runtime.getURL("trial.html");
+  if (tab?.url === url) return window.close();
+  trial.disabled = true;
+  void chrome.tabs.create({url}).catch(showError).finally(() => { trial.disabled = false; });
+};
+sites.onclick = () => goSettings("sites");
+finish.onclick = () => { editing = false; void refresh(); };
 let config: Settings;
 let tab: chrome.tabs.Tab | undefined;
 let state: Snapshot | undefined;
@@ -35,7 +49,8 @@ manage.onclick = () => {
 };
 
 function selection() {
-  host.append(text("h2","选择网页工具"));
+  host.setAttribute("aria-label", "选择网页工具");
+  finish.hidden = !features.some(id => config[id].enabled);
   for (const id of features) {
     const control = toggle(names[id],config[id].enabled);
     const row = el("label",{className:"row", attrs:{"data-tool":id}});
@@ -56,15 +71,11 @@ function selection() {
       finally {
         control.disabled = false;
         manage.disabled = !!host.querySelector("input:disabled");
-        finish.disabled = !host.querySelector("input:checked") || manage.disabled;
+        finish.hidden = !host.querySelector("input:checked");
+        finish.disabled = manage.disabled;
       }
     };
   }
-  const finish = button("完成选择", undefined, "完成");
-  finish.className = "primary full";
-  finish.disabled = !features.some(id => config[id].enabled);
-  finish.onclick = () => { editing = false; void refresh(); };
-  host.append(finish);
 }
 
 async function act(id:FeatureID, action:SpeedCommand | "toggle" = "toggle") {
@@ -80,11 +91,15 @@ async function act(id:FeatureID, action:SpeedCommand | "toggle" = "toggle") {
 }
 
 function tools() {
+  host.setAttribute("aria-label", "网页工具");
+  finish.hidden = sites.hidden = true;
   const available = features.filter(id => config[id].enabled);
   if (!available.length || editing) return selection();
   const media = available.includes("speed") || available.includes("pip");
   if (!state) {
-    host.append(text("p", "此页无法使用网页工具。请在普通网页中打开 Air。", "hint"));
+    host.append(text("p",tab?.url === chrome.runtime.getURL("trial.html")
+      ? "试用页上的按钮可以直接使用。"
+      : "在普通网页上点 Air 使用工具，或先试用。", "hint"));
     return;
   }
   for (const id of available) {
@@ -122,11 +137,7 @@ function tools() {
     host.append(retry);
   }
   if ((available.includes("speed") || available.includes("image-preview")) && sitePattern(tab?.url)) {
-    const site = button("设置本站自动运行","sites","本站自动运行");
-    site.className = "site-entry";
-    site.append(icon("next"));
-    site.onclick = () => goSettings("sites");
-    host.append(site);
+    sites.hidden = false;
   }
 }
 
@@ -144,8 +155,8 @@ async function refresh() {
     if (seq !== generation) return;
     state = current;
     const focus = document.activeElement?.getAttribute("aria-label");
-    manage.hidden = !any;
-    manage.setAttribute("aria-pressed", String(editing || !any));
+    manage.hidden = !any || editing;
+    finish.disabled = false;
     host.replaceChildren();
     tools();
     if (focus) Array.from(host.querySelectorAll<HTMLElement>("[aria-label]"))
