@@ -1,4 +1,4 @@
-// INPUT: 当前网页或共享阅读区域、宿主取消信号和关闭回调。
+// INPUT: 当前网页或共享阅读区域、宿主取消信号、关闭回调及本次是否随阅读开启。
 // OUTPUT: 可独立使用的标题侧栏、折叠状态、跳转与当前章节反馈。
 // POS: 浏览器 Air 网页大纲入口，随阅读区域出现或撤回切换目录来源。
 // PROTOCOL: 关闭交回宿主。取消时移除自己的 DOM、订阅、监听和待处理帧。
@@ -76,7 +76,8 @@ header {
 }
 strong { font-size: 14px; font-weight: 500; letter-spacing: .04em; }
 :host([data-reading]) header { padding-inline-start: 10px; }
-:host([data-reading]) .scroller { padding-inline: 0 8px; }
+:host([data-reading]) .scroller { padding-inline: 0 8px; scrollbar-width: none; }
+:host([data-reading]) .scroller::-webkit-scrollbar { display: none; }
 @media (min-width: 800px) {
   :host([data-reading]) { inset-block-start: calc(42px + clamp(28px, 6vw, 84px)) !important; }
   :host([data-reading]) nav { max-block-size: min(720px, calc(100dvh - 154px)); }
@@ -171,7 +172,7 @@ function collectHeadings(region: ReadingRegion | null): Heading[] {
   return region || !mainHeadings.length ? allHeadings : mainHeadings
 }
 
-export function openOutline(signal: AbortSignal, close: () => void): void {
+export function openOutline(signal: AbortSignal, close: () => void, attached = false): void {
   if (signal.aborted) return
   if (document.querySelector("[data-air-outline]")) throw new Error("网页大纲已打开")
   const previousFocus = activeElement()
@@ -386,6 +387,7 @@ export function openOutline(signal: AbortSignal, close: () => void): void {
   try {
     let starting = true
     observeReadingRegion(next => {
+      if (attached && !next) return close()
       try {
         switchSource(next)
       } catch {
@@ -394,6 +396,7 @@ export function openOutline(signal: AbortSignal, close: () => void): void {
       }
     }, signal)
     starting = false
+    if (signal.aborted) return
     signal.addEventListener("abort", remove, { once: true })
     dismiss.addEventListener("click", close, { signal })
     listScroller.addEventListener("click", event => {
@@ -421,7 +424,7 @@ export function openOutline(signal: AbortSignal, close: () => void): void {
     window.addEventListener("scroll", onScroll, { passive: true, capture: true, signal })
     window.addEventListener("resize", onResize, { passive: true, signal })
 
-    dismiss.focus({ preventScroll: true })
+    if (!attached) dismiss.focus({ preventScroll: true })
   } catch {
     remove()
     throw new Error("无法打开网页大纲")

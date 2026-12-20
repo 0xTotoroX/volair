@@ -225,6 +225,44 @@ async function test() {
   await options.getByText("Numpad8").waitFor();
   assert.deepEqual(await options.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
   console.log("通过 · 未开启自动操作时没有常驻网页脚本");
+  const viewportBefore = await web.evaluate(() => {
+    window.scrollTo({top:175,behavior:"instant"});
+    return [window.scrollY,getComputedStyle(document.documentElement).scrollbarWidth,document.adoptedStyleSheets.length];
+  });
+  const reading = web.locator("[data-air-reader]");
+  const chapter = reading.locator("[data-air-outline]");
+  const bodyScroll = reading.locator(".scroll");
+  await toggle("reader");
+  await chapter.locator(".jump").first().waitFor();
+  assert.equal(await chapter.count(),1);
+  assert.equal(await bodyScroll.evaluate(el=>el.getRootNode().activeElement === el),true);
+  for (const selector of ["html","[data-air-reader] .scroll","[data-air-reader] [data-air-outline] .scroller"]) {
+    assert.equal(await web.locator(selector).evaluate(el=>getComputedStyle(el).scrollbarWidth),"none");
+  }
+  await web.keyboard.press("PageDown");
+  await until(async()=>await bodyScroll.evaluate(el=>el.scrollTop)>0,"大纲自动出现时仍可用键盘滚动正文");
+  await chapter.locator(".close").click();
+  await chapter.waitFor({state:"detached"});
+  assert.equal(await reading.count(),1);
+  await web.keyboard.press("Escape");
+  await reading.waitFor({state:"detached"});
+  await toggle("reader");
+  await chapter.locator(".jump").first().waitFor();
+  await web.keyboard.press("Escape");
+  await reading.waitFor({state:"detached"});
+  assert.equal(await web.locator("[data-air-outline]").count(),0);
+  assert.deepEqual(await web.evaluate(()=>[
+    window.scrollY,getComputedStyle(document.documentElement).scrollbarWidth,document.adoptedStyleSheets.length,
+  ]),viewportBefore);
+  await set("outline",false);
+  await toggle("reader");
+  await reading.locator("dialog").waitFor();
+  assert.equal(await chapter.count(),0);
+  await web.keyboard.press("Escape");
+  await reading.waitFor({state:"detached"});
+  await set("outline",true);
+  await web.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
+  console.log("通过 · 阅读默认显示大纲、手动收起、再次进入、停用保护、隐藏滚动条与原页恢复");
   await toggle("outline");
   await web.waitForSelector("[data-air-outline] nav");
   await web.evaluate(() => {
@@ -238,6 +276,7 @@ async function test() {
   assert.equal(await web.locator("[data-air-outline]").count(),1);
   await toggle("reader");
   await web.waitForSelector("[data-air-reader] dialog[data-theme=paper] [data-air-outline] nav");
+  assert.equal(await web.locator("[data-air-outline]").count(),1);
   await web.waitForSelector("[data-air-outline] [aria-current]");
   assert.deepEqual(await web.locator("[data-air-outline] [aria-current]").evaluate(el=>{
     const style=getComputedStyle(el);
@@ -292,6 +331,7 @@ async function test() {
   assert.equal(await panelItem("#media .retry"),null);
   await clickPopup('[data-tool="reader"]');
   await until(async()=> (await targetWindow())?.includes("未找到可阅读"),"提取失败提示");
+  assert.equal(await web.locator("[data-air-outline]").count(),0);
   await closePopup();
   console.log("通过 · 原网页大纲、阅读正文、章节跳转、跨页关闭与提取失败");
   await web.goto(origin+"/video");

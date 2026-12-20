@@ -1,5 +1,5 @@
 // [INPUT] 已授权文档的隔离环境、网页功能入口与独立开关。
-// [OUTPUT] 每个文档一份可取消的运行状态。重复注入只替换入口，不重复绑定。
+// [OUTPUT] 每个文档一份可取消的运行状态。阅读成功后按需挂载临时大纲。
 // [POS] 页内接口。弹窗和后台只接收可序列化的状态，不接收正文或图片。
 // [PROTOCOL] 新功能检查中断、页面切换与跨标签停用。
 import { applies, parse, read, sitePattern, storageKey, type AutoID, type FeatureID, type Settings } from "./settings";
@@ -11,6 +11,7 @@ export interface VideoState { score: number; rate: number; pip: boolean }
 type Run = (action: Command) => Promise<number | void>;
 export type PageTools = {
   commands: Partial<Record<FeatureID, Run>>;
+  attachOutline?: (owner:AbortSignal) => Promise<void>;
   active: Partial<Record<FeatureID | "keys" | "panel", AbortController>>;
   video?: () => VideoState | null;
   badgeVideo?: () => VideoState | null;
@@ -70,13 +71,16 @@ function subscribe<K extends FeatureID>(id: K, scope: AbortController, changed: 
 }
 
 type Refresh<K extends FeatureID> = (settings: Settings[K]) => void;
-type Mount<K extends FeatureID> = (settings: Settings[K], signal: AbortSignal, close: () => void) => void | Refresh<K>;
+type Mount<K extends FeatureID> = (
+  settings:Settings[K], signal:AbortSignal, close:() => void, attached?:boolean,
+) => void | Refresh<K>;
 
 export function registerView<K extends View>(id: K, mount: Mount<K>) {
-  async function open(auto: boolean) {
-    if (page.active[id]) return;
+  async function open(auto: boolean, owner?: AbortSignal) {
+    if (page.active[id] || owner?.aborted) return;
     const scope = lifetime(id);
     const close = () => scope.abort();
+    owner?.addEventListener("abort",close,{once:true,signal:scope.signal});
     const valid = (s: Settings[K]) => s.enabled && (!auto || applies(s as Settings[AutoID], sitePattern(location.href)));
     try {
       let latest: Settings[K] | undefined;
@@ -96,12 +100,17 @@ export function registerView<K extends View>(id: K, mount: Mount<K>) {
           if (path !== location.pathname + location.search) close();
         }, {signal:scope.signal});
       }
-      refresh = mount(settings, scope.signal, close);
+      refresh = mount(settings, scope.signal, close, !!owner);
+      if (id === "reader" && !page.active.outline) {
+        // 只在本次进入时打开，排版更新不重开用户已关掉的目录。目录失败不打断阅读。
+        await page.attachOutline?.(scope.signal).catch(() => {});
+      }
     } catch (error) {
       close();
       throw error;
     }
   }
+  if (id === "outline") page.attachOutline = owner => open(false,owner);
   page.commands[id] = async () => {
     const existing = page.active[id];
     if (existing) existing.abort();

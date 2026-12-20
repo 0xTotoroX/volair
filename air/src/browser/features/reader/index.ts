@@ -1,7 +1,7 @@
 // INPUT: 宿主提供的排版选项、取消信号和关闭回调，以及当前网页。
 // OUTPUT: 独立阅读视图及可订阅的正文和滚动区域。
 // POS: 浏览器 Air 阅读模式入口，供宿主独立打包和按需调用。
-// PROTOCOL: 用户关闭交回宿主。取消时同步撤回共享区域、视图、监听和焦点。
+// PROTOCOL: 用户关闭交回宿主。取消时同步撤回共享区域、视图、原页滚动条样式和监听。
 
 import {
   activeElement, closeButton, installStyle, publishReadingRegion,
@@ -105,9 +105,10 @@ header:has(+ .scroll:focus-visible) { color: var(--foreground); }
   inset: 52px 0 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   scroll-padding-block-start: 24px;
 }
+.scroll::-webkit-scrollbar { display: none; }
 article {
   box-sizing: content-box;
   max-inline-size: var(--measure);
@@ -249,11 +250,20 @@ export function openReader(options: ReaderOptions, signal: AbortSignal, close: (
     target.scrollIntoView({ block: "start", behavior: "instant" })
   }, { signal })
 
+  // 模态层占满网页后，宿主页面自身的视口滚动条仍可能露在最右侧。
+  // 只撤回本次添加的样式表，保留页面在阅读期间追加的样式与滚动能力。
+  const viewport = new CSSStyleSheet()
+  viewport.replaceSync(`
+    :root { scrollbar-width: none !important; scrollbar-gutter: auto !important; }
+    :root::-webkit-scrollbar { display: none !important; }
+  `)
   let withdraw: (() => void) | undefined
   const remove = () => {
     withdraw?.()
     dialog.close()
     host.remove()
+    const index = document.adoptedStyleSheets.indexOf(viewport)
+    if (index >= 0) document.adoptedStyleSheets.splice(index, 1)
     if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
       previousFocus.focus({ preventScroll: true })
     }
@@ -264,6 +274,7 @@ export function openReader(options: ReaderOptions, signal: AbortSignal, close: (
   try {
     document.documentElement.append(host)
     dialog.showModal()
+    document.adoptedStyleSheets.push(viewport)
     scroller.focus({ preventScroll: true })
     signal.addEventListener("abort", remove, { once: true })
     withdraw = publishReadingRegion({ content: article, scroller, companion })

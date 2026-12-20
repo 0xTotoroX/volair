@@ -1,8 +1,8 @@
 // [INPUT] 当前浏览器标签、指定网页动作与目标文档标识。
-// [OUTPUT] 仅向检查过的文档派发；回读真实开关和视频速度。
+// [OUTPUT] 向已核对的文档派发动作。进入阅读时一并装载已启用的大纲入口。
 // [POS] 工具栏和浏览器命令共用，不常驻采集标签或网页数据。
 // [PROTOCOL] 注入方法在目标文档序列化运行，不引用调用方闭包。
-import { read, type FeatureID } from "./settings";
+import { read, readAll, type FeatureID } from "./settings";
 import type { Command, VideoState } from "./page";
 
 export type Snapshot = {
@@ -65,10 +65,14 @@ export async function runCommand(
 ): Promise<number | void> {
   const documentId = id === "pip" || id === "speed" ? state.video?.documentId : state.documentId;
   if (!documentId) throw Error("未找到可用的视频");
-  if (!(await read(id)).enabled) throw Error("请先在设置中开启该功能");
+  const opening = id === "reader" && !state.reader;
+  const settings = opening ? await readAll() : undefined;
+  if (!(settings?.[id] ?? await read(id)).enabled) throw Error("请先在设置中开启该功能");
   const target = {tabId, documentIds:[documentId]};
   const stale = "网页已切换，请重新打开 Air";
-  const injected = await chrome.scripting.executeScript({target, files:[id + ".js"]}).catch(() => []);
+  const files = [id + ".js"];
+  if (settings?.outline?.enabled && !state.outline) files.push("outline.js");
+  const injected = await chrome.scripting.executeScript({target, files}).catch(() => []);
   if (!injected.some(frame => frame.documentId === documentId)) throw Error(stale);
   const [result] = await chrome.scripting.executeScript({
     target,
