@@ -1,5 +1,5 @@
 // [INPUT] 工具栏激活动作和 Air 自己的面板请求。
-// [OUTPUT] 在触发操作的文档打开面板，转交网页动作或持久化设置。
+// [OUTPUT] 在触发操作的文档打开面板，转交分帧视频读数和网页动作或持久化设置。
 // [POS] 仅由扩展后台加载。所有网站权限仍在独立设置页申请。
 // [PROTOCOL] 从发送方获取标签和文档，忽略其他框架。绝不接受页面指定的脚本或网址。
 import { runCommand, snapshot, type Snapshot } from "../core/dispatch";
@@ -10,12 +10,17 @@ export type PanelRequest =
   | {kind:"settings"}
   | {kind:"zoom"}
   | {kind:"enable"; id:FeatureID; enabled:boolean}
-  | {kind:"media"}
+  | {kind:"media"; ticket:string}
   | {kind:"run"; id:Exclude<FeatureID,"speed"|"pip">}
   | {kind:"run"; id:"pip"; frame:string}
   | {kind:"run"; id:"speed"; frame:string; action:SpeedCommand|number};
 
 export type PanelResult = {error?:string; video?:Snapshot["video"]; rate?:number; enabled?:boolean; zoom?:number};
+
+// 面板可直接读取主文档，实际 ID 由后台按发送方核对。子帧沿用浏览器提供的文档 ID。
+export function panelVideo({video,documentId}:Snapshot) {
+  return video?.documentId === documentId ? {...video,documentId:"main"} : video;
+}
 
 async function open(tab:chrome.tabs.Tab) {
   if (tab.id == null || !tab.active) return;
@@ -59,20 +64,28 @@ async function handle(request:PanelRequest, sender:chrome.runtime.MessageSender,
   }
   if (own || !sitePattern(sender.url)) throw Error(stale);
   if (request.kind !== "media" && (request.kind !== "run" || !features.includes(request.id))) throw Error(stale);
-  const media = request.kind === "media" || request.id === "speed" || request.id === "pip";
-  const state = await snapshot(tabId,media);
-  if (state.documentId !== sender.documentId || !state.panel) throw Error(stale);
-  if (request.kind === "media") return {video:state.video};
-  if (request.id === "pip" || request.id === "speed") {
-    if (!state.video || state.video.documentId !== request.frame) throw Error("视频已切换，请重新打开 Air");
+  // 嵌入播放器可先独立报告。完整检测仍比较所有可访问帧和开放影子树。
+  if (request.kind === "media") {
+    void chrome.tabs.sendMessage(tabId,{type:"air.probeVideo",ticket:request.ticket}).catch(() => {});
   }
-  if (request.id === "speed") {
-    const action = request.action;
-    if (!(typeof action === "number" ? speedPresets.includes(action) : actions.includes(action))) {
-      throw Error("无效的倍速");
+  const state = await snapshot(tabId,request.kind === "media");
+  if (state.documentId !== sender.documentId || !state.panel) throw Error(stale);
+  if (request.kind === "media") return {video:panelVideo(state)};
+  // 面板已经选定目标。限制在发送标签中的该文档，由命令入口重新查找可用视频。
+  // 文档导航后旧 ID 会失效，不能将本次操作改投其他播放器。
+  if (request.id === "pip" || request.id === "speed") {
+    const selectedDocument = request.frame === "main" ? sender.documentId : request.frame;
+    if (!selectedDocument || typeof selectedDocument !== "string") throw Error(stale);
+    if (request.id === "speed") {
+      const action = request.action;
+      if (!(typeof action === "number" ? speedPresets.includes(action) : actions.includes(action))) {
+        throw Error("无效的倍速");
+      }
+      const rate = await runCommand(tabId,state,"speed",action,{selectedDocument});
+      return {rate:rate ?? undefined};
     }
-    const rate = await runCommand(tabId,state,"speed",action);
-    return {rate:rate ?? undefined};
+    await runCommand(tabId,state,"pip","toggle",{selectedDocument});
+    return {};
   }
   await runCommand(tabId,state,request.id);
   return {};
@@ -81,6 +94,12 @@ async function handle(request:PanelRequest, sender:chrome.runtime.MessageSender,
 export function registerPanel(reconcile:()=>Promise<boolean>) {
   chrome.action.onClicked.addListener(tab => { void open(tab).catch(() => {}); });
   chrome.runtime.onMessage.addListener((msg,sender,respond) => {
+    if (msg?.type === "air.frameVideo" && sender.id === chrome.runtime.id && sender.tab?.active &&
+        sender.tab.id != null && sender.frameId && sender.documentId && msg.video) {
+      void chrome.tabs.sendMessage(sender.tab.id,{type:"air.videoCandidate",ticket:msg.ticket,
+        video:{...msg.video,documentId:sender.documentId}}, {frameId:0}).catch(() => {});
+      return;
+    }
     if (sender.id !== chrome.runtime.id || msg?.type !== "air.panel" || !msg.request) return;
     void handle(msg.request,sender,reconcile).then(respond,error => respond({error:error.message || "操作失败"}));
     return true;

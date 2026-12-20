@@ -45,7 +45,7 @@ Air 只在本机记一个倍速，所有已授权的网站共用。通过 Air �
 ### 隔离验收
 
 - `node air/build.mjs browser` 构建浏览器端。运行 `bun test air/browser-*.test.ts air/site-bookmarks.test.ts air/migration.test.ts` 验证收藏、安装升级、模块隔离、内容提取和视频选择。阅读用例使用独立 Chromium 临时配置，默认使用 Mac 上的 Chrome，可设置 `AIR_TEST_CHROMIUM` 指向测试引擎。
-- 准备好 Playwright、Chromium 和 FFmpeg 后，将 `AIR_VIDEO_PLAYWRIGHT` 设为 Playwright 模块路径，`AIR_VIDEO_CHROMIUM` 设为测试浏览器可执行文件。用 `bun air/tests/browser/video.chromium.mjs` 检查视频选择和原生画中画，`node air/tests/browser/tools.chromium.mjs` 检查整包。后者仅在临时清单中预授予两个虚构站点，模拟已经同意的授权，未覆盖人工确认。可选 `AIR_TEST_SHOTS` 指定测试截图目录。
+- 准备好 Playwright、Chromium 和 FFmpeg 后，将 `AIR_VIDEO_PLAYWRIGHT` 设为 Playwright 模块路径，`AIR_VIDEO_CHROMIUM` 设为测试浏览器可执行文件。用 `bun air/tests/browser/video.chromium.mjs` 检查视频选择和原生画中画，`node air/tests/browser/tools.chromium.mjs` 检查整包。后者在临时清单中授权三个虚构站点，暂停无关框架，分别检查主页面和嵌入视频能否显示控件并调速。未覆盖人工授权确认。可选 `AIR_TEST_SHOTS` 指定测试截图目录。
 - 实体验收保留原扩展，先用弹窗按钮，再确认键位没有重复绑定。用同一个视频验证遥控器首次长按只调整 0.5 倍，单击、文本输入和原有其他操作不受影响。不要以合成键代替实机验收。
 
 ## Obsidian

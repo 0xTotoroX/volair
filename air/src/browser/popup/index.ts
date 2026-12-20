@@ -6,6 +6,7 @@ import { features, names, read, readAll, type FeatureID, type Settings } from ".
 import { hostAvailable, page, togglePanel } from "../core/page";
 import { speedCommand, speedPresets, type SpeedCommand } from "../core/shortcuts";
 import { activeElement, installStyle, observeReadingRegion } from "../shared/reading";
+import { inspectVideo } from "../shared/video";
 import { button, el, icon, text, toggle } from "../ui/controls";
 import type { PanelRequest, PanelResult } from "./bridge";
 import { pictureControls } from "./picture";
@@ -49,6 +50,7 @@ function mount(scope:AbortController) {
   let mediaBox:HTMLElement | undefined;
   const picture = pictureControls(signal,showError);
   let timer:number | undefined;
+  let probeTicket:string | undefined;
 
   function showError(error:unknown) {
     if (signal.aborted) return;
@@ -113,6 +115,11 @@ function mount(scope:AbortController) {
 
   async function act(request:Extract<PanelRequest,{kind:"run"}>) {
     if (busy || signal.aborted) return;
+    if (request.id === "speed" || request.id === "pip") {
+      ++revision;
+      probeTicket = undefined;
+      clearTimeout(timer);
+    }
     busy = true;
     notice.hidden = true;
     try {
@@ -206,19 +213,33 @@ function mount(scope:AbortController) {
     if (!mediaBox || signal.aborted) return;
     const seq = ++revision;
     clearTimeout(timer);
+    probeTicket = undefined;
+    // 按媒体事件维护的候选在本帧直接回读。没有自动授权时，仍可手动检查本页视频。
+    const local = page.badgeVideo?.() ?? inspectVideo(page.trackVideo);
+    const embedded = window.frames.length > 0 && !local?.pip;
+    if (local) displayMedia({...local,documentId:"main"});
+    else if (!embedded || media) displayMedia(undefined);
+    if (!embedded) return;
+    const ticket = probeTicket = crypto.getRandomValues(new Uint32Array(3)).join("-");
     timer = window.setTimeout(() => {
-      if (seq === revision) retry("视频检测较慢，重新检测");
+      if (seq === revision && !media) retry("视频检测较慢，重新检测");
     },1800);
     try {
-      const result = await send({kind:"media"});
+      const result = await send({kind:"media",ticket});
       if (seq === revision) displayMedia(result.video);
     } catch {
-      if (seq === revision) retry("无法读取视频，重新检测");
-    } finally { if (seq === revision) clearTimeout(timer); }
+      if (seq === revision && !media) retry("无法读取视频，重新检测");
+    } finally {
+      if (seq === revision) {
+        probeTicket = undefined;
+        clearTimeout(timer);
+      }
+    }
   }
 
   async function refresh() {
     const seq = ++revision;
+    probeTicket = undefined;
     clearTimeout(timer);
     notice.hidden = true;
     picture();
@@ -296,9 +317,17 @@ function mount(scope:AbortController) {
   document.addEventListener("visibilitychange",() => { if (document.hidden) close(); },{signal});
   document.addEventListener("fullscreenchange",close,{signal});
   (window as Window & {navigation?:EventTarget}).navigation?.addEventListener("currententrychange",close,{signal});
-  const onVideo = (msg:{type?:string;video?:PanelResult["video"]},sender:chrome.runtime.MessageSender) => {
-    if (sender.id !== chrome.runtime.id || sender.tab || msg?.type !== "air.videoState" ||
-        !mediaBox || busy || !config?.speed?.enabled) return;
+  const onVideo = (msg:{type?:string;ticket?:string;video?:PanelResult["video"]},sender:chrome.runtime.MessageSender) => {
+    if (sender.id !== chrome.runtime.id || sender.tab || !mediaBox || busy || signal.aborted) return;
+    if (msg?.type === "air.videoCandidate") {
+      if (probeTicket && msg.ticket === probeTicket && msg.video && msg.video.score > (media?.score ?? 1)) {
+        displayMedia(msg.video);
+      }
+      return;
+    }
+    if (msg?.type !== "air.videoState" || !config?.speed?.enabled) return;
+    if (probeTicket && (!msg.video || msg.video.score < (media?.score ?? 1))) return;
+    probeTicket = undefined;
     ++revision;
     displayMedia(msg.video);
   };

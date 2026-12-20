@@ -1,6 +1,6 @@
 // [INPUT] 已构建的浏览器 Air、测试 Chromium、合成文章、图片与离线视频。
 // [OUTPUT] Manifest V3 弹窗、设置、后台和网页脚本联合验收。
-// [POS] 本机测试用独立资料目录，仅给临时副本授予两条虚构域名。
+// [POS] 本机测试用独立资料目录，仅给临时副本授予虚构域名的访问权。
 // [PROTOCOL] 不在用户浏览器中运行。测试页面没有外部流量，退出即关闭测试实例。
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -16,6 +16,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "air-browser-"));
 const ext = path.join(temp, "air");
 const origin = "https://air-tools.test";
 const second = "https://air-media.test";
+const unrelated = "https://air-frame.test";
 const shotDir = process.env.AIR_TEST_SHOTS;
 const clipFile = path.join(temp,"clip.webm");
 const paragraph = "<p>从山脊上看去，海面被风吹出一道一道的银线。小径翻过一片松林，沿着崖壁慢慢降到海边。</p>";
@@ -140,6 +141,40 @@ async function rate(value) {
   await web.waitForFunction(v=>document.querySelector("video")?.playbackRate===v,value);
 }
 
+// 第三个域的框架暂停时，主视频和另一域的嵌入视频都应可操作。测试不依赖固定的耗时阈值。
+async function slowSibling(embedded) {
+  await web.goto(origin+(embedded ? "/embed" : "/video"));
+  const target = embedded ? web.frames().find(f=>f.url()===second+"/video") : web;
+  await target.waitForFunction(()=>document.querySelector("video").readyState>1);
+  await web.evaluate(url=>new Promise(resolve=>{
+    const frame = document.createElement("iframe");
+    frame.onload=()=>resolve(true);
+    frame.src=url;
+    document.body.append(frame);
+  }),unrelated+"/blank");
+  const frame=web.frames().find(f=>f.url()===unrelated+"/blank");
+  const client=await context.newCDPSession(frame);
+  try {
+    await client.send("Debugger.enable");
+    let paused=false;
+    client.once("Debugger.paused",()=>{ paused=true; });
+    await client.send("Debugger.pause");
+    await until(()=>paused,"无关框架停止响应");
+    await openPopup();
+    await waitPanel('[data-action="2"]');
+    assert.equal(await panelItem(".retry"),null);
+    await clickPopup('[data-action="2"]');
+    await target.waitForFunction(()=>document.querySelector("video").playbackRate===2);
+    await waitPanel('[data-action="2"][aria-pressed="true"]');
+    await clickPopup('[data-action="reset"]');
+    await target.waitForFunction(()=>document.querySelector("video").playbackRate===1);
+    await closePopup();
+  } finally {
+    await client.send("Debugger.disable").catch(()=>{});
+    await client.detach();
+  }
+}
+
 async function setup() {
   fs.cpSync(root,ext,{recursive:true});
   const file = path.join(ext,"manifest.json");
@@ -148,7 +183,7 @@ async function setup() {
   assert.equal(manifest.content_scripts,undefined);
   assert.deepEqual(manifest.permissions.sort(),["activeTab","favicon","scripting","storage"]);
   // 模拟测试用户已授予的访问范围，脚本和页面保持发行构建的原始字节。
-  manifest.host_permissions = [origin+"/*",second+"/*"];
+  manifest.host_permissions = [origin+"/*",second+"/*",unrelated+"/*"];
   fs.writeFileSync(file,JSON.stringify(manifest));
   execFileSync("ffmpeg",["-loglevel","error","-f","lavfi","-i","testsrc2=size=320x180:rate=12","-t","3","-c:v","libvpx","-an",clipFile]);
   const clip = fs.readFileSync(clipFile);
@@ -162,7 +197,7 @@ async function setup() {
   context.on("page",monitor);
   await context.route(/^https?:/,async route=>{
     const url = new URL(route.request().url());
-    if (![origin,second].includes(url.origin)) return route.abort();
+    if (![origin,second,unrelated].includes(url.origin)) return route.abort();
     if (url.pathname==="/clip.webm") {
       // Chromium 对不支持分段请求的模拟响应只开放 [0,0]，无法验证真实的进度拖动。
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
@@ -526,6 +561,9 @@ async function test() {
   await web.waitForFunction(()=>document.querySelector("video").readyState>1);
   await rate(1);
   console.log("通过 · 跨站沿用快捷键及面板倍速、主动重置原速");
+  await slowSibling(false);
+  await slowSibling(true);
+  console.log("通过 · 无关框架暂停时主视频和嵌入视频仍可检测、调速和重置");
   assert.equal(await writeKeys(speed),true);
   await web.goto(origin+"/embed");
   const child = web.frameLocator("iframe");

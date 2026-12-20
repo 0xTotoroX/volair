@@ -64,6 +64,17 @@ function watchRate(signal:AbortSignal) {
     }
     return best ?? null;
   };
+  if (window !== window.top) {
+    const probe = (msg:{type?:string;ticket?:string}, sender:chrome.runtime.MessageSender) => {
+      if (sender.id !== chrome.runtime.id || sender.tab || msg?.type !== "air.probeVideo" || signal.aborted) return;
+      const video = page.badgeVideo?.();
+      if (video) void chrome.runtime.sendMessage({type:"air.frameVideo",ticket:msg.ticket,video}).catch(() => {});
+    };
+    chrome.runtime.onMessage.addListener(probe);
+    signal.addEventListener("abort", () => {
+      if (hostAvailable()) chrome.runtime.onMessage.removeListener(probe);
+    }, {once:true});
+  }
   for (const type of events) document.addEventListener(type, onMedia, {capture:true,signal});
   for (const video of document.querySelectorAll("video")) {
     track(video);

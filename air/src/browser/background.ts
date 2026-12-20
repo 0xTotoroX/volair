@@ -6,7 +6,7 @@ import { automatic, features, read, storageKey, type AutoID } from "./core/setti
 import { patterns, removeUnavailable } from "./core/sites";
 import { actions } from "./core/shortcuts";
 import { runCommand, snapshot } from "./core/dispatch";
-import { registerPanel } from "./popup/bridge";
+import { panelVideo, registerPanel } from "./popup/bridge";
 import { showRateIcon } from "./ui/rate-icon";
 
 const filenames = {speed:"keys.js", "image-preview":"hover.js"};
@@ -84,7 +84,7 @@ async function refreshIcon(tabId:number) {
     if (checking.get(tabId) !== ticket) return;
     await showRateIcon(tabId,state?.video?.rate);
     if (state?.panel && checking.get(tabId) === ticket) {
-      void chrome.tabs.sendMessage(tabId,{type:"air.videoState",video:state.video},
+      void chrome.tabs.sendMessage(tabId,{type:"air.videoState",video:panelVideo(state)},
         {documentId:state.documentId}).catch(() => {});
     }
   } finally {
@@ -107,7 +107,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (!sender.tab?.active || msg?.type !== "air.frameSpeed" || !actions.includes(msg.command)) return;
   void snapshot(id, true, sender.documentId).then(state => {
     if (state.video && state.video.documentId !== sender.documentId) {
-      return runCommand(id, state, "speed", msg.command, true);
+      return runCommand(id, state, "speed", msg.command, {fromKey:true});
     }
   }).catch(() => {});
 });

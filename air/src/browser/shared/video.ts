@@ -128,6 +128,14 @@ export function pictureVideo(): HTMLVideoElement | null {
   return isVideo(target) && hasVideoTrack(target) ? target : null;
 }
 
+export function inspectVideo(track?:(video:HTMLVideoElement)=>void) {
+  const target = findVideo();
+  if (!target) return null;
+  track?.(target);
+  return {score:videoScore(target), rate:target.playbackRate,
+    pip:(target.getRootNode() as Document | ShadowRoot).pictureInPictureElement === target};
+}
+
 export function findVideo(): HTMLVideoElement | null {
   const doc = document;
   const pip = pictureVideo();
