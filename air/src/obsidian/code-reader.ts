@@ -96,6 +96,7 @@ class ReaderSettings extends Modal {
     super(host.app);
   }
   onOpen() {
+    this.contentEl.addClass("air-modal");
     this.setTitle("代码预览");
     new Setting(this.contentEl).setName("显示代码行号").addToggle(input =>
       input.setValue(this.draft.showLineNumbers).onChange(value => { this.draft.showLineNumbers = value; }));

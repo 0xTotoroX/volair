@@ -39,6 +39,7 @@ class ShortcutSettings extends Modal {
     super(app);
   }
   onOpen() {
+    this.contentEl.addClass("air-modal");
     this.setTitle("快捷操作");
     const root = this.contentEl;
     root.empty();

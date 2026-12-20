@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { iris } from "./src/accent.mjs";
 import { browserManifest, browserScripts, browserStatic, featureIDs, icons, retiredFiles } from "./browser-package.mjs";
 
 const root = import.meta.dirname;
@@ -51,6 +52,11 @@ for (const [source, destination] of Object.entries(target.files)) {
   } else fs.copyFileSync(input, path.join(output, destination));
 }
 if (name === "obsidian") {
+  const sheet = path.join(output, "styles.css");
+  const tones = Object.entries(iris).map(([mode, tone]) =>
+    `body.theme-${mode} { --air-ink-accent: ${tone.text}; --air-fill-accent: ${tone.fill}; --air-selected: ${tone.selected}; }`
+  ).join("\n");
+  fs.writeFileSync(sheet, tones + "\n" + fs.readFileSync(sheet, "utf8"));
   for (const feature of ["navigation", "images", "sync"]) {
     const css = fs.readFileSync(path.join(root, "src/obsidian", feature, "style.css"), "utf8");
     fs.appendFileSync(path.join(output, "styles.css"), "\n" + css + "\n");

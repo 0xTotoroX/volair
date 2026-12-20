@@ -1,4 +1,17 @@
-/* 交互色继承 Obsidian。目录、轨道和文字色样保留各自的内容颜色。 */
+/* 只在 Air 的控件内映射主题色，保留宿主的界面模式、正文与语义色。 */
+body :is(.air-settings, .air-selection, .air-library, .air-navigation, .air-n-drag-preview,
+         .air-web-view, .air-modal, .air-format-modal, .air-images, .air-image-progress,
+         .air-sync, .air-merge-modal, .air-git-status, .air-git-alert) {
+  --text-accent: var(--air-ink-accent);
+  --text-accent-hover: var(--air-ink-accent);
+  --interactive-accent: var(--air-fill-accent);
+  --interactive-accent-hover: color-mix(in srgb, var(--air-fill-accent) 90%, var(--text-normal));
+  --background-modifier-active-hover: var(--air-selected);
+  accent-color: var(--air-fill-accent);
+}
+body :is(.air-settings, .air-modal, .air-images, .air-sync) .checkbox-container.is-enabled {
+  background-color: var(--air-fill-accent);
+}
 :is(.air-settings, .air-library, .air-web-view) {
   --air-muted: var(--text-muted);
   --air-icon: 17px;

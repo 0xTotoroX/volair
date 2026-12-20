@@ -19,6 +19,7 @@ function configure(ctx:Library) {
   modal.onClose = () => control.abort();
   modal.setTitle("本机图床");
   const el = modal.contentEl;
+  el.addClass("air-modal");
   el.createEl("p",{text:"确认可信的 Volair.app 路径。同一位置、同一 Apple 签名团队的更新可继续使用。临时签名版本更新后需重新确认。"});
   const input = el.createEl("input",{cls:"air-images-path",attr:{type:"text","aria-label":"应用路径"}});
   input.value = (ctx.app.loadLocalStorage(localKey) as Trust)?.bundle || "/Applications/Volair.app";

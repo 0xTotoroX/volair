@@ -12,6 +12,7 @@ class ZoomSettings extends Modal {
   constructor(app: App, private config: AirConfig) { super(app); }
 
   onOpen() {
+    this.contentEl.addClass("air-modal");
     this.setTitle("图片缩放");
     const draft = zoomOptions(this.config.option("zoomOptions"));
     new Setting(this.contentEl).setName("按住再滚动").addDropdown(input =>
