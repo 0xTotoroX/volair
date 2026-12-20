@@ -1,12 +1,12 @@
 .air-library .air-live-map {
   --paper: var(--air-map-paper);
-  --ink: light-dark(#292d36, #f0efed);
-  --fg: light-dark(#393e49, #d4d4db);
-  --muted: light-dark(#717683, #a0a1ac);
-  --weak: light-dark(#9296a0, #858995);
-  --line: light-dark(#e6e8ed, #37383d);
-  --tool: light-dark(#f4f5f8, #2a2b2f);
-  --surface: light-dark(#fff, #292a2e);
+  --ink: var(--text-normal);
+  --fg: var(--text-normal);
+  --muted: var(--text-muted);
+  --weak: var(--text-faint);
+  --line: var(--background-modifier-border);
+  --tool: var(--background-modifier-hover);
+  --surface: var(--background-primary);
   --blue: light-dark(#476bb2, #97bbf4);
   --green: light-dark(#167a70, #78c4b4);
   --gold: light-dark(#ad6026, #e7a977);
@@ -54,7 +54,7 @@
 }
 .air-library .air-live-map button:focus-visible,
 .air-library .air-live-map .ar-search:focus-within {
-  outline: 2px solid var(--hot);
+  outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
 .air-library .air-live-map button > svg,
@@ -295,7 +295,7 @@
 }
 
 .air-library .air-live-map .ar-node.ar-focus {
-  color: var(--tint);
+  color: var(--text-accent);
   font-weight: 550;
 }
 .air-library .air-live-map .ar-node.ar-focus .ar-glyph {
@@ -303,8 +303,8 @@
 }
 .air-library .air-live-map .ar-node:is(:hover, :focus-visible):not(:disabled),
 .air-library .air-live-map .ar-picked {
-  color: var(--tint);
-  background: color-mix(in srgb, var(--tint) 9%, var(--paper));
+  color: var(--text-accent);
+  background: var(--background-modifier-active-hover);
 }
 .air-library .air-live-map .ar-node:is(:hover, :focus-visible) .ar-glyph {
   color: var(--tint);
@@ -351,7 +351,7 @@
   font-size: 13px;
 }
 .air-library .air-live-map .ar-dock button:hover {
-  background: var(--asoft, var(--tool));
+  background: var(--tool);
   color: var(--ink);
 }
 .air-library .air-live-map .ar-dock .ar-back {
@@ -473,7 +473,7 @@
   cursor: grabbing;
 }
 .air-library .air-live-map .ar-core:focus-visible {
-  outline-color: color-mix(in srgb, var(--hot) 65%, transparent);
+  outline-color: var(--interactive-accent);
   outline-offset: -6px;
 }
 .air-library .air-live-map .ar-core .ar-front,
@@ -566,8 +566,8 @@
   fill: none;
 }
 .air-library .air-live-map .ar-landing {
-  background: color-mix(in srgb, var(--tint) 13%, var(--paper));
-  color: var(--tint);
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
 }
 .air-library .air-live-map .ar-trail {
   flex: 1;
@@ -685,15 +685,12 @@
 }
 
 .air-library.view-content:has(> .air-live-map) {
-  --air-map-paper: #fffeff;
+  --air-map-paper: var(--background-primary);
   position: relative;
   isolation: isolate;
   padding: 0;
   overflow: auto;
   background: var(--air-map-paper);
-}
-.theme-dark .air-library.view-content:has(> .air-live-map) {
-  --air-map-paper: #1f1f20;
 }
 .air-library > .ar-ink {
   position: absolute;
@@ -778,7 +775,7 @@
   overflow: hidden;
 }
 .air-library .air-live-map .ar-node.ar-major.is-over {
-  background: color-mix(in srgb, var(--tint) 15%, var(--paper));
+  background: var(--background-modifier-active-hover);
 }
 .air-library .air-live-map .ar-trail {
   overflow: hidden;

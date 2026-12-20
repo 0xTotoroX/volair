@@ -1,8 +1,8 @@
 // [INPUT] Air 基准紫与系统明暗外观。
 // [OUTPUT] 浏览器首页、设置、页内面板和阅读工具使用的同一组颜色及开关。
 // [POS] 构建时写入两个独立页面，按需脚本在自己的 Shadow DOM 内直接引用。
-// [PROTOCOL] 紫色只从两端共用的色板读取。警告、正文纸张与内容本身有独立含义。
-import { iris } from "../../accent.mjs";
+// [PROTOCOL] 紫色只从浏览器色板读取。警告、正文纸张与内容本身有独立含义。
+import { iris } from "./iris.mjs";
 export const purple = iris.light.text;
 export const darkAccent = iris.dark.text;
 

@@ -11,7 +11,6 @@
   font-size: var(--font-ui-small);
   --air-n-axis: 13px;
   --air-n-line: color-mix(in srgb, var(--text-muted) 36%, var(--background-secondary));
-  --air-n-accent: color-mix(in srgb, var(--text-accent) 80%, var(--text-normal));
 }
 .air-navigation [hidden] { display: none !important; }
 .air-navigation .air-n-bar,
@@ -206,8 +205,8 @@ input.air-navigation-name { width: 100%; min-width: 0; font: inherit; }
   color: var(--text-muted);
   font-weight: normal;
 }
-.air-navigation .air-n-row:is(:hover,[aria-selected=true]) .air-n-icon,
-.air-navigation .air-n-row:is(:hover,[aria-selected=true]) .air-n-label { color: var(--air-n-accent); }
+.air-navigation .air-n-row:hover :is(.air-n-icon,.air-n-label) { color: var(--text-accent-hover); }
+.air-navigation .air-n-row[aria-selected=true] :is(.air-n-icon,.air-n-label) { color: var(--text-accent); }
 .air-navigation .air-n-row[aria-selected=true] .air-n-label { font-weight: var(--font-semibold); }
 .air-navigation .air-n-list.air-n-keyboard:focus .is-cursor .air-n-label > div:first-child {
   text-decoration: underline;
@@ -248,7 +247,7 @@ ul.air-navigation-trash { max-height: 40vh; overflow: auto; overflow-wrap: anywh
 /* 只移动图标内的图形与文字，保留原有树线的坐标。 */
 .air-navigation .air-n-row[data-air-dragging] .air-n-label,
 .air-navigation .air-n-row[data-air-dragging] .air-n-icon svg { opacity: .48; }
-.air-navigation [data-air-drop=into] .air-n-icon svg { color: var(--air-n-accent); transform: scale(1.12); }
+.air-navigation [data-air-drop=into] .air-n-icon svg { color: var(--text-accent); transform: scale(1.12); }
 .air-navigation [data-air-drop=into] .air-n-label { transform: translateX(3px); }
 .air-navigation [data-air-drop=before] .air-n-label { transform: translateY(2px); }
 .air-navigation [data-air-drop=after] .air-n-label { transform: translateY(-2px); }

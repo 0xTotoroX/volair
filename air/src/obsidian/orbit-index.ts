@@ -22,7 +22,6 @@ export function exclusions(app: App): string[] {
 export class OrbitPrivacy extends Modal {
   constructor(app: App, private changed: () => void) { super(app); }
   onOpen() {
-    this.contentEl.addClass("air-modal");
     this.setTitle("星轨首页");
     const original = ordinaryRoots(this.app);
     const ordinary = new Set(original);

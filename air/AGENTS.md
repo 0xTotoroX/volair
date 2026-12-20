@@ -6,7 +6,7 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/accent.mjs` | 浏览器与 Obsidian 共用的鸢尾紫色板。浏览器按需读取，Obsidian 构建时生成仅供 Air 使用的样式变量 |
+| `src/browser/ui/iris.mjs` | 仅浏览器 Air 使用的鸢尾紫色板，Obsidian 不依赖这个文件 |
 | `build.mjs`、`browser-package.mjs`、`install.mjs` | 两个宿主独立构建。按浏览器功能目录选择入口，构建和升级使用同一份文件清单，保留私人收藏与扩展身份 |
 | [浏览器工具](README.md#网页工具) · `src/browser/core/` | settings.ts 管理逐项配置和写入锁，shortcuts.ts 处理键码与输入保护，sites.ts 管理授权。dispatch.ts 只操作已核对的标签和文档，page.ts 在隔离环境控制每个功能的挂载、取消和清理 |
 | `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速，按标签显示当前视频倍速。图标与 _execute_action 共用工具栏点击事件。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
@@ -32,7 +32,8 @@
 | `sync/conflicts.ts`、`merge.ts` | 普通 Markdown 冲突分块、原始合并校验与限定索引的合并提交，见 `sync.test.ts` |
 | `sync/choices.ts`、`conflict-view.ts` | 局部高亮、分段选择、内存草稿、整篇预览和确认入口，见 `merge-draft.test.ts`、`sync-session.test.ts` |
 | `src/obsidian/features.ts`、`src/obsidian/config.ts` | 功能注册与独立启停、命令和事件清理、按库串行写入配置 |
-| `src/obsidian/settings.ts`、`src/obsidian/design.ts`、`src/obsidian.css` | 原生单行设置、图标按钮与跟随宿主外观切换的 Air 强调色 |
+| `src/obsidian/settings.ts`、`src/obsidian/design.ts`、`src/obsidian.css` | 原生单行设置和图标按钮，直接继承宿主主题与明暗模式 |
+| `obsidian-theme.test.ts`、`tests/obsidian/theme.mjs` | 检查宿主变量没有被重写，在 Obsidian 内验证明暗、交互状态和保留色 |
 | `src/obsidian/home.ts`、`src/obsidian/home-view.ts`、`src/obsidian-room*` | 启动与新标签策略、首页导航、房间排序与动效 |
 | `src/obsidian-room-model.ts`、`src/obsidian-room-field.ts`、`room-model.test.ts` | 房间投影与阻尼回位，和浏览器共用 `src/site-field.ts` 的局部笔触。验证不同帧率、拖放及关闭后的清理 |
 | `src/atlas/index.ts`、`src/atlas/catalog.ts`、`atlas.test.ts` | 首页真实目录、即时可见计数、搜索定位与分页。点击时核对对象，避免同名误开 |

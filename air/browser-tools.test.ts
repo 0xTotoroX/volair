@@ -12,13 +12,13 @@ import { allSites, applies, features, parse, readerDefaults, sitePattern } from 
 import { combo, validKeys, speedKeys } from "./src/browser/core/shortcuts";
 import { sourceFor, placement } from "./src/browser/features/image-preview";
 import { panelPosition } from "./src/browser/popup/position";
-import { iris } from "./src/accent.mjs";
+import { iris } from "./src/browser/ui/iris.mjs";
 import { palette, purple, darkAccent, switchStyle } from "./src/browser/ui/theme.mjs";
 import { panelStyle } from "./src/browser/popup/style";
 import { rateLabel } from "./src/browser/ui/rate-icon";
 import { browserFiles, browserManifest } from "./browser-package.mjs";
 
-test("两端共用鸢尾紫，浏览器弹窗与设置使用同一套开关", () => {
+test("浏览器保留鸢尾紫，弹窗与设置使用同一套开关", () => {
   expect(purple).toBe("#61559b");
   expect(darkAccent).toBe("#bab4e2");
   expect(iris.dark.fill).toBe("#7164a5");
@@ -27,11 +27,6 @@ test("两端共用鸢尾紫，浏览器弹窗与设置使用同一套开关", ()
   expect(panelStyle).toContain(palette);
   expect(panelStyle).toContain(switchStyle);
   expect(panelStyle.match(/\.switch:checked\s*\{/g)).toHaveLength(1);
-  const css = fs.readFileSync(path.join(import.meta.dir,"src/obsidian.css"),"utf8");
-  expect(css).toMatch(/\.air-selection button\.air-icon-button:is\(:hover,:focus-visible\)\s*\{\s*color: var\(--text-accent\)/);
-  expect(css).not.toContain("--glass-tint");
-  expect(css).toContain("--text-accent: var(--air-ink-accent)");
-  expect(css).toContain("--interactive-accent: var(--air-fill-accent)");
 });
 
 test("面板贴近屏幕可见区域，处理窗口越界、缩放和窄屏", () => {

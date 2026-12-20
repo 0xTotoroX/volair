@@ -13,7 +13,6 @@ export function nameDialog(ctx: Library, parent: TFolder, kind: "folder" | "note
   const modal = new Modal(ctx.app);
   const destination = capture(parent), source = item && capture(item);
   const label = kind === "rename" ? "重命名" : kind === "note" ? "新建笔记" : "新建文件夹";
-  modal.contentEl.addClass("air-modal");
   modal.setTitle(label);
   modal.contentEl.createEl("p", { text: parent.isRoot() ? ctx.app.vault.getName() : parent.path });
   const input = modal.contentEl.createEl("input", {
