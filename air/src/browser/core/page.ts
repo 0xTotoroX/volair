@@ -16,6 +16,7 @@ export type PageTools = {
   video?: () => VideoState | null;
   badgeVideo?: () => VideoState | null;
   trackVideo?: (video:HTMLVideoElement) => void;
+  selectRate?: (rate:number) => void;
 };
 
 declare global {

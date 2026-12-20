@@ -8,6 +8,7 @@ import { speedCommand, speedPresets, type SpeedCommand } from "../core/shortcuts
 import { activeElement, installStyle, observeReadingRegion } from "../shared/reading";
 import { button, el, icon, text, toggle } from "../ui/controls";
 import type { PanelRequest, PanelResult } from "./bridge";
+import { pictureControls } from "./picture";
 import { placePanel } from "./position";
 import { panelStyle } from "./style";
 
@@ -46,6 +47,7 @@ function mount(scope:AbortController) {
   let revision = 0;
   let media:PanelResult["video"];
   let mediaBox:HTMLElement | undefined;
+  const picture = pictureControls(signal,showError);
   let timer:number | undefined;
 
   function showError(error:unknown) {
@@ -169,6 +171,7 @@ function mount(scope:AbortController) {
   }
 
   function retry(message:string) {
+    picture();
     const btn = button("重新查找视频","refresh",message);
     btn.className = "retry";
     btn.onclick = () => { if (!busy) void detect(); };
@@ -182,6 +185,7 @@ function mount(scope:AbortController) {
     const last = media;
     media = video;
     if (!video) {
+      picture();
       box.replaceChildren();
       if (!tools.querySelector(".actions button")) retry("未找到视频，重新检测");
       return;
@@ -194,6 +198,7 @@ function mount(scope:AbortController) {
     }
     const pip = box.querySelector<HTMLButtonElement>('[data-tool="pip"]');
     if (pip) mark(pip,"pip",video.pip);
+    picture(pip && video.pip ? box : undefined);
     paintRate(video.rate);
   }
 
@@ -216,6 +221,7 @@ function mount(scope:AbortController) {
     const seq = ++revision;
     clearTimeout(timer);
     notice.hidden = true;
+    picture();
     media = mediaBox = undefined;
     const settings = await readAll();
     if (signal.aborted || seq !== revision) return;
@@ -269,14 +275,14 @@ function mount(scope:AbortController) {
     event.stopPropagation();
     if (!event.isTrusted || event.isComposing) return;
     if (event.key === "Tab") {
-      const list = [...panel.querySelectorAll<HTMLElement>("button:enabled:not([hidden]),input:enabled")];
+      const list = [...panel.querySelectorAll<HTMLElement>("button:enabled:not([hidden]),input:enabled:not([hidden])")];
       const current = list.indexOf(root.activeElement as HTMLElement);
       if (list.length && (current < 0 || current === (event.shiftKey ? 0 : list.length-1))) {
         event.preventDefault();
         list[event.shiftKey ? list.length-1 : 0].focus({preventScroll:true});
       }
     } else if (!editing && config?.speed?.enabled && media) {
-      const action = speedCommand(config.speed.keys,event);
+      const action = speedCommand(config.speed.keys,event,true);
       if (action) {
         event.preventDefault();
         if (!event.repeat) speed(action);

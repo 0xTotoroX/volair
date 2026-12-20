@@ -12,7 +12,7 @@
 | `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速，按标签显示当前视频倍速。图标与 _execute_action 共用工具栏点击事件。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
 | `src/browser/popup/`、`options/`、`ui/` | popup/bridge.ts 核对触发文档并派发命令，index.ts 管理页内面板，position.ts 计算可见边界，style.ts 定义独立样式。options 管理设置，ui/theme.mjs 提供浏览器统一色板及开关样式，ui 提供控件和倍速图标。保留原首页，功能开关与当前页面是否在使用分开 |
 | `src/browser/features/reader/`、`outline/`、`shared/reading.ts` | 本地识别正文、按允许的节点重建内容、排版与大纲切换。宿主在阅读成功后挂载已启用的大纲，自动挂载的大纲随阅读关闭。独立大纲按当前阅读区域切换标题来源 |
-| `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 手动操作按需寻找当前视频。工具栏只在已授权的页面按媒体事件回读倍速。画中画使用原生接口。图片悬停与取消由 `features/image-preview/` 独立负责 |
+| `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 手动操作按需寻找当前视频。speed/memory.ts 单独保存主动选定的全局倍速，keys 仅在获准页面恢复，工具栏按媒体事件回读。画中画用原生视频接口，popup/picture.ts 在面板内直接控制本页小窗的源视频，关闭即释放。图片悬停与取消由 `features/image-preview/` 独立负责 |
 | `browser-*.test.ts`、`tests/browser/` | 配置与权限、独立构建、收藏保护、阅读与大纲、视频选择、工具栏和实际文档的隔离验收 |
 | `src/ext-entry.ts`、`src/site-launcher.ts`、`src/site-search.ts` | 新标签页复用、只读首页、搜索与编辑切换 |
 | `src/site-layout.ts`、`src/launcher.css` | 浏览、编辑和拖动预览共用分组、网站、首组布局及响应式列数 |

@@ -123,10 +123,15 @@ export function videoScore(video: HTMLVideoElement): number {
   return rankVideo(video, presentationElement(doc, "pictureInPictureElement"), presentationElement(doc, "fullscreenElement"));
 }
 
+export function pictureVideo(): HTMLVideoElement | null {
+  const target = presentationElement(document, "pictureInPictureElement");
+  return isVideo(target) && hasVideoTrack(target) ? target : null;
+}
+
 export function findVideo(): HTMLVideoElement | null {
   const doc = document;
-  const pip = presentationElement(doc, "pictureInPictureElement");
-  if (isVideo(pip) && hasVideoTrack(pip)) return pip;
+  const pip = pictureVideo();
+  if (pip) return pip;
 
   const fullscreen = presentationElement(doc, "fullscreenElement");
   if (isVideo(fullscreen) && rankVideo(fullscreen, pip, fullscreen) > unavailable) return fullscreen;

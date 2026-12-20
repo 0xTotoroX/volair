@@ -19,13 +19,14 @@ export function combo(event: KeyboardEvent): string {
     event.shiftKey && "Shift", event.code].filter(Boolean).join("+");
 }
 
-export function speedCommand(keys: typeof speedKeys, e: KeyboardEvent): SpeedCommand | undefined {
+export function speedCommand(keys: typeof speedKeys, e: KeyboardEvent, inPanel = false): SpeedCommand | undefined {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState("AltGraph")) return;
   const key = combo(e);
   const action = actions.find(action => keys[action] === key);
   if (!action || document.designMode === "on") return;
   // 输入区可能位于 Shadow DOM，不能只检查事件在 document 上的 target。
   for (const element of e.composedPath()) {
+    if (inPanel && element instanceof HTMLInputElement && element.type === "range") continue;
     if (element instanceof HTMLElement && (element.isContentEditable ||
         element.matches('input, textarea, select, [role="textbox"], [role="combobox"], [role="spinbutton"], [role="searchbox"]'))) return;
   }

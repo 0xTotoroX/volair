@@ -73,7 +73,7 @@ async function panelItem(selector = ".panel") {
         if (!item || !item.getClientRects().length) return null;
         const style = getComputedStyle(item);
         const rect = item.getBoundingClientRect();
-        return {text:item.innerText, pressed:item.getAttribute("aria-pressed"), disabled:item.disabled,
+        return {text:item.innerText, pressed:item.getAttribute("aria-pressed"), disabled:item.disabled, width:rect.width,
           count:root.querySelectorAll(selector).length, x:rect.x+rect.width/2, y:rect.y+rect.height/2,
           radius:[style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomRightRadius,style.borderBottomLeftRadius],
           corners:[[rect.left+1,rect.top+1],[rect.right-1,rect.top+1],[rect.left+1,rect.bottom-1],[rect.right-1,rect.bottom-1]]
@@ -163,7 +163,16 @@ async function setup() {
   await context.route(/^https?:/,async route=>{
     const url = new URL(route.request().url());
     if (![origin,second].includes(url.origin)) return route.abort();
-    if (url.pathname==="/clip.webm") return route.fulfill({contentType:"video/webm",body:clip});
+    if (url.pathname==="/clip.webm") {
+      // Chromium 对不支持分段请求的模拟响应只开放 [0,0]，无法验证真实的进度拖动。
+      const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
+      const start = range ? Number(range[1]) : 0;
+      const end = Math.min(clip.length-1,range?.[2] ? Number(range[2]) : clip.length-1);
+      if (start > end) return route.fulfill({status:416,headers:{"content-range":"bytes */"+clip.length}});
+      return route.fulfill({contentType:"video/webm", status:range ? 206 : 200,
+        headers:{"accept-ranges":"bytes",...(range ? {"content-range":`bytes ${start}-${end}/${clip.length}`} : {})},
+        body:clip.subarray(start,end+1)});
+    }
     if (url.pathname.endsWith(".svg")) return route.fulfill({contentType:"image/svg+xml",
       body:'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540"><rect width="900" height="540" fill="'+(url.pathname==="/one.svg"?"#358880":"#bb6d48")+'"/></svg>'});
     const body = {
@@ -358,8 +367,53 @@ async function test() {
   await closePopup();
   await toggle("pip");
   await web.waitForFunction(()=>!!document.pictureInPictureElement);
+  assert.equal(await web.evaluate(()=>!!window.documentPictureInPicture?.window),false);
+  await openPopup();
+  const timeline = '.picture input[aria-label="播放进度"]';
+  await waitPanel(timeline);
+  await shot("popup-picture");
+  const slider = await panelItem(timeline);
+  await web.mouse.move(slider.x-slider.width*.27,slider.y);
+  await web.mouse.down();
+  await web.mouse.move(slider.x+slider.width*.2,slider.y,{steps:6});
+  assert.equal(await web.locator("video").evaluate(v=>v.currentTime),0);
+  await web.mouse.up();
+  await web.waitForFunction(()=>document.querySelector("video").currentTime>1.9);
+  const after = await web.locator("video").evaluate(v=>[v.paused,v.playbackRate,v.muted,v.currentTime]);
+  assert.deepEqual(after.slice(0,3),[true,1,true]);
+  assert.ok(after[3] < 2.25);
+  await clickPopup('.picture button[aria-label="取消静音"]');
+  await web.waitForFunction(()=>!document.querySelector("video").muted);
+  await clickPopup('.picture button[aria-label="静音"]');
+  await web.waitForFunction(()=>document.querySelector("video").muted);
+  const volume = await panelItem('.picture input[aria-label="音量"]');
+  await web.mouse.click(volume.x,volume.y);
+  await web.waitForFunction(()=>{
+    const v = document.querySelector("video");
+    return !v.muted && Math.abs(v.volume-.5)<.04;
+  });
+  await clickPopup('.picture button[aria-label="播放"]');
+  await web.waitForFunction(()=>!document.querySelector("video").paused);
+  await web.mouse.move(slider.x,slider.y);
+  await web.mouse.down();
+  await web.mouse.move(slider.x-slider.width*.23,slider.y,{steps:5});
+  await until(async()=> (await panelItem(".picture span")).text.startsWith("0:00"),"拖动中时间预览");
+  await web.mouse.up();
+  await web.waitForFunction(()=>{
+    const v = document.querySelector("video");
+    return v.currentTime>.6 && v.currentTime<1.4 && !v.paused;
+  });
+  await clickPopup('.picture button[aria-label="暂停"]');
+  await web.waitForFunction(()=>document.querySelector("video").paused);
+  const pausedAt = await web.locator("video").evaluate(v=>v.currentTime);
+  await closePopup();
   await toggle("pip");
   await web.waitForFunction(()=>!document.pictureInPictureElement);
+  assert.equal(await web.locator("video").evaluate(v=>v.currentTime),pausedAt);
+  await openPopup();
+  await waitPanel('[data-tool="pip"]');
+  assert.equal(await panelItem(".picture"),null);
+  await closePopup();
   await web.goto(origin+"/shadow");
   await web.locator("video").evaluate(v => v.play());
   await toggle("pip");
@@ -367,13 +421,14 @@ async function test() {
   await openPopup();
   await waitPanel('[data-tool="pip"]');
   assert.equal((await panelItem('[data-tool="pip"]')).pressed,"true");
+  await waitPanel(timeline);
   await closePopup();
   await set("pip",false);
   await until(async()=>web.locator("video").evaluate(v=>!v.getRootNode().pictureInPictureElement),"关模块退出画中画");
   await set("pip",true);
   await web.goto(origin+"/video");
   await web.waitForFunction(()=>document.querySelector("video").readyState>1);
-  console.log("通过 · 暂停调速、原生画中画、影子 DOM 的回读与关闭");
+  console.log("通过 · 暂停调速、原生画中画、拖动进度、静音、影子 DOM 的回读与关闭");
   await options.bringToFront();
   await options.goto(base+"options.html?site="+encodeURIComponent(origin+"/*")+"#sites");
   await options.locator('[data-scope="speed"] input').first().check();
@@ -412,19 +467,65 @@ async function test() {
   await rate(2);
   await web.locator("video").evaluate(v=>v.replaceWith(v.cloneNode(true)));
   await web.waitForFunction(()=>document.querySelector("video").readyState>1);
-  await rate(1);
-  await web.keyboard.press("Numpad8"); await rate(1.5);
+  await rate(2);
+  await web.locator("video").evaluate(v=>{ v.playbackRate=1; v.src="/clip.webm?next"; v.load(); });
+  await web.waitForFunction(()=>document.querySelector("video").readyState>1);
+  await rate(2);
+  await web.locator("video").evaluate(async v=>{
+    v.addEventListener("playing",()=>{v.playbackRate=1;},{once:true});
+    await v.play();
+  });
+  await rate(2);
+  await web.locator("video").evaluate(v=>v.pause());
+  await web.reload();
+  await web.waitForFunction(()=>document.querySelector("video").readyState>1);
+  await rate(2);
+  await web.keyboard.press("Numpad2"); await rate(1.5);
   await set("speed",false);
   await web.bringToFront();
   await web.keyboard.press("Numpad8"); await rate(1.5);
   await until(async()=>await readIcon()==="Air · 网页工具","停用后移除倍速读数");
   assert.deepEqual(await options.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
-  console.log("通过 · 快捷键、输入框、按住去重、刷新首按、新视频不沿用倍速和停用清理");
+  console.log("通过 · 快捷键、输入框、按住去重、换节点、原播放器换源、刷新沿用倍速和停用清理");
   const speed = {enabled:true,sites:[second+"/*"]};
   const writeKeys = config => options.evaluate(async value=>{
     await chrome.storage.local.set({"air.tools.speed.v1":value});
     return chrome.runtime.sendMessage({type:"air.sync"});
   },config);
+  const both = {...speed,sites:[origin+"/*",second+"/*"]};
+  assert.equal(await writeKeys(both),true);
+  await web.goto(second+"/video");
+  await rate(1.5);
+  await openPopup();
+  await clickPopup('[data-action="1.75"]');
+  await rate(1.75);
+  await closePopup();
+  await web.goto(origin+"/video");
+  await rate(1.75);
+  // 测试驱动默认让每个标签都认为自己有焦点。恢复真实的焦点切换，模拟两个同时可见的窗口。
+  const client = await context.newCDPSession(web);
+  await client.send("Emulation.setFocusEmulationEnabled",{enabled:false});
+  const other = await context.newPage();
+  try {
+    await other.goto(second+"/video");
+    await other.bringToFront();
+    await other.waitForFunction(()=>document.querySelector("video")?.playbackRate===1.75);
+    await other.keyboard.press("Numpad8");
+    await other.waitForFunction(()=>document.querySelector("video").playbackRate===2.25);
+    await until(async()=>await options.evaluate(async()=> (await chrome.storage.local.get("air.speed.rate.v1"))["air.speed.rate.v1"]===2.25),"另一页已写入");
+    assert.equal(await web.locator("video").evaluate(v=>v.playbackRate),1.75);
+    await web.bringToFront();
+    await rate(2.25);
+  } finally {
+    await other.close();
+    await client.detach();
+  }
+  await web.keyboard.press("Numpad5"); await rate(1);
+  await until(async()=>await options.evaluate(async()=> (await chrome.storage.local.get("air.speed.rate.v1"))["air.speed.rate.v1"]===1),"原速写入本机");
+  await web.goto(second+"/video");
+  await web.waitForFunction(()=>document.querySelector("video").readyState>1);
+  await rate(1);
+  console.log("通过 · 跨站沿用快捷键及面板倍速、主动重置原速");
   assert.equal(await writeKeys(speed),true);
   await web.goto(origin+"/embed");
   const child = web.frameLocator("iframe");

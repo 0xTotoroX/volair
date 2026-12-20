@@ -79,6 +79,23 @@ button[aria-pressed=true]:hover { background:var(--selected); }
 .rates button { min-height:33px; }
 .rates button[aria-pressed=true] { font-weight:650; background:var(--on); color:var(--on-ink); border-radius:8px; }
 .rates button[aria-pressed=true]::before,.rates button[aria-pressed=true]+button::before { display:none; }
+.picture { margin-top:10px; }
+.picture div { display:flex; align-items:center; gap:8px; }
+.picture button { min-height:30px; width:30px; padding:0; border-radius:9px; }
+.picture button:last-of-type { margin-left:auto; }
+.picture svg { width:17px; height:17px; }
+.picture span { font:500 12px system-ui; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.picture input { appearance:none; width:100%; height:22px; background:transparent; border-radius:5px; display:block; }
+.picture div input { width:24%; min-width:32px; }
+.picture input::-webkit-slider-runnable-track {
+  height:4px; border-radius:4px;
+  background:linear-gradient(to right,var(--on) var(--level),var(--line) var(--level));
+}
+.picture input::-webkit-slider-thumb {
+  appearance:none; width:12px; height:12px; margin-top:-4px; border-radius:50%; background:var(--accent);
+}
+.narrow .picture div { flex-wrap:wrap; gap:5px; }
+.narrow .picture div input { flex:1; }
 .choice { min-height:42px; gap:10px; padding:5px 8px; border-radius:10px; cursor:pointer; }
 .choice svg { color:var(--muted); }
 ${switchStyle}
@@ -97,6 +114,7 @@ p { margin:0; color:var(--muted); font-size:14px; padding:5px; }
   button:enabled:active { transform:none; }
 }
 @media (forced-colors:active) {
+  .picture input { appearance:auto; }
   button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px; }
 }
 `;

@@ -1,10 +1,12 @@
 // [INPUT] 虚构视频对象、遥控键位对应的动作与浏览器画中画回执。
-// [OUTPUT] 调速边界、实际回读和画中画失败分支的单元证据。
+// [OUTPUT] 调速边界、跨站记忆、进度范围和画中画失败分支的单元证据。
 // [POS] 可直接运行的离线单元测试，不启动浏览器。
 // [PROTOCOL] 按键映射由宿主管理，测试只将对应动作传给独立模块。
 
 import { expect, test } from "bun:test";
 import { changeSpeed, type SpeedAction } from "./src/browser/features/speed";
+import { chooseSpeed, followSpeed, rateKey } from "./src/browser/features/speed/memory";
+import { clockLabel, seekTarget } from "./src/browser/popup/picture";
 import { togglePiP } from "./src/browser/features/pip";
 
 test("遥控 Numpad8 / Numpad2 / Numpad5 对应的动作只改变暂停视频的当前速度", () => {
@@ -112,4 +114,79 @@ test("浏览器拒绝手势时返回中文原因", async () => {
     value: async () => { throw new DOMException("Activation required", "NotAllowedError"); },
   });
   await expect(togglePiP(video)).rejects.toThrow("请在视频所在页面直接操作");
+});
+
+test("只在可定位的点播区间内拖动，直播、无时长或零长度区间隐藏进度", () => {
+  const source = (duration:number, ranges:number[][]) => ({
+    duration, seekable:{length:ranges.length,start:(i:number)=>ranges[i][0],end:(i:number)=>ranges[i][1]},
+  }) as HTMLVideoElement;
+  const video = source(3900, [[5,300],[350,3900]]);
+  expect(seekTarget(video,-1)).toBe(5);
+  expect(seekTarget(video,312)).toBe(300);
+  expect(seekTarget(video,345)).toBe(350);
+  expect(seekTarget(video,3654.9)).toBe(3654.9);
+  expect(seekTarget(video,4000)).toBe(3900);
+  for (const duration of [0,NaN,Infinity]) expect(seekTarget(source(duration,[[1,4]]),2)).toBeUndefined();
+  expect(seekTarget(source(10,[]),2)).toBeUndefined();
+  expect(seekTarget(source(10,[[0,0]]),2)).toBeUndefined();
+  expect(seekTarget(video,NaN)).toBeUndefined();
+  expect(clockLabel(3)).toBe("0:03");
+  expect(clockLabel(3599.99)).toBe("59:59");
+  expect(clockLabel(3654.9)).toBe("1:00:54");
+});
+
+test("跨站记忆仅写入主动选择，拒绝、自动重置、迟到的初始读取和停用均不覆盖", async () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "chrome");
+  const writes:number[] = [];
+  const pending = Promise.withResolvers<Record<string,unknown>>();
+  const listeners = new Set<Function>();
+  const changed = {addListener:(listener:Function)=>listeners.add(listener), removeListener:(listener:Function)=>listeners.delete(listener)};
+  const local = {get:() => pending.promise, set:async (data:Record<string,number>)=>{writes.push(data[rateKey]);}, onChanged:changed};
+  const make = () => ({playbackRate:1, currentTime:34, paused:true, isConnected:true, readyState:3,
+    HAVE_METADATA:1,videoWidth:640,videoHeight:360}) as HTMLVideoElement;
+  const controller = new AbortController();
+  try {
+    Object.defineProperty(globalThis,"chrome",{configurable:true,value:{runtime:{id:"fixture"},storage:{local}}});
+    const memory = followSpeed(controller.signal);
+    expect(listeners.size).toBe(0);
+    const first = make();
+    memory.restore(first);
+    expect(chooseSpeed(first,2,memory.select)).toBe(2);
+    pending.resolve({[rateKey]:1.25});
+    await Bun.sleep(0);
+    expect(first.playbackRate).toBe(2);
+    const next = make();
+    memory.media(next,"loadedmetadata");
+    expect(next.playbackRate).toBe(2);
+    next.playbackRate = 1;
+    memory.media(next,"ratechange");
+    expect(next.playbackRate).toBe(2);
+    next.playbackRate = 1;
+    memory.media(next,"ratechange");
+    expect(next.playbackRate).toBe(1);
+    expect(next.currentTime).toBe(34);
+    expect(next.paused).toBe(true);
+    Object.defineProperty(first,"playbackRate",{get:()=>2,set:()=>{}});
+    chooseSpeed(first,3,memory.select);
+    expect(writes).toEqual([2]);
+    expect(chooseSpeed(next,"reset",memory.select)).toBe(1);
+    expect(writes).toEqual([2,1]);
+    for (const notify of listeners) notify({[rateKey]:{newValue:1.75}});
+    expect(next.playbackRate).toBe(1);
+    memory.restore(next);
+    expect(next.playbackRate).toBe(1.75);
+    for (const notify of listeners) notify({[rateKey]:{newValue:100}});
+    memory.restore(next);
+    expect(next.playbackRate).toBe(1.75);
+    memory.select(3);
+    controller.abort();
+    memory.restore(next);
+    expect(next.playbackRate).toBe(1.75);
+    expect(listeners.size).toBe(0);
+    expect(writes).toEqual([2,1]);
+  } finally {
+    controller.abort();
+    if (saved) Object.defineProperty(globalThis, "chrome", saved);
+    else Reflect.deleteProperty(globalThis,"chrome");
+  }
 });

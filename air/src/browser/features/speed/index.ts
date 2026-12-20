@@ -9,6 +9,10 @@ const minimumRate = 0.25;
 const maximumRate = 4;
 const rateStep = 0.5;
 
+export function validRate(value:unknown): value is number {
+  return typeof value === "number" && value >= minimumRate && value <= maximumRate;
+}
+
 export function changeSpeed(video: HTMLVideoElement, action: SpeedAction): number {
   const current = video.playbackRate;
   // 外部速度已经越界时，仅向允许区间的操作才调整速度。
