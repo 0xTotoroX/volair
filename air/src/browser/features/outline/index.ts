@@ -3,6 +3,7 @@
 // POS: 浏览器 Air 网页大纲入口，随阅读区域出现或撤回切换目录来源。
 // PROTOCOL: 关闭交回宿主。取消时移除自己的 DOM、订阅、监听和待处理帧。
 
+import { purple, darkAccent } from "../../ui/theme.mjs"
 import {
   activeElement, closeButton, headingLevel, headingSelector, installStyle, observeReadingRegion,
   peripheralContent, type ReadingRegion, visible,
@@ -32,7 +33,7 @@ nav {
   --ink: #282d35;
   --muted: #566170;
   --line-color: #dce1e8;
-  --accent: #1d57a3;
+  --accent: ${purple};
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -51,7 +52,7 @@ nav {
     --ink: #e5e9ef;
     --muted: #b4bbca;
     --line-color: #404754;
-    --accent: #b0ceff;
+    --accent: ${darkAccent};
     color-scheme: dark;
   }
 }
@@ -128,7 +129,7 @@ ol { list-style: none; margin: 0; padding: 0; }
   overflow-wrap: anywhere;
 }
 .jump[aria-current] {
-  color: var(--ink);
+  color: var(--accent);
   font-weight: 680;
 }
 .empty { color: var(--muted); margin: 8px 10px 10px; }

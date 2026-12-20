@@ -22,8 +22,10 @@ function configure(ctx:Library) {
   el.createEl("p",{text:"确认可信的 Volair.app 路径。同一位置、同一 Apple 签名团队的更新可继续使用。临时签名版本更新后需重新确认。"});
   const input = el.createEl("input",{cls:"air-images-path",attr:{type:"text","aria-label":"应用路径"}});
   input.value = (ctx.app.loadLocalStorage(localKey) as Trust)?.bundle || "/Applications/Volair.app";
-  el.createEl("p",{text:"首次使用 R2，请在终端中运行该应用内的配置命令。密钥由 Volair 保存。"});
-  const command = el.createEl("code",{cls:"air-images-path"});
+  const setup = el.createEl("details",{cls:"air-image-setup"});
+  setup.createEl("summary",{text:"首次配置 R2"});
+  setup.createEl("p",{text:"在终端运行以下命令。密钥由 Volair 保存。"});
+  const command = setup.createEl("code",{cls:"air-images-path"});
   const show = () => command.setText("'" + input.value.replaceAll("'","'\\''") + "/Contents/MacOS/Vorsmate' image-host configure");
   input.oninput = show;
   show();

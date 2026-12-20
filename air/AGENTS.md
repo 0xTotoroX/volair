@@ -9,7 +9,7 @@
 | `build.mjs`、`browser-package.mjs`、`install.mjs` | 两个宿主独立构建。按浏览器功能目录选择入口，构建和升级使用同一份文件清单，保留私人收藏与扩展身份 |
 | [浏览器工具](README.md#网页工具) · `src/browser/core/` | settings.ts 管理逐项配置和写入锁，shortcuts.ts 处理键码与输入保护，sites.ts 管理授权。dispatch.ts 只操作已核对的标签和文档，page.ts 在隔离环境控制每个功能的挂载、取消和清理 |
 | `src/browser/background.ts`、`entries/` | 事件后台核对脚本注册与权限，处理浏览器命令和跨帧调速，按标签显示当前视频倍速。图标与 _execute_action 共用工具栏点击事件。按需入口分别打包，keys 与 hover 只在明确授权并开启后自动运行 |
-| `src/browser/popup/`、`options/`、`ui/` | popup/bridge.ts 核对触发文档并派发命令，index.ts 管理页内面板，position.ts 计算可见边界，style.ts 定义独立样式。options 管理设置，ui 提供控件和倍速图标。保留原首页，功能开关与当前页面是否在使用分开 |
+| `src/browser/popup/`、`options/`、`ui/` | popup/bridge.ts 核对触发文档并派发命令，index.ts 管理页内面板，position.ts 计算可见边界，style.ts 定义独立样式。options 管理设置，ui/theme.mjs 提供浏览器统一色板及开关样式，ui 提供控件和倍速图标。保留原首页，功能开关与当前页面是否在使用分开 |
 | `src/browser/features/reader/`、`outline/`、`shared/reading.ts` | 本地识别正文、按允许的节点重建内容、排版与大纲切换。宿主在阅读成功后挂载已启用的大纲，自动挂载的大纲随阅读关闭。独立大纲按当前阅读区域切换标题来源 |
 | `src/browser/features/speed/`、`pip/`、`shared/video.ts` | 手动操作按需寻找当前视频。工具栏只在已授权的页面按媒体事件回读倍速。画中画使用原生接口。图片悬停与取消由 `features/image-preview/` 独立负责 |
 | `browser-*.test.ts`、`tests/browser/` | 配置与权限、独立构建、收藏保护、阅读与大纲、视频选择、工具栏和实际文档的隔离验收 |
@@ -31,7 +31,7 @@
 | `sync/conflicts.ts`、`merge.ts` | 普通 Markdown 冲突分块、原始合并校验与限定索引的合并提交，见 `sync.test.ts` |
 | `sync/choices.ts`、`conflict-view.ts` | 局部高亮、分段选择、内存草稿、整篇预览和确认入口，见 `merge-draft.test.ts`、`sync-session.test.ts` |
 | `src/obsidian/features.ts`、`src/obsidian/config.ts` | 功能注册与独立启停、命令和事件清理、按库串行写入配置 |
-| `src/obsidian/settings.ts`、`src/obsidian/design.ts`、`src/obsidian.css` | 原生设置页、图标按钮和主题样式 |
+| `src/obsidian/settings.ts`、`src/obsidian/design.ts`、`src/obsidian.css` | 原生单行设置、图标按钮与跟随宿主强调色的主题样式 |
 | `src/obsidian/home.ts`、`src/obsidian/home-view.ts`、`src/obsidian-room*` | 启动与新标签策略、首页导航、房间排序与动效 |
 | `src/obsidian-room-model.ts`、`src/obsidian-room-field.ts`、`room-model.test.ts` | 房间投影与阻尼回位，和浏览器共用 `src/site-field.ts` 的局部笔触。验证不同帧率、拖放及关闭后的清理 |
 | `src/atlas/index.ts`、`src/atlas/catalog.ts`、`atlas.test.ts` | 首页真实目录、即时可见计数、搜索定位与分页。点击时核对对象，避免同名误开 |

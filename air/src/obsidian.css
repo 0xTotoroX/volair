@@ -1,4 +1,4 @@
-/* Air 组件只继承宿主配色，强调色留给交互状态。 */
+/* 交互色继承 Obsidian。目录、轨道和文字色样保留各自的内容颜色。 */
 :is(.air-settings, .air-library, .air-web-view) {
   --air-muted: var(--text-muted);
   --air-icon: 17px;
@@ -13,7 +13,7 @@
 .air-settings .setting-item-info { min-width: 0; overflow-wrap: anywhere; }
 .air-settings .setting-item-name { text-wrap: pretty; }
 .air-settings .setting-item-control { flex: 0 0 auto; }
-.air-settings .setting-item[data-air-feature] { gap: calc(var(--air-gap) * 1.5); }
+.air-settings .setting-item[data-air-feature] { gap: calc(var(--air-gap) * 1.5); min-height: 46px; padding-block: 9px; }
 .air-settings .setting-item[data-air-feature]:focus-within .air-setting-icon { color: var(--text-accent); }
 
 /* 预览直接展示原文与排版结果，首尾空白使用可见记号。 */
@@ -63,7 +63,6 @@
 
 /* 玻璃只覆盖工具栏，前景图标和选区始终由编辑器绘制。 */
 body .air-selection {
-  --glass-tint: #1966c8;
   position: fixed; z-index: var(--layer-popover, 30); isolation: isolate;
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
   gap: 2px; box-sizing: border-box; width: max-content; padding: 5px 7px;
@@ -71,7 +70,6 @@ body .air-selection {
   background: var(--background-primary); box-shadow: 0 3px 12px rgb(0 0 0 / 9%);
   user-select: none; -webkit-app-region: no-drag;
 }
-body.theme-dark .air-selection { --glass-tint: #8cc4ff; }
 @supports (backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
     body .air-selection {
@@ -96,7 +94,8 @@ body .air-selection button.air-icon-button {
   width: 16px; height: 16px; stroke-width: 1.85; fill: var(--air-swatch, none);
   color: var(--air-swatch, currentColor);
 }
-body .air-selection button.air-icon-button:hover { color: var(--glass-tint); }
+body .air-selection button.air-icon-button:is(:hover,:focus-visible) { color: var(--text-accent); }
+body .air-selection button.air-icon-button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 body .air-selection button.air-icon-button:active { background: var(--background-modifier-hover); }
 body .air-selection :is([data-action="back"], [data-action="heading"], [data-action="color"]) {
   margin-inline-end: 8px;
@@ -276,7 +275,7 @@ body .air-selection :is([data-action="back"], [data-action="heading"], [data-act
   --orbit-0: #526eb1; --orbit-1: #ad683a; --orbit-2: #29846f; --orbit-3: #926497;
   --orbit-paper: #fffeff; --orbit-surface: #ffffff;
   --orbit-type: #26282c; --orbit-muted: #646773;
-  --orbit-glint: rgb(65 88 144 / 7%); --orbit-line: rgb(65 75 97 / 14%);
+  --orbit-glint: color-mix(in srgb, var(--interactive-accent) 8%, transparent); --orbit-line: rgb(65 75 97 / 14%);
   --orbit-shadow: rgb(27 37 61 / 12%);
   padding: 0; background: var(--orbit-paper);
 }
@@ -284,7 +283,7 @@ body .air-selection :is([data-action="back"], [data-action="heading"], [data-act
   --orbit-0: #8faee6; --orbit-1: #e0a177; --orbit-2: #76bdaa; --orbit-3: #c39acc;
   --orbit-paper: #1f1f20; --orbit-surface: #29292c;
   --orbit-type: #e6e7eb; --orbit-muted: #aaaeb9;
-  --orbit-glint: rgb(177 190 242 / 9%); --orbit-line: rgb(205 220 255 / 14%);
+  --orbit-glint: color-mix(in srgb, var(--interactive-accent) 14%, transparent); --orbit-line: rgb(205 220 255 / 14%);
   --orbit-shadow: rgb(0 0 0 / 24%);
 }
 .air-library .air-library-page.air-orbit {
@@ -318,9 +317,9 @@ body .air-selection :is([data-action="back"], [data-action="heading"], [data-act
 }
 .air-library .air-orbit :is(.air-orbit-more,.air-orbit-gate) { color: var(--orbit-muted); font-size: var(--font-ui-small); }
 .air-orbit-group.is-dragging { opacity: .5; }
-.air-orbit-group.is-drop-target { outline: 1px solid var(--folder-tone); outline-offset: 7px; border-radius: 6px; }
+.air-orbit-group.is-drop-target { outline: 1px solid var(--interactive-accent); outline-offset: 7px; border-radius: 6px; }
 .air-library .air-orbit-group button:is(:hover,:focus-visible),
-.air-library .air-orbit-group button:is(:hover,:focus-visible) .air-orbit-icon { color: var(--folder-tone); }
+.air-library .air-orbit-group button:is(:hover,:focus-visible) .air-orbit-icon { color: var(--text-accent); }
 .air-orbit-center { position: relative; grid-column: 2; grid-row: 1 / span 2; align-self: center; min-width: 0; }
 .air-orbit-stage { position: relative; width: min(100%, 38rem); margin-inline: auto; aspect-ratio: 1; isolation:isolate; }
 .air-orbit-stage canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -334,7 +333,7 @@ body .air-selection :is([data-action="back"], [data-action="heading"], [data-act
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--star-tone, var(--orbit-0)) 16%, transparent);
 }
 .air-star.air-satellite::after { width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--orbit-paper); }
-.air-star:is(:hover,:focus-visible)::after { box-shadow: 0 0 0 2px var(--orbit-paper), 0 0 0 3px var(--star-tone,var(--orbit-0)); }
+.air-star:is(:hover,:focus-visible)::after { box-shadow: 0 0 0 2px var(--orbit-paper), 0 0 0 3px var(--interactive-accent); }
 .air-orbit-tip, .air-orbit-panel {
   position:absolute; z-index:3; color: var(--orbit-type); background:var(--orbit-surface); border: 1px solid var(--orbit-line);
   box-shadow: 0 7px 22px var(--orbit-shadow); border-radius:12px;
@@ -349,7 +348,7 @@ body .air-selection :is([data-action="back"], [data-action="heading"], [data-act
 .air-orbit-legend { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap: 0 clamp(10px, 2cqw, 26px); }
 .air-library .air-orbit-legend button { color:var(--orbit-muted); gap:7px; font-size:var(--font-ui-small); white-space:nowrap; padding-inline:3px; }
 .air-orbit-legend button::before { content:""; background:var(--star-tone); border-radius:50%; width:7px; height:7px; }
-.air-library .air-orbit-legend button:is(:hover,:focus-visible,[aria-expanded=true]) { color:var(--star-tone); }
+.air-library .air-orbit-legend button:is(:hover,:focus-visible,[aria-expanded=true]) { color:var(--text-accent); }
 .air-orbit-panel { bottom:40px; left:50%; translate:-50% 0; padding:10px; width:min(96%, 22rem); }
 .air-orbit-panel-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-inline:8px; font-weight:550; }
 .air-library .air-orbit-panel-head button { min-width:30px; justify-content:center; }

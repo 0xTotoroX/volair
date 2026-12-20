@@ -99,9 +99,9 @@ class ReaderSettings extends Modal {
     this.setTitle("代码预览");
     new Setting(this.contentEl).setName("显示代码行号").addToggle(input =>
       input.setValue(this.draft.showLineNumbers).onChange(value => { this.draft.showLineNumbers = value; }));
-    new Setting(this.contentEl).setName("文件扩展名").setDesc("用逗号或空格分隔。");
+    new Setting(this.contentEl).setName("文件扩展名");
     const input = this.contentEl.createEl("textarea", { cls: "air-code-extensions",
-      attr: { "aria-label": "文件扩展名", rows: "3", spellcheck: "false" } });
+      attr: { "aria-label": "文件扩展名", placeholder:"js, ts, py", "aria-description":"用逗号或空格分隔", rows: "3", spellcheck: "false" } });
     input.value = this.draft.extensions;
     new Setting(this.contentEl).addButton(button => button.setButtonText("保存").setCta().onClick(async () => {
       const extensions = parseExtensions(input.value);

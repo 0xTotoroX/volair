@@ -3,6 +3,7 @@
 // POS: 浏览器 Air 阅读模式入口，供宿主独立打包和按需调用。
 // PROTOCOL: 用户关闭交回宿主。取消时同步撤回共享区域、视图、原页滚动条样式和监听。
 
+import { purple, darkAccent } from "../../ui/theme.mjs"
 import {
   activeElement, closeButton, installStyle, publishReadingRegion,
 } from "../../shared/reading"
@@ -23,8 +24,8 @@ dialog {
   --foreground: #242423;
   --secondary: #676765;
   --line: #e2e2df;
-  --tint: #ecf0f5;
-  --link: #1d57a3;
+  --tint: #f1f0f6;
+  --link: ${purple};
   box-sizing: border-box;
   position: fixed;
   inset: 0;
@@ -48,7 +49,7 @@ dialog[data-theme="paper"] {
   --secondary: #685c4a;
   --line: #dbd0bd;
   --tint: #efe6d5;
-  --link: #80501e;
+  --link: ${purple};
 }
 dialog[data-theme="dark"] {
   color-scheme: dark;
@@ -56,8 +57,8 @@ dialog[data-theme="dark"] {
   --foreground: #efefec;
   --secondary: #b3b3af;
   --line: #404040;
-  --tint: #262b34;
-  --link: #a8c9ff;
+  --tint: #302d39;
+  --link: ${darkAccent};
 }
 @media (prefers-color-scheme: dark) {
   dialog[data-theme="system"] {
@@ -66,8 +67,8 @@ dialog[data-theme="dark"] {
     --foreground: #efefec;
     --secondary: #b3b3af;
     --line: #404040;
-    --tint: #262b34;
-    --link: #a8c9ff;
+    --tint: #302d39;
+    --link: ${darkAccent};
   }
 }
 header {

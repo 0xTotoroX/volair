@@ -42,7 +42,13 @@ for (const [file, entry] of Object.entries(target.scripts)) {
   ], { stdio: "inherit" });
 }
 for (const [source, destination] of Object.entries(target.files)) {
-  fs.copyFileSync(path.join(root, "src", source), path.join(output, destination));
+  const input = path.join(root, "src", source);
+  if (name === "browser" && destination.endsWith(".css")) {
+    const {palette, switchStyle} = await import("./src/browser/ui/theme.mjs");
+    const controls = destination === "tools.css" ? switchStyle : "";
+    fs.writeFileSync(path.join(output, destination),
+      `:root {${palette}}\n${controls}${fs.readFileSync(input, "utf8")}`);
+  } else fs.copyFileSync(input, path.join(output, destination));
 }
 if (name === "obsidian") {
   for (const feature of ["navigation", "images", "sync"]) {

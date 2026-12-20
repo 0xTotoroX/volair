@@ -188,6 +188,7 @@ async function setup() {
 async function test() {
   assert.equal(await options.locator("[data-tool]").count(),5);
   assert.equal(await options.locator("input:checked").count(),0);
+  assert.equal(await options.locator("[data-tool] p").count(),0);
   await shot("settings",options);
   await openPopup();
   assert.ok(await panelItem('main[aria-label="选择网页工具"]'));

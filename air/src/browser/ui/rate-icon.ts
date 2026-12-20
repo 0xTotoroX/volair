@@ -2,6 +2,8 @@
 // [OUTPUT] 工具栏的倍速图标与完整悬停说明，离开视频时恢复应用图标。
 // [POS] 浏览器后台使用，按屏幕缩放生成独立位图。
 // [PROTOCOL] 每个位置只绘制一个图形，不在应用图标上叠字。
+import { purple, darkAccent } from "./theme.mjs";
+
 export function rateLabel(rate?:number) {
   if (rate == null || !Number.isFinite(rate) || rate <= 0) return "";
   return String(+rate.toFixed(2));
@@ -12,8 +14,8 @@ export function rateIcon(value:string, size:number) {
   const ctx = canvas.getContext("2d")!;
   const scale = size / 16;
   ctx.scale(scale,scale);
-  ctx.fillStyle = "#283342";
-  ctx.strokeStyle = "#919ca9";
+  ctx.fillStyle = purple;
+  ctx.strokeStyle = darkAccent;
   ctx.lineWidth = 0.65;
   ctx.beginPath();
   ctx.roundRect(0.35,0.35,15.3,15.3,4);

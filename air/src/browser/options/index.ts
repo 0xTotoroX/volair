@@ -23,24 +23,16 @@ for (const name of sections) {
   link.append(icon(name),pages[name]);
   nav.append(link);
 }
-const summaries: Record<FeatureID,string> = {
-  reader:"提取文章正文，按喜欢的版式阅读",
-  outline:"从原网页或阅读模式跳转到章节",
-  speed:"调整当前视频倍速，支持数字小键盘",
-  pip:"让视频在独立小窗中播放",
-  "image-preview":"指针停留时放大图片，移开即收起",
-};
 let state:Settings;
 let revision = 0;
 let writing = 0;
 let needsRefresh = false;
 let cancelRecording: (() => void) | undefined;
 
-function row(title:string, hint?:string, glyph?:Icon) {
+function row(title:string, glyph?:Icon) {
   const line = el("div",{className:"line"});
   if (glyph) line.append(icon(glyph));
   const caption = el("div",{className:"caption"},[text("strong",title)]);
-  if (hint) caption.append(text("p",hint,"hint"));
   line.append(caption);
   return line;
 }
@@ -78,7 +70,7 @@ async function commit(write:() => Promise<unknown>, control?:HTMLInputElement | 
 
 function modules() {
   for (const id of features) {
-    const line = row(names[id],summaries[id],id);
+    const line = row(names[id],id);
     line.dataset.tool = id;
     if (id === "reader") line.append(link("排版","font"));
     if (id === "speed") line.append(link("键位","keys"));
@@ -162,7 +154,7 @@ function record(control:HTMLButtonElement, action:SpeedCommand) {
     cancelRecording = undefined;
   };
   cancelRecording = cancel;
-  control.textContent = "请按键…";
+  control.textContent = "按新键 · Esc 取消";
   control.dataset.recording = "";
   control.focus();
   control.onblur = cancel;
@@ -187,8 +179,6 @@ async function shortcuts(seq:number) {
   if (features.includes("speed")) {
     const captions = {increase:"增加 0.5 倍速",decrease:"降低 0.5 倍速",reset:"恢复 1 倍速"};
     panel.append(text("h2","视频倍速"));
-    const hint = text("p","在授权网站上使用。点击键位后按下新组合，Esc 取消。","hint");
-    panel.append(hint);
     for (const action of actions) {
       const line = row(captions[action]);
       const key = button("录入"+captions[action],undefined,state.speed.keys[action]);
@@ -218,13 +208,11 @@ async function shortcuts(seq:number) {
 }
 
 async function sites(seq:number) {
-  panel.append(text("p","手动操作只访问当前页。以下设置决定在哪些网站自动启用快捷键或图片预览。","hint"));
   for (const id of automatic) {
     const item = state[id];
     const name = id === "speed" ? "倍速快捷键" : "图片悬停预览";
     const group = el("section",{attrs:{"data-scope":id}});
     group.append(text("h2",name));
-    if (id === "speed") group.append(text("p","若其他扩展已使用相同键位，请先避开冲突，防止一次按键调速两次。","hint"));
     if (!item.enabled) {
       const paused = row("工具已停用");
       paused.append(link("前往开启","modules"));
@@ -254,27 +242,32 @@ async function sites(seq:number) {
     const entries = everywhere(item) ? item.excluded : item.sites;
     for (const pattern of entries.filter(p => p !== activeSite)) {
       const label = new URL(pattern).host;
-      const line = row(label,everywhere(item) ? "已排除" : undefined);
+      const line = row(label);
+      if (everywhere(item)) line.append(text("span","已排除","status"));
       const clear = button((everywhere(item) ? "取消排除 " : "移除 ")+label,"close");
       clear.onclick = () => void commit(() => setScope(id,everywhere(item),pattern),clear);
       line.append(clear);
       group.append(line);
-    }
-    if (!activeSite && !entries.length && !everywhere(item)) {
-      group.append(text("p","要单独授权，请在对应网页打开 Air 的设置，选择「网站权限」。","hint footer"));
     }
     panel.append(group);
   }
   const {origins} = await chrome.permissions.getAll();
   if (seq !== revision) return;
   const granted = origins?.filter(value => value.startsWith("http")) ?? [];
+  if (!activeSite) {
+    const help = el("details",{className:"scope-help"});
+    help.append(el("summary",{text:"如何只授权一个网站？"}),
+      text("p","在目标网页点 Air 的齿轮，再到「网站权限」选择该网站。"));
+    panel.append(help);
+  }
   if (!granted.length) return;
   panel.append(text("h2","浏览器已授权"));
   const all = allSites.every(p => granted.includes(p));
   for (const pattern of all ? [allSites[0]] : granted) {
     const line = row(all ? "所有网站" : pattern.replace(/\/\*$/,""));
     const remove = button("撤销权限",undefined,"撤销权限");
-    remove.className = "subtle";
+    remove.className = "subtle revoke";
+    remove.title = "撤销后，该范围内的倍速快捷键和图片悬停都会停用";
     remove.onclick = () => void commit(() => revoke(pattern), remove);
     line.append(remove);
     panel.append(line);

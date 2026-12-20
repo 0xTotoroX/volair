@@ -12,8 +12,21 @@ import { allSites, applies, features, parse, readerDefaults, sitePattern } from 
 import { combo, validKeys, speedKeys } from "./src/browser/core/shortcuts";
 import { sourceFor, placement } from "./src/browser/features/image-preview";
 import { panelPosition } from "./src/browser/popup/position";
+import { palette, purple, darkAccent, switchStyle } from "./src/browser/ui/theme.mjs";
+import { panelStyle } from "./src/browser/popup/style";
 import { rateLabel } from "./src/browser/ui/rate-icon";
 import { browserFiles, browserManifest } from "./browser-package.mjs";
+
+test("弹窗和设置共享紫色及同一套开关，Obsidian 工具栏继承宿主强调色", () => {
+  expect(purple).toBe("#6242ff");
+  expect(palette).toContain(`--accent:light-dark(${purple},${darkAccent})`);
+  expect(panelStyle).toContain(palette);
+  expect(panelStyle).toContain(switchStyle);
+  expect(panelStyle.match(/\.switch:checked\s*\{/g)).toHaveLength(1);
+  const css = fs.readFileSync(path.join(import.meta.dir,"src/obsidian.css"),"utf8");
+  expect(css).toMatch(/\.air-selection button\.air-icon-button:is\(:hover,:focus-visible\)\s*\{\s*color: var\(--text-accent\)/);
+  expect(css).not.toContain("--glass-tint");
+});
 
 test("面板贴近屏幕可见区域，处理窗口越界、缩放和窄屏", () => {
   const full = {width:1302,height:900,top:0,left:0,viewWidth:1302,viewHeight:900,
@@ -141,6 +154,11 @@ test("从同一清单安装和升级，个人收藏、旧排序和扩展身份�
     for (const name of browserFiles) {
       assert.deepEqual(fs.readFileSync(path.join(target,name)),fs.readFileSync(path.join(output,name)));
     }
+    const tools = fs.readFileSync(path.join(output,"tools.css"),"utf8");
+    expect(tools).toContain(palette);
+    expect(tools).toContain(switchStyle);
+    expect(tools.match(/\.switch:checked\s*\{/g)).toHaveLength(1);
+    expect(fs.readFileSync(path.join(output,"air.css"),"utf8")).toContain(palette);
     const obsolete = ["popup.html","edge.js","trial.js","trial.css","trial.html","coast.webm"];
     for (const name of obsolete) {
       expect(fs.existsSync(path.join(output,name))).toBe(false);
