@@ -19,9 +19,16 @@ function verify() {
     const failures = [];
     const results = [];
     let count = 0;
+    let scenario;
     function check(label, actual, expected) {
       count++;
-      if (!expected || actual !== expected) failures.push([body.className,label,actual,expected]);
+      if (actual !== expected) failures.push({scenario,label,actual,expected});
+    }
+    function withState(el, state, verifyState) {
+      const attribute = "data-test-"+state;
+      el.setAttribute(attribute,"");
+      try { verifyState(); }
+      finally { el.removeAttribute(attribute); }
     }
     const style = doc.createElement("style");
     const sheets = Array.from(document.styleSheets).flatMap(sheet => {
@@ -39,11 +46,11 @@ function verify() {
     source.display();
     const controls = source.containerEl.cloneNode(true);
     body.append(controls);
-    const native = controls.querySelector(".checkbox-container");
+    const airSwitch = controls.querySelector(".checkbox-container");
     const setting = controls.querySelector("[data-air-feature]");
     setting.dataset.testFocusWithin = "";
-    const plain = native.cloneNode(true);
-    body.append(plain);
+    const hostSwitch = airSwitch.cloneNode(true);
+    body.append(hostSwitch);
     const add = (parent,cls,tag="div") => {
       const el = doc.createElement(tag);
       el.className = cls;
@@ -74,40 +81,40 @@ function verify() {
     const error = add(body,"status-bar-item air-git-blocked");
     const probe = add(body,"","span");
     const color = name => {
+      if (!css(body).getPropertyValue("--"+name).trim()) throw Error("宿主缺少颜色变量 --"+name);
       probe.style.color = "var(--"+name+")";
       return css(probe).color;
     };
     const mode = document.body.classList.contains("theme-dark") ? "dark" : "light";
     body.className = document.body.className;
+    // 从当前强调色推导对照色，避免固定样色刚好和用户设置相同。
+    const hostStyle = getComputedStyle(document.body);
+    const channels = ["h","s","l"];
+    const accent = channels.map(key=>hostStyle.getPropertyValue("--accent-"+key).trim());
+    const hue = Number.parseFloat(accent[0]);
+    const alternateAccent = [String(Number.isFinite(hue) ? (hue+180)%360 : 164),"60%","42%"];
     for (const theme of ["light","dark"]) {
       body.classList.remove("theme-dark","theme-light");
       body.classList.add("theme-"+theme);
       const seen = new Set();
       for (const alternate of [false,true]) {
-        for (const [key,value] of [["h","164"],["s","60%"],["l","42%"]]) {
-          const prop = "--accent-"+key;
-          body.style.setProperty(prop,alternate ? value : getComputedStyle(document.body).getPropertyValue(prop));
-        }
+        scenario = theme+(alternate ? " / 对照色" : " / 当前色");
+        const values = alternate ? alternateAccent : accent;
+        channels.forEach((key,i)=>body.style.setProperty("--accent-"+key,values[i]));
         const text = color("text-accent"), ink = color("interactive-accent");
         seen.add(text);
         for (const on of [false,true]) {
-          for (const el of [native,plain]) el.classList.toggle("is-enabled",on);
-          check("开关 "+on,css(native).backgroundColor,css(plain).backgroundColor);
+          for (const el of [airSwitch,hostSwitch]) el.classList.toggle("is-enabled",on);
+          check(on ? "开关开启" : "开关关闭",css(airSwitch).backgroundColor,css(hostSwitch).backgroundColor);
         }
         check("设置焦点",css(setting.querySelector(".air-setting-icon")).color,text);
         check("工具栏常态",css(action).color,color("text-normal"));
-        action.dataset.testHover = "";
-        check("工具栏悬停",css(action).color,color("text-accent-hover"));
-        action.dataset.testActive = "";
-        check("按下",css(action).backgroundColor,color("background-modifier-hover"));
-        delete action.dataset.testHover;
-        delete action.dataset.testActive;
-        action.dataset.testFocusVisible = "";
-        check("焦点",css(action).outlineColor,ink);
-        delete action.dataset.testFocusVisible;
-        row.dataset.testHover = "";
-        check("单栏悬停",css(label).color,color("text-accent-hover"));
-        delete row.dataset.testHover;
+        withState(action,"hover",()=>{
+          check("工具栏悬停",css(action).color,color("text-accent-hover"));
+          withState(action,"active",()=>check("按下",css(action).backgroundColor,color("background-modifier-hover")));
+        });
+        withState(action,"focus-visible",()=>check("焦点",css(action).outlineColor,ink));
+        withState(row,"hover",()=>check("单栏悬停",css(label).color,color("text-accent-hover")));
         row.setAttribute("aria-selected","true");
         check("单栏选中",css(label).color,text);
         row.removeAttribute("aria-selected");
@@ -122,9 +129,7 @@ function verify() {
         check("同步选中底色",css(file).backgroundColor,color("background-modifier-active-hover"));
         check("禁用",css(disabled).pointerEvents,"none");
         check("图片操作",css(image).color,text);
-        image.dataset.testHover = "";
-        check("图片悬停",css(image).color,color("text-accent-hover"));
-        delete image.dataset.testHover;
+        withState(image,"hover",()=>check("图片悬停",css(image).color,color("text-accent-hover")));
         check("目录悬停",css(entry).color,text);
         check("首页",css(home).backgroundColor,color("background-primary"));
         check("图例展开",css(legend).color,text);
