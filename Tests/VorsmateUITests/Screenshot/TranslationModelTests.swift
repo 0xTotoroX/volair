@@ -1,5 +1,5 @@
 // [INPUT]: TranslationModel 与可控异步内存替身（截图识别、热键、按源隔离密钥存储、系统/模型翻译与叠层呈现器）。
-// [OUTPUT]: 单入口截图生命周期、并发代次取消隔离、按源密钥隔离、Ollama 免密钥、贴图直出隔离、保存恢复及标注回归。
+// [OUTPUT]: 截图入口与面板吸附、生命周期、并发代次取消隔离、按源密钥隔离、Ollama 免密钥、贴图直出隔离、保存恢复及标注回归。
 // [POS]: UI 层截图状态机测试，不捕获真实屏幕、不访问网络或钥匙串。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -60,6 +60,79 @@ struct TranslationModelTests {
         #expect(model.hotKeyConflict != nil)
     }
 
+    @Test("快捷键等桌面冻结后才收起面板，面板优先吸附且不影响另一个屏幕")
+    func hotKeyCapturesOpenPanel() async throws {
+        let hotKeys = MockHotKeyRegistrar()
+        let overlay = MockOverlayPresenter()
+        let capture = MockCaptureDriver()
+        let screen = makeSnapshot()
+        let other = CapturedScreenSnapshot(
+            displayID: 2, screenFrame: screen.screenFrame.offsetBy(dx: -800, dy: 0),
+            scaleFactor: 2, image: screen.image)
+        capture.snapshots = [screen, other]
+        let suspension = AsyncSuspension()
+        capture.captureSuspension = suspension
+        let model = TranslationModel(
+            preview: true, captureDriver: capture, hotKeys: hotKeys, overlayPresenter: overlay)
+        let panel = CGRect(x: 100, y: 100, width: 220, height: 160)
+        var results: [Bool] = []
+        model.onPrepareScreenshot = { includePanel in
+            #expect(includePanel)
+            return .init(frame: panel) { captured in
+                #expect(!overlay.isActive)
+                results.append(captured)
+            }
+        }
+        model.activate()
+        hotKeys.handler?(.screenshot)
+        await waitUntil { suspension.isWaiting }
+        #expect(suspension.isWaiting && model.busy && !model.showsPanelActivity)
+        #expect(results.isEmpty)
+        suspension.resume()
+        await waitUntil { model.overlayActive }
+        #expect(!model.busy)
+        #expect(results == [true])
+        let snapshots = try #require(overlay.beganCaptureSnapshots.first)
+        let first = try #require(snapshots.first)
+        #expect(first.image === screen.image)
+        #expect(first.windowRects == [panel] + screen.windowRects)
+        #expect(snapshots.last?.windowRects == other.windowRects)
+        #expect(
+            ScreenshotSelectionGeometry.snappedWindowRect(
+                at: CGPoint(x: 150, y: 160), windows: first.windowRects, within: first.screenFrame) == panel)
+    }
+
+    @Test("截图失败或停用时解除面板保护，不收起面板或弹出迟到的选区")
+    func panelCaptureFailureAndCancellation() async {
+        let capture = MockCaptureDriver()
+        let overlay = MockOverlayPresenter()
+        let model = TranslationModel(preview: true, captureDriver: capture, overlayPresenter: overlay)
+        var results: [Bool] = []
+        model.onPrepareScreenshot = { _ in
+            .init(frame: CGRect(x: 0, y: 0, width: 240, height: 300)) { results.append($0) }
+        }
+        model.activate()
+        capture.captureError = TranslationCaptureError.permissionDenied
+        model.triggerScreenshot()
+        await waitUntil { !model.busy }
+        #expect(results == [false])
+        #expect(!model.busy && model.needsScreenCapturePermission)
+        let suspension = AsyncSuspension()
+        capture.captureSuspension = suspension
+        capture.captureError = nil
+        capture.snapshots = [makeSnapshot()]
+        model.triggerScreenshot()
+        await waitUntil { suspension.isWaiting }
+        #expect(model.busy && !model.showsPanelActivity)
+        model.deactivate()
+        #expect(!model.busy)
+        #expect(results == [false, false])
+        suspension.resume()
+        await Task.yield()
+        #expect(overlay.beganCaptureSnapshots.isEmpty)
+        #expect(results.count == 2)
+    }
+
     @Test("框选后不自动翻译，支持工具选择、标注增撤、Esc 退回工具及选区重调清旧状态")
     func selectionAnnotationsAndEscapeFlow() async throws {
         let capture = MockCaptureDriver()
@@ -76,10 +149,15 @@ struct TranslationModelTests {
             localTranslator: PreviewSystemTranslator(),
             overlayPresenter: overlay,
             screenshotDelay: .zero)
-        model.onPrepareScreenshot = { preparedCount += 1 }
+        model.onPrepareScreenshot = { includePanel in
+            #expect(!includePanel)
+            preparedCount += 1
+            return nil
+        }
         model.activate()
 
-        model.triggerScreenshot()
+        model.triggerScreenshot(fromPanel: true)
+        #expect(preparedCount == 1)
         await waitUntil { model.overlayActive }
         #expect(preparedCount == 1)
 
@@ -856,7 +934,7 @@ private final class MockHotKeyRegistrar: TranslationHotKeyRegistrar {
     var applyCount = 0
     var unregisterCount = 0
     var conflicts: [TranslationHotKeyAction] = []
-    private var handler: (@MainActor (TranslationHotKeyAction) -> Void)?
+    private(set) var handler: (@MainActor (TranslationHotKeyAction) -> Void)?
 
     func apply(
         screenshot: TranslationShortcut,

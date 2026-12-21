@@ -25,7 +25,7 @@
 - Remote/RemoteHostActionTests.swift：用预览模型验证宿主动作与遥控器不得触发仅退出软件，用 AppKit 通知验证多级菜单、快速重开和提交期间的弹层保护。
 - Remote/RemoteCLITests.swift：验证预设清单、应用继承、单预设写入、全预设一次保存及无效参数回滚。
 - Fan/FanModelTests.swift：Mock 风扇驱动验证四项并列选择的旧配置兼容、均衡 / 增强直接切换、固定 / 曲线保存和启动 / 唤醒恢复、空闲停轮询、未授权 / 争抢与停用在途命令隔离、后台读数安静刷新 / 去重、读取中切档和停用重启恢复。
-- Screenshot/TranslationModelTests.swift：Mock 驱动验证截图插件启停、单入口框选、矢量标注增删与 Esc / 调整选区重置、纯 OCR 与错误保留、按需翻译对照与 DeepSeek 预设、贴图钉住与先关叠层再保存流程及录屏权限流。
+- Screenshot/TranslationModelTests.swift：Mock 驱动验证截图插件启停、快捷键保留面板与按钮先收起、跨屏吸附及失败释放、框选、矢量标注增删与 Esc / 调整选区重置、纯 OCR 与错误保留、按需翻译对照与 DeepSeek 预设、贴图钉住与先关叠层再保存流程及录屏权限流。
 - Tasks/TaskInteractionTests.swift 验证跨列表移动、撤销、联动完成、拖动会话、快捷键、树枝像素对齐和悬停、折叠时的原生布局。
 - Tasks/TasksModelTests.swift 使用内存客户端验证插件启停、相同待办回读不触发刷新、离线恢复、新增保存回执、并发改名冲突、勾选和只读清单。 包括 386 点布局、旧版服务不触发增强读取、图片未加载和原生写失败后的正常完成。
 - OpenList/OpenListModelTests.swift：后台操作、重复提交、停止保护及状态回读。

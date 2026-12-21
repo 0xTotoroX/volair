@@ -1,5 +1,5 @@
 // [INPUT]: AppKit 生命周期、PanelView 按内容与实际视口校准的面板尺寸、AppModel、BrandIcon、PanelDismissal 与 PanelAutomation。
-// [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、遥控器和自动化交互保护、按首屏内容定高的独立预览、按需图床、本机命令和只读 JSON 检查。
+// [OUTPUT]: 原生菜单栏、按屏幕落点独立打开的固定模块、开发实例交接、截图、遥控器和自动化交互保护、按首屏内容定高的独立预览、按需图床、本机命令和只读 JSON 检查。
 // [POS]: 可执行入口，.app 由 scripts/build.sh 打包。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let initialPanelSize = NSSize(width: 386, height: 360)
     private let dismissal = PanelDismissal()
     private var panelEditing = false
+    private var capturingPanel = false
     private var defaultStatusFont: NSFont?
     private var statusItemActivity: AnyCancellable?
     private var unattendedFeedback: AnyCancellable?
@@ -140,8 +141,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         installStandardMenus()
         let model = AppModel(previewOptions: previewOptions, development: DevelopmentBuild.enabled)
-        model.translation.onPrepareScreenshot = { [weak self] in
-            self?.popover.performClose(nil)
+        model.translation.onPrepareScreenshot = { [weak self] includePanel in
+            guard let self, self.popover.isShown else { return nil }
+            guard includePanel, let window = self.popover.contentViewController?.view.window else {
+                self.popover.performClose(nil)
+                return nil
+            }
+            self.capturingPanel = true
+            self.updateDismissalBehavior()
+            return TranslationModel.PanelCapture(frame: window.frame) { [weak self] captured in
+                guard let self, self.capturingPanel else { return }
+                self.capturingPanel = false
+                self.updateDismissalBehavior()
+                if captured { self.popover.performClose(nil) }
+            }
         }
         self.model = model
         cli.start(model: model)
@@ -243,7 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.mainMenu = mainMenu
     }
     private func updateDismissalBehavior() {
-        dismissal.suspended = panelEditing || panelAutomation.isActive
+        dismissal.suspended = capturingPanel || panelEditing || panelAutomation.isActive
     }
     private func automationDidChange() {
         updateDismissalBehavior()
@@ -525,7 +538,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func windowWillClose(_ notification: Notification) { model?.panelVisible = false }
     func popoverDidShow(_ notification: Notification) { model?.panelDidShow() }
     func popoverDidClose(_ notification: Notification) {
+        capturingPanel = false
         dismissal.stop()
+        updateDismissalBehavior()
         panelAutomation.reset()
         model?.panelVisible = false
     }

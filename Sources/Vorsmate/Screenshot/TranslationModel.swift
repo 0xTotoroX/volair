@@ -1,5 +1,5 @@
 // [INPUT]: TranslationPreferences、屏幕捕获与识别驱动、全局热键中心、按源隔离密钥存储、双语翻译服务及叠层协议。
-// [OUTPUT]: 截图工作流状态机；编排框选复制或翻译、再次触发复制截图时取消框选、按需 OCR／译文回填、标注和贴图。
+// [OUTPUT]: 截图工作流状态机；管理面板入镜与吸附、框选复制或翻译、再次触发复制截图时取消框选、按需 OCR／译文回填、标注和贴图。
 // [POS]: VorsmatePlugin 实现；禁用时不持有热键或叠层窗口，密钥仅存本机非同步钥匙串并按服务源隔离。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -33,7 +33,16 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
 
     let appleCoordinator = AppleSystemTranslationCoordinator()
 
-    var onPrepareScreenshot: (() -> Void)?
+    struct PanelCapture {
+        let frame: CGRect
+        let finish: (_ captured: Bool) -> Void
+    }
+
+    var onPrepareScreenshot: ((_ includePanel: Bool) -> PanelCapture?)?
+    private var panelCapture: PanelCapture?
+    // 保留截图前的面板外观，实际并发保护仍用 busy。
+    var panelBusy: Bool { busy && panelCapture == nil }
+    var showsPanelActivity: Bool { panelBusy || translating || ocrRunning }
     var onCaptureFailure: ((String) -> Void)?
 
     var isPreviewMode: Bool { preview }
@@ -110,6 +119,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         toastTask?.cancel()
         toastTask = nil
         appleCoordinator.cancelAll()
+        finishPanelCapture(captured: false)
         busy = false
         translating = false
         ocrRunning = false
@@ -216,8 +226,8 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         retranslateActiveContext()
     }
 
-    func triggerScreenshot() {
-        beginScreenshot(selectionAction: .edit)
+    func triggerScreenshot(fromPanel: Bool = false) {
+        beginScreenshot(selectionAction: .edit, fromPanel: fromPanel)
     }
 
     func triggerScreenshotTranslate() {
@@ -232,12 +242,13 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         beginScreenshot(selectionAction: .copy)
     }
 
-    private func beginScreenshot(selectionAction: SelectionAction) {
+    private func beginScreenshot(selectionAction: SelectionAction, fromPanel: Bool = false) {
         guard active, !busy else { return }
         let token = beginNewWork()
         let capturedLifecycle = lifecycleGeneration
         toastTask?.cancel()
         toastTask = nil
+        panelCapture = onPrepareScreenshot?(!fromPanel)
         busy = true
         translating = false
         ocrRunning = false
@@ -246,13 +257,13 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         if captureDriver.hasScreenCapturePermission() {
             needsScreenCapturePermission = false
         }
-        onPrepareScreenshot?()
 
-        let delay = screenshotDelay
+        let delay = panelCapture == nil ? screenshotDelay : .zero
         workTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
                 if self.workGeneration == token {
+                    self.finishPanelCapture(captured: false)
                     self.busy = false
                     self.workTask = nil
                 }
@@ -267,7 +278,7 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
                     self.workGeneration == token
                 else { return }
 
-                let snapshots = try await self.captureDriver.captureScreens(
+                var snapshots = try await self.captureDriver.captureScreens(
                     excludingWindowNumbers: self.excludedWindowNumbers())
                 guard !Task.isCancelled,
                     self.active,
@@ -275,6 +286,18 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
                     self.workGeneration == token
                 else { return }
 
+                if let panel = self.panelCapture {
+                    // 弹出面板不在普通窗口层，优先于它后面的窗口吸附。
+                    snapshots = snapshots.map { snapshot in
+                        let rect = panel.frame.intersection(snapshot.screenFrame)
+                        guard !rect.isEmpty else { return snapshot }
+                        return CapturedScreenSnapshot(
+                            displayID: snapshot.displayID, screenFrame: snapshot.screenFrame,
+                            scaleFactor: snapshot.scaleFactor, image: snapshot.image,
+                            windowRects: [rect] + snapshot.windowRects)
+                    }
+                    self.finishPanelCapture(captured: true)
+                }
                 self.needsScreenCapturePermission = false
                 self.sceneGeneration &+= 1
                 self.sceneSession = nil
@@ -927,10 +950,17 @@ final class TranslationModel: ObservableObject, VorsmatePlugin {
         }
     }
 
+    private func finishPanelCapture(captured: Bool) {
+        let panel = panelCapture
+        panelCapture = nil
+        panel?.finish(captured)
+    }
+
     private func beginNewWork() -> UInt64 {
         workTask?.cancel()
         workTask = nil
         workGeneration &+= 1
+        finishPanelCapture(captured: false)
         busy = false
         ocrRunning = false
         translating = false

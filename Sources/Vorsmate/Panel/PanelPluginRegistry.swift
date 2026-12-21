@@ -160,7 +160,7 @@ extension AppModel {
                 plugin: translation, changes: translation.objectWillChange,
                 indicator: {
                     if translation.hotKeyConflict != nil || translation.feedbackIsError { return .error }
-                    return translation.busy || translation.translating || translation.ocrRunning ? .active : .none
+                    return translation.showsPanelActivity ? .active : .none
                 },
                 row: { context in
                     TranslationSectionView(

@@ -1,5 +1,5 @@
 // [INPUT]: TranslationModel 状态、PanelSummaryRow、双引擎与预设配置及键盘录制回调。
-// [OUTPUT]: 总览的「截图」按钮，以及沿标题起线展开的翻译设置。
+// [OUTPUT]: 总览先收起面板的「截图」按钮，以及沿标题起线展开的翻译设置。
 // [POS]: PanelView 内可选的截图模块；编辑接口参数时保护弹层。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import AppKit
@@ -23,7 +23,7 @@ struct TranslationSectionView: View {
     @Environment(\.panelRowHorizontalPadding) private var horizontalPadding
 
     private var status: String {
-        model.statusText == "待命" ? "" : model.statusText
+        model.busy && !model.panelBusy || model.statusText == "待命" ? "" : model.statusText
     }
 
     var body: some View {
@@ -33,7 +33,7 @@ struct TranslationSectionView: View {
                 symbol: PluginID.translate.symbol,
                 status: status,
                 value: nil,
-                pending: model.busy || model.translating || model.ocrRunning,
+                pending: model.showsPanelActivity,
                 summaryIdentifier: "translate.expand",
                 accessibilityLabel: "截图设置",
                 accessibilityValue: expanded ? "已展开" : "已收起",
@@ -43,8 +43,8 @@ struct TranslationSectionView: View {
                     Button("录屏设置") { model.openScreenCaptureSettings() }
                         .accessibilityIdentifier("translate.openScreenCaptureSettings")
                 } else {
-                    Button("截图") { model.triggerScreenshot() }
-                        .disabled(model.busy)
+                    Button("截图") { model.triggerScreenshot(fromPanel: true) }
+                        .disabled(model.panelBusy)
                         .accessibilityIdentifier("translate.screenshot")
                 }
             }

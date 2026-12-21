@@ -2,7 +2,7 @@
 
 > L2 | 父级: ../../AGENTS.md
 
-- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、按实际尺寸调整弹窗，独立预览在窗口就绪后测量首屏、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
+- Application/AppMain.swift：NSApplication、原生编辑与关闭窗口快捷键、NSStatusItem / NSPopover、截图时保护已展开的面板、按实际尺寸调整弹窗，独立预览在窗口就绪后测量首屏、一键关机与无人值守授权菜单栏状态、右键快速操作及固定入口定位、显隐与实例检查；开发版标记及同路径实例交接，兼容现有检查、预览（含 `--preview-translate-window`）和面板入口。
 - ImageHost/：PhotoPanel.swift 注册「工具 → 图床」，处理本机配置、显式上传和补收。ImageHostCLI.swift 在主实例前分流 image-host，接收版本化请求、SVG 本地校验与本机设置命令。
 - Application/AppCLI.swift：同一路径、同一登录用户的本机命令入口，复用运行实例的模块、偏好、设备与动作控制；遥控器 CLI 写入后让配套插件重新读盘。
 - Panel/PanelAutomation.swift：向同一路径的运行实例发送开始 / 结束命令，管理自动化保持和两分钟超时。
@@ -39,7 +39,7 @@
 - Remote/RemoteHostActions.swift：将已验签插件的宿主动作交给现有模块控制器，复用设备校验、权限与关机取消流程，等待控制器回读再回显结果。
 - Remote/RemoteCLI.swift：列出预设、回读生效键位与应用覆盖，解析并一次应用单预设或全预设的手势和连发修改。
 - 遥控器摘要就绪时显示电池图标、插件回传的百分比和生效预设，等待或异常时显示相应提示。展开区从机身图或键位矩阵开始。
-- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
+- Screenshot/TranslationModel.swift：截图工作流状态机，编排全局截图热键注册、面板捕获和优先吸附、普通截图与框选即复制或翻译、矢量标注、按需 OCR／双引擎翻译回填、图片保存与桌面贴图生命周期。
 - Screenshot/ScreenshotOverlayWindow.swift：协调全屏截图窗口、工具条与桌面贴图，直接复制模式结束后将焦点还给原前台应用。
 - Screenshot/TranslationSceneSession.swift：面板和叠层共享的截图选区、标注、译文图层状态与合成图像缓存。
 - Screenshot/TranslationPanelView.swift：总览的「截图」按钮、就地展开的双引擎预设、密钥与语种设置。
