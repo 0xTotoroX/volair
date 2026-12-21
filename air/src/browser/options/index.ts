@@ -10,6 +10,7 @@ import { everywhere, revoke, setScope, syncPages } from "../core/sites";
 import { actions, combo, speedKeys, validKeys, type SpeedCommand } from "../core/shortcuts";
 import { button, dismiss, el, icon, showError, text, toggle, type Icon } from "../ui/controls";
 import { preferences, setPreference, type Preferences } from "../tabs/preferences";
+import { healthKey, verifierEnabled } from "../tabs/saved-groups";
 
 const heading = document.querySelector("h1")!;
 const panel = document.querySelector<HTMLElement>("#panel")!;
@@ -68,7 +69,7 @@ async function commit(write:() => Promise<unknown>, control?:HTMLInputElement | 
   }
 }
 
-function modules(tabs:Preferences) {
+function modules(tabs:Preferences, checkFailed:boolean) {
   for (const id of features) {
     const line = row(names[id],id);
     line.dataset.tool = id;
@@ -91,8 +92,12 @@ function modules(tabs:Preferences) {
     line.dataset.tabs = key;
     const input = toggle(label,tabs[key]);
     line.title = input.title = key==="enabled" ? "在新标签页的搜索中查看和整理已打开的网页"
-      : key==="group" ? "同一窗口满 3 页时归入浏览器分组，已收起的组请从浏览器重新打开"
+      : key==="group" ? "同一窗口满 3 页时自动分组，已保存的组可从浏览器重新打开"
       : "只检查已有网站权限的页面，切回时重新加载";
+    if (key==="group" && tabs.group && checkFailed) {
+      line.title = input.title = "暂时无法核对已保存的组，稍后自动重试。仍可追加到已打开的组";
+      line.append(el("span",{className:"status",attrs:{role:"status"}},["暂停新建"]));
+    }
     if (key==="idle") line.append(link("权限","sites"));
     input.onchange = () => {
       const checked = input.checked;
@@ -314,7 +319,8 @@ async function draw() {
   const section = sections.find(name => "#"+name === location.hash) ?? "modules";
   const focus = document.activeElement?.getAttribute("aria-label");
   try {
-    const [fresh,tabs] = await Promise.all([readAll(),preferences()]);
+    const [fresh,tabs,health] = await Promise.all([readAll(),preferences(),
+      section==="modules" && verifierEnabled() ? chrome.storage.local.get(healthKey) : undefined]);
     if (seq !== revision) return;
     state = fresh;
     cancelRecording?.();
@@ -324,7 +330,7 @@ async function draw() {
       else link.removeAttribute("aria-current");
     }
     panel.replaceChildren();
-    if (section === "modules") modules(tabs);
+    if (section === "modules") modules(tabs,health?.[healthKey]==="unavailable");
     if (section === "font") reader();
     if (section === "keys") await shortcuts(seq);
     if (section === "sites") await sites(seq,tabs);

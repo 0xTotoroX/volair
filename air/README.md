@@ -30,11 +30,28 @@ Air 浏览器扩展提供新标签页收藏、标签页管理、阅读模式、�
 
 **同站 3 页自动分组**会直接整理浏览器的标签栏。在同一普通窗口内，同一主机有 3 个已加载的可用标签时创建紫色组。只合并开头的 `www.` 别名，保留其他子域名和非默认端口。优先采用多数文章标题共同的简短中文站名，否则显示主机名。已有同站同名组时直接追加。固定、拆分、休眠、手动任务和已有分组里的标签不移动。手动移出后，该页在本次会话内保持独立。
 
-浏览器可能自动保存和同步原生组。Air 在本机保留站点和组名的防重摘要。遇到同名冲突、其他窗口的组或共享组时跳过。组内夹有其他网站的页面时，只有组名和站点与 Air 登记一致、且原站页面超过一半，才继续追加原站网页。已有外站页留在原位。扩展无法列出未打开的历史组，首次启用前建议检查已保存列表。对 Air 已登记的组，关闭后即使重启也不再重复新建。要继续归组，从浏览器重新打开原组。若原组已经删除，手动建同名组并放入本站网页，即可继续复用。关闭开关会保留原生组和防重记录。
+浏览器可能自动保存和同步原生组。Air 在本机保留站点和组名的防重摘要。遇到同名冲突、其他窗口的组或共享组时跳过。组内夹有其他网站的页面时，只有组名和站点与 Air 登记一致、且原站页面超过一半，才继续追加原站网页。已有外站页留在原位。关闭开关会停止复查，保留原生组和防重记录。
+
+- **通用安装**无法列出未打开的历史组。首次启用前建议检查已保存列表。对 Air 已登记的组，关闭后即使重启也不重复新建。要继续归组，重新打开原组。若原组已删除，手动建同名组并放入本站网页即可恢复复用。
+- **启用本机核对的 ego lite** 会在新建前检查本机保存列表。仍有旧组时保留散页，不自动打开历史网页。对登记过的站点，间隔 1.5 秒两次都查不到原组才允许重建。若已开够 3 页后才删除保存组，约一分钟后自动复查。浏览器休眠会推迟复查。工具失联、记录不完整或不支持的格式会暂停新建，仍可追加到已打开的原组。
 
 **闲置休眠**可以单独开启。每五分钟轮流检查最多八个候选页，限已授权网站。连续在后台至少 30 分钟且能确认是简单阅读页时，浏览器才可释放页面内存。标签仍在，切回后重新加载。检查会跳过当前页、固定页、原生组、手动任务、媒体、输入框、编辑器、嵌入页和状态不明的网页。浏览器自身的内存节省策略独立生效。
 
 如需单站授权，在目标网页打开「Air → 设置 → 网站权限」，在「标签页休眠」下点「授权本站」。撤销最后一个网站的权限会停止 Air 的休眠检查。替换旧标签管理工具时，先停用旧工具再开启休眠。需要回退时先关闭 Air 的标签页管理，再恢复旧工具。
+
+#### ego lite 本机核对
+
+适用于 macOS 上单个已加载的 Air 私有目录和指定 ego 配置。先按上方步骤构建并确认扩展管理页的加载路径。需要 Xcode 命令行工具和 Homebrew 安装的 `leveldb`、`snappy`。将 `AIR_DIR` 设为原扩展安装目录，将示例中的 `Profile 1` 换成实际配置目录名。
+
+```sh
+node air/install.mjs browser "$AIR_DIR" --upgrade --ego-profile 'Profile 1'
+```
+
+安装后在 ego 扩展管理页重新加载 Air，确认「标签页管理」和「同站 3 页自动分组」均已打开。以后对同一目录使用 `--upgrade` 会保留专用权限。更新核对工具本体时再次带上 `--ego-profile`。要恢复通用版，在上面的命令末尾加 `--remove-group-check` 并重载。请勿将这个专用目录用于其他浏览器或用户配置。
+
+专用安装通过[浏览器原生通信](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)按需启动本机程序。ego lite 0.6.5.39 从 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` 查找登记文件。程序核对启动它的 ego 路径、Air 扩展 ID 和本机配置标识。只在内存中打开副本，按候选名称、主机名和已登记名称的摘要比对。只返回是否命中，随即退出。不会写入浏览器数据库、读取成员页正文或向网络发请求。核对范围限当前配置已落盘的组名，手工改名和其他设备尚未同步的变化无法按网址识别。
+
+记录读取按 Chromium 的[存储键](https://github.com/chromium/chromium/blob/main/components/sync/model/blocking_data_type_store_impl.cc)、[本地记录](https://github.com/chromium/chromium/blob/main/components/saved_tab_groups/proto/saved_tab_group_data.proto)和[组字段定义](https://github.com/chromium/chromium/blob/main/components/sync/protocol/saved_tab_group_specifics.proto)独立实现。本机编译静态链接 [LevelDB](https://github.com/google/leveldb/blob/main/LICENSE) 和 [Snappy](https://github.com/google/snappy/blob/main/COPYING)，两者采用 BSD 三条款许可。通用扩展包不包含本机二进制或原生通信权限。若另行分发二进制，需同时附上两项版权声明、许可条款及免责声明。
 
 ### 网页工具
 
@@ -64,6 +81,7 @@ Air 只在本机记一个倍速，所有已授权的网站共用。通过 Air �
 
 - `node air/tests/browser/tabs.chromium.mjs` 使用下方的 Playwright 与 Chromium 环境变量，在临时配置中预授标签、分组和离线测试站点权限。验证跨窗搜索、任务、重复项、空白页保护、定时器和停用清理。自动化环境用模拟可见性检查休眠保护。
 - `node air/tests/browser/grouping.chromium.mjs` 使用同一个临时配置启动两次，验证原生分组门槛、连续开页、移出、改名、跨窗并发、关窗、重启防重和原组复用。
+- `node air/tests/browser/saved-groups.ego.mjs --full-recheck` 在独立临时 HOME 运行原生记录测试及无头 ego。覆盖真实原生通信、逐页关闭后重建、整窗关闭后防重、离线、重启、并发和回退。保存菜单静默删除通过短暂重放一次真实的「存在」回执模拟，定时器、后续核对和建组使用真实实现。省略参数跳过这一分钟的用例。
 - `node air/tests/browser/tabs-idle.chromium.mjs --restore-only` 用独立测试实例检查浏览器自行休眠后，任务归属、位置和网址能否恢复。去掉 `--restore-only` 可按真实时钟验收 Air 的定时检查，约需 30 至 36 分钟。全程使用临时资料目录和本机网页，不连接调试器。
 - `node air/build.mjs browser` 构建浏览器端。运行 `bun test air/browser-*.test.ts air/site-bookmarks.test.ts air/migration.test.ts` 验证收藏、安装升级、模块隔离、内容提取和视频选择。阅读用例使用独立 Chromium 临时配置，默认使用 Mac 上的 Chrome，可设置 `AIR_TEST_CHROMIUM` 指向测试引擎。
 - 准备好 Playwright、Chromium 和 FFmpeg 后，将 `AIR_VIDEO_PLAYWRIGHT` 设为 Playwright 模块路径，`AIR_VIDEO_CHROMIUM` 设为测试浏览器可执行文件。用 `bun air/tests/browser/video.chromium.mjs` 检查视频选择和原生画中画，`node air/tests/browser/tools.chromium.mjs` 检查整包。后者在临时清单中授权三个虚构站点，暂停无关框架，分别检查主页面和嵌入视频能否显示控件并调速。未覆盖人工授权确认。可选 `AIR_TEST_SHOTS` 指定测试截图目录。

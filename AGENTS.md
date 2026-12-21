@@ -106,7 +106,7 @@ Swift 6 · Swift Package Manager · SwiftUI / AppKit · Sparkle · TIS · CoreAu
 | [Resources](Resources/AGENTS.md) | 应用身份、素材与风扇助手注册描述 |
 | [scripts](scripts/AGENTS.md) | 开发构建、签名、打包、配置导入和更新 |
 | [website](website/AGENTS.md) | 双语静态官网、功能演示、站点构建与独立 Pages 部署 |
-| [air](air/AGENTS.md) | Air [网页工具](air/README.md#网页工具)独立启停，首页不加载网页工具。倍速快捷键和图片预览可按网站授权自动运行。[标签页管理](air/README.md#标签页管理)在首页组织当前会话。同站三页归入浏览器原生组和闲置休眠分别开启。只在获准的后台网页检查休眠。Obsidian 的单栏导航、图片、Git 各自默认关闭，写入与同步共用[笔记库保护](air/INTEGRATION.md)。图床由 Volair 负责公开副本、Eagle 归档、SQLite 任务和工具面板，Air 只负责编辑器交互及笔记写入 |
+| [air](air/AGENTS.md) | Air [网页工具](air/README.md#网页工具)独立启停，首页不加载网页工具。倍速快捷键和图片预览可按网站授权自动运行。[标签页管理](air/README.md#标签页管理)在首页组织当前会话。同站三页归入浏览器原生组和闲置休眠分别开启。macOS 的 [ego lite 专用安装](air/README.md#ego-lite-本机核对)可只读核对已保存分组，确认删除后允许重建。只在获准的后台网页检查休眠。Obsidian 的单栏导航、图片、Git 各自默认关闭，写入与同步共用[笔记库保护](air/INTEGRATION.md)。图床由 Volair 负责公开副本、Eagle 归档、SQLite 任务和工具面板，Air 只负责编辑器交互及笔记写入 |
 | [Reminders Connector](docs/updates.md#提醒事项连接器) | 同级独立仓库，提供 Volair 和 Palboo 共用的服务、安装应用与 `rem` 命令 |
 | [Sources/VorsmateRemote](Sources/VorsmateRemote/AGENTS.md) | 可选 RC003 插件、后台设备接入、配置写入与听写输出 |
 | [Sources/VorsmateRemoteUI](Sources/VorsmateRemoteUI/AGENTS.md) | 菜单栏和独立验收共用的模型、按键名称与快捷键录入 |

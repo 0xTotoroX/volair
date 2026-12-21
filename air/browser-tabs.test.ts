@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import { browserManifest } from "./browser-package.mjs";
 import { candidates } from "./src/browser/tabs/site-groups";
+import { healthKey, savedGroups, verifierEnabled } from "./src/browser/tabs/saved-groups";
 import { duplicateSets, samePage, sections, type Page } from "./src/browser/tabs/model";
 import { eligible, limit, sleepIdle } from "./src/browser/tabs/idle";
 import { access, clearTasks, preferences, setPreference, tabKey, taskPrefix } from "./src/browser/tabs/preferences";
@@ -123,6 +124,41 @@ function fake() {
   };
   return {api,gates,tabs,local:local.data,session:session.data,inspected,discarded};
 }
+
+test("通用构建不申请原生通信，未知或自相矛盾的回应不会被当作组已删除",()=>simulate(async ({api,local})=>{
+  for (const reply of [undefined,{v:2,matches:[false]},{v:1,matches:[]},{v:1,matches:[0]},
+      {v:1,matches:[false],unavailable:true}]) {
+    Object.assign(api.runtime,{getManifest:()=>browserManifest,sendNativeMessage:async()=>reply});
+    expect(verifierEnabled()).toBeFalse();
+    expect(await savedGroups([["a".repeat(64)]],[false])).toBeNull();
+    expect(local[healthKey]).toBe("unavailable");
+  }
+}));
+
+test("批次超过单次核对上限时保持顺序和配置身份，不持久化查询内容",()=>simulate(async ({api,local})=>{
+  const calls:number[]=[];
+  const profiles=new Set<string>();
+  const keys=Array.from({length:129},(_,i)=>[i.toString(16).padStart(64,"0")]);
+  Object.assign(api.runtime,{sendNativeMessage:async(_host:string,{checks,profile}:{checks:string[][];profile:string})=>{
+    calls.push(checks.length);
+    profiles.add(profile);
+    return {v:1,matches:checks.map(([digest])=>digest===keys[128][0])};
+  }});
+  const result=await savedGroups(keys,keys.map(()=>false));
+  expect(calls).toEqual([128,1]);
+  expect(profiles.size).toBe(1);
+  expect(result).toEqual(keys.map((_,i)=>i===128));
+  expect(local[healthKey]).toBe("ready");
+  expect(JSON.stringify(local)).not.toContain(keys[128][0]);
+}));
+
+test("组在两次核对之间才落盘或消失时，两次任一存在都阻止重建",()=>simulate(async ({api})=>{
+  const replies=[[false,true,false],[true,false,false]];
+  Object.assign(api.runtime,{sendNativeMessage:async()=>({v:1,matches:replies.shift()})});
+  const result=await savedGroups(["a","b","c"].map(c=>[c.repeat(64)]),[true,true,true]);
+  expect(replies).toHaveLength(0);
+  expect(result).toEqual([true,true,false]);
+}));
 
 test("默认关闭，拒绝权限、没有网站和后台同步失败时保持原状态",()=>simulate(async ({gates,local})=>{
   expect(await preferences()).toEqual({enabled:false,group:false,idle:false});

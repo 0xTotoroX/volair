@@ -2,12 +2,14 @@
 // [OUTPUT] 按需启用同站归组，维护休眠时钟，标签离开时释放临时任务。
 // [POS] 浏览器后台唯一装配点，按设置对账。
 // [PROTOCOL] 停用后清除临时状态，不删除原生标签页和分组。
-import { excludedPrefix, registerGrouping } from "./grouping";
+import { excludedPrefix, registerGrouping, retryGrouping } from "./grouping";
+import { retryAlarm } from "./saved-groups";
 import { idleAlarm, sleepIdle } from "./idle";
 import { access, clearTasks, cursorKey, preferences, tabKey, taskPrefix } from "./preferences";
 
 let checking = false;
 function alarm(item:chrome.alarms.Alarm) {
+  if (item.name===retryAlarm) { retryGrouping(); return; }
   if (item.name!==idleAlarm || checking) return;
   checking = true;
   void sleepIdle().catch(()=>{}).finally(()=>{ checking=false; });

@@ -1,4 +1,4 @@
-// [INPUT] Air 构建目录、目标安装目录与可选的旧收藏导出。
+// [INPUT] Air 构建目录、目标安装目录、可选的旧收藏导出和 ego 分组只读核对。
 // [OUTPUT] 目标宿主的插件文件。升级保留个人收藏、排序、设置和工作区。
 // [POS] 安装入口。需要改写工作区的 Obsidian 升级在宿主退出后执行。
 // [PROTOCOL] 变更时检查 air/AGENTS.md。
@@ -8,19 +8,25 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { browserFiles, retiredFiles } from "./browser-package.mjs";
+import { prepareGroupCheck, executable as groupChecker } from "./native-groups/install.mjs";
 import { NEW_PLUGIN, obsidianMigration } from "./migration/obsidian.mjs";
 
 const root = import.meta.dirname;
 const [target, directory, ...args] = process.argv.slice(2);
 const refreshBrowser = args.includes("--upgrade");
+const egoIndex = args.indexOf("--ego-profile");
+const egoProfile = egoIndex < 0 ? undefined : args[egoIndex + 1];
+const removeCheck = args.includes("--remove-group-check");
 const snapshotIndex = args.indexOf("--snapshot");
 const snapshotPath = snapshotIndex < 0 ? undefined : args[snapshotIndex + 1];
 if (!["browser", "obsidian"].includes(target) || !directory
     || (target === "obsidian" && args.length)
     || (snapshotIndex >= 0 && !snapshotPath)
-    || args.length !== Number(refreshBrowser) + (snapshotPath ? 2 : 0)) {
+    || (egoIndex >= 0 && (!refreshBrowser || !egoProfile || snapshotPath))
+    || (removeCheck && !egoProfile)
+    || args.length !== Number(refreshBrowser) + (snapshotPath ? 2 : 0) + (egoProfile ? 2 : 0) + Number(removeCheck)) {
   throw new Error(
-    "用法：node air/install.mjs browser <扩展目录> [--upgrade] [--snapshot <Air 导出.json>]\n"
+    "用法：node air/install.mjs browser <扩展目录> [--upgrade] [--snapshot <Air 导出.json>] [--ego-profile <配置名> [--remove-group-check]]\n"
     + "      node air/install.mjs obsidian <笔记库的 .obsidian 目录>",
   );
 }
@@ -78,6 +84,7 @@ function installBrowser(source, destination) {
     nextManifest.key = installed.key;
     changes.set(manifest, JSON.stringify(nextManifest, null, 2) + "\n");
   }
+  prepareGroupCheck(changes,destination,installed,egoProfile,removeCheck);
   return changes;
 }
 
@@ -113,7 +120,7 @@ function apply(changes, destination) {
     try {
       for (const [file, contents] of changes) {
         if (contents === null) fs.unlinkSync(file);
-        else write(file, contents, originals[written][2]);
+        else write(file, contents, file === groupChecker ? 0o700 : originals[written][2]);
         written++;
       }
     } catch (error) {
