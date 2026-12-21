@@ -1,7 +1,8 @@
 // [INPUT] 用户授予的网站范围、独立功能偏好、工具栏请求及浏览器快捷键。
 // [OUTPUT] 对已授权网站注册轻量监听，协调跨帧调速，按标签显示播放器实际倍速。
 // [POS] Manifest V3 事件入口。网页状态留在各自文档，后台可以随时休眠。
-// [PROTOCOL] 不查询历史或管理标签，不向未授权的网站发送工具脚本。
+// [PROTOCOL] 标签管理需单独启用，不查询历史，不向未授权的网站发送工具脚本。
+import { registerTabs } from "./tabs/background";
 import { automatic, features, read, storageKey, type AutoID } from "./core/settings";
 import { patterns, removeUnavailable } from "./core/sites";
 import { actions } from "./core/shortcuts";
@@ -53,6 +54,7 @@ function reconcile(reload = false) {
   return pending;
 }
 registerPanel(reconcile);
+registerTabs();
 
 // 旧版把左侧入口注册为持久脚本。只清理它自己的登记和开关。
 async function retireEdge() {

@@ -34,6 +34,7 @@ svg { display:block; flex:none; width:20px; height:20px; fill:none; stroke:curre
 .settings nav a[aria-current] { color:var(--accent); background:var(--selected); font-weight:600; }
 .line { display:flex; align-items:center; min-height:58px; padding-block:12px; gap:18px; }
 .line[data-tool] { min-height:62px; }
+.line[data-tabs="idle"] { padding-left:38px; }
 .line.pending .caption::after { content:"正在确认…"; font-size:14px; color:var(--muted); margin-left:10px; }
 .line + .line { border-top:1px solid var(--line); }
 .line > svg { color:var(--muted); width:20px; height:20px; }
@@ -77,7 +78,8 @@ output { font-size:.95rem; width:56px; text-align:right; font-variant-numeric:ta
   .settings { padding:20px 16px; }
   .line { gap:10px; }
   .line > svg { width:18px; height:18px; }
-  .line[data-tool] { gap:8px; min-height:56px; }
+  .line[data-tool],.line[data-tabs] { gap:8px; min-height:56px; }
+  .line[data-tabs="idle"] { padding-left:26px; }
   .compact { padding:6px; }
   select { max-width:66%; }
   .settings nav a { font-size:14px; }

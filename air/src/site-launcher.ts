@@ -1,5 +1,5 @@
-// [INPUT]: 初始清单、本机收藏及窗口间的存储变化。
-// [OUTPUT]: 首页浏览、搜索与编辑模式，按当前清单核对写入。
+// [INPUT]: 初始清单、本机收藏、可选标签页及窗口间的存储变化。
+// [OUTPUT]: 首页浏览、搜索、编辑和同窗口复用，按当前清单核对写入。
 // [POS]: 浏览器新标签页的视图协调。
 // [PROTOCOL]: 变更时检查 air/AGENTS.md。
 import type { BookmarkBundle } from "./types";
@@ -10,6 +10,7 @@ import { siteGroups } from "./site-layout";
 import { createSiteEditor } from "./site-editor";
 import { createSiteSearch } from "./site-search";
 import { mountSiteField } from "./site-field";
+import { enableReuse } from "./browser/tabs/controller";
 
 // Reverse a single-tone mark only when its ink matches the background.
 // A site can supply different favicons for different pages on the same host.
@@ -71,7 +72,7 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   const edit = el("button", { className: "search-toggle edit-toggle", type: "button", title: "编辑收藏", attrs: {
     "aria-label": "编辑收藏",
   } });
-  const search = createSiteSearch(searchLink, open => {
+  const search = createSiteSearch(searchLink, siteMark, open => {
     directory.hidden = edit.hidden = open;
     refreshField();
   });
@@ -88,6 +89,7 @@ export function mountLauncher(root: HTMLElement, seed: BookmarkBundle | null) {
   ]);
   const page = el("main", { className: "launcher" }, [header, search.panel, directory, status, editor.panel]);
   root.replaceChildren(page);
+  if (typeof chrome !== "undefined" && chrome.permissions && chrome.storage?.local) enableReuse(page,search.setTabs);
   const refreshField = mountSiteField(page);
 
   function setEditing(on: boolean) {

@@ -209,3 +209,49 @@ ul { list-style: none; padding: 0; }
   .edit-actions { width: 100%; gap: .25em .6em; justify-content: space-between; }
   .edit-actions .primary { padding-inline: .9em; }
 }
+
+/* 活动标签只在搜索里显示，与收藏共用图标与字号。 */
+.tab-results { margin-block:1.15em 2em; }
+.site-search h2 { color:var(--muted); margin:1.35em 0 .35em; font-size:.94em; overflow-wrap:anywhere; }
+.tab-heading,.tab-edit { display:flex; align-items:center; gap:.55em; }
+.tab-heading strong { margin-right:auto; font-weight:600; }
+.tab-results button,.tab-edit input {
+  background:transparent; color:inherit; font:inherit; border:0; min-width:0;
+}
+.tab-results button:not(.tab-link) {
+  padding:.35em .7em; color:var(--accent); border-radius:.55em; font-size:.95em;
+}
+.tab-results button { cursor:pointer; }
+.tab-results button:disabled { opacity:.48; cursor:default; }
+.tab-results button:hover:enabled { background:var(--hover); }
+.tab-results button[aria-pressed=true]:enabled { background:var(--selected); color:var(--accent); }
+.tab-results :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.tab-notice:not(:empty) { color:var(--danger); margin-block:.75em; }
+.tab-results .tab-edit {
+  position:sticky; top:0; background:var(--paper); z-index:1; padding-block:.8em; flex-wrap:wrap;
+}
+.tab-edit input { flex:1 1 10em; padding:.42em .65em; border:1px solid var(--line); border-radius:.6em; }
+.tab-edit button[type=submit]:enabled { color:var(--on-ink); background:var(--on); }
+.tab-edit button[type=submit]:hover:enabled { background:var(--on); filter:brightness(.94); }
+.tab-link {
+  display:grid; align-items:center; grid-template-columns:1.4em minmax(0,1fr) minmax(0,auto);
+  text-align:start; gap:.8em; width:100%; min-height:3.2em; border-radius:.55em; padding:.55em .5em;
+}
+.tab-link .site-name,.tab-link .result-host { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tab-link .result-host { max-width:15em; }
+.tab-link[aria-pressed] .site-mark { border:1px solid var(--off); border-radius:.35em; }
+.tab-link[aria-pressed] .site-mark > * { display:none; }
+.tab-link[aria-pressed=true] .site-mark { background:var(--on); border-color:var(--on); }
+.tab-link[aria-pressed=true] .site-mark::after {
+  content:""; width:.28em; height:.6em; transform:translateY(-.06em) rotate(45deg);
+  border:solid var(--on-ink); border-width:0 2px 2px 0;
+}
+.site-search.has-query:has(.query-line input:focus) .tab-list .tab-link:enabled:nth-child(1 of .tab-link:enabled) { background:var(--hover); }
+.site-search:has(.tab-link:enabled) #search-results li:first-child .site:not(:focus)::before { display:none; }
+@media(max-width:34em) {
+  .tab-link { grid-template-columns:1.4em minmax(0,1fr); gap:.1em .68em; }
+  .tab-link .site-mark { grid-row:span 2; }
+  .tab-link .result-host { grid-column:2; max-width:100%; }
+  .tab-edit input { flex-basis:100%; }
+  .tab-heading { gap:.2em; }
+}

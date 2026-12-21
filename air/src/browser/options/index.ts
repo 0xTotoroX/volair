@@ -9,6 +9,7 @@ import {
 import { everywhere, revoke, setScope, syncPages } from "../core/sites";
 import { actions, combo, speedKeys, validKeys, type SpeedCommand } from "../core/shortcuts";
 import { button, dismiss, el, icon, showError, text, toggle, type Icon } from "../ui/controls";
+import { preferences, setPreference, type Preferences } from "../tabs/preferences";
 
 const heading = document.querySelector("h1")!;
 const panel = document.querySelector<HTMLElement>("#panel")!;
@@ -16,8 +17,7 @@ const nav = document.querySelector("nav")!;
 const pages = { modules:"功能模块", font:"阅读排版", keys:"快捷键", sites:"网站权限" };
 type Section = keyof typeof pages;
 const activeSite = sitePattern(new URL(location.href).searchParams.get("site") ?? undefined);
-const sections = (Object.keys(pages) as Section[]).filter(name =>
-  (name !== "font" || features.includes("reader")) && (name !== "sites" || automatic.length));
+const sections = (Object.keys(pages) as Section[]).filter(name => name!=="font" || features.includes("reader"));
 for (const name of sections) {
   const link = el("a",{attrs:{href:"#"+name}});
   link.append(icon(name),pages[name]);
@@ -68,7 +68,7 @@ async function commit(write:() => Promise<unknown>, control?:HTMLInputElement | 
   }
 }
 
-function modules() {
+function modules(tabs:Preferences) {
   for (const id of features) {
     const line = row(names[id],id);
     line.dataset.tool = id;
@@ -86,6 +86,22 @@ function modules() {
     line.append(input);
     panel.append(line);
   }
+  function tabSwitch(key:keyof Preferences,label:string,glyph?:Icon) {
+    const line = row(label,glyph);
+    line.dataset.tabs = key;
+    const input = toggle(label,tabs[key]);
+    line.title = input.title = key==="enabled" ? "在新标签页的搜索中查看和整理已打开的网页"
+      : "只检查已有网站权限的页面，切回时重新加载";
+    if (key==="idle") line.append(link("权限","sites"));
+    input.onchange = () => {
+      const checked = input.checked;
+      void commit(()=>setPreference(key,checked),input);
+    };
+    line.append(input);
+    panel.append(line);
+  }
+  tabSwitch("enabled","标签页管理","tabs");
+  if (tabs.enabled) tabSwitch("idle","闲置 30 分钟后休眠");
 }
 
 function reader() {
@@ -207,7 +223,7 @@ async function shortcuts(seq:number) {
   panel.append(buttonOpen);
 }
 
-async function sites(seq:number) {
+async function sites(seq:number, tabs:Preferences) {
   for (const id of automatic) {
     const item = state[id];
     const name = id === "speed" ? "倍速快捷键" : "图片悬停预览";
@@ -251,9 +267,22 @@ async function sites(seq:number) {
     }
     panel.append(group);
   }
-  const {origins} = await chrome.permissions.getAll();
+  const [{origins},allowed] = await Promise.all([
+    chrome.permissions.getAll(),
+    tabs.enabled && activeSite ? chrome.permissions.contains({origins:[activeSite]}) : false,
+  ]);
   if (seq !== revision) return;
   const granted = origins?.filter(value => value.startsWith("http")) ?? [];
+  if (tabs.enabled && activeSite && !allowed) {
+    const line = row(new URL(activeSite).hostname);
+    const grant = button("授权本站",undefined,"授权本站");
+    grant.className = "subtle";
+    grant.onclick = () => void commit(async()=>{
+      if (!await chrome.permissions.request({origins:[activeSite]})) throw Error("未获得本站权限");
+    },grant);
+    line.append(grant);
+    panel.append(text("h2","标签页休眠"),line);
+  }
   if (!activeSite) {
     const help = el("details",{className:"scope-help"});
     help.append(el("summary",{text:"如何只授权一个网站？"}),
@@ -267,7 +296,7 @@ async function sites(seq:number) {
     const line = row(all ? "所有网站" : pattern.replace(/\/\*$/,""));
     const remove = button("撤销权限",undefined,"撤销权限");
     remove.className = "subtle revoke";
-    remove.title = "撤销后，该范围内的倍速快捷键和图片悬停都会停用";
+    remove.title = "撤销后，该范围内的倍速快捷键、图片悬停和标签页休眠都会停用";
     remove.onclick = () => void commit(() => revoke(pattern), remove);
     line.append(remove);
     panel.append(line);
@@ -281,7 +310,7 @@ async function draw() {
   const section = sections.find(name => "#"+name === location.hash) ?? "modules";
   const focus = document.activeElement?.getAttribute("aria-label");
   try {
-    const fresh = await readAll();
+    const [fresh,tabs] = await Promise.all([readAll(),preferences()]);
     if (seq !== revision) return;
     state = fresh;
     cancelRecording?.();
@@ -291,10 +320,10 @@ async function draw() {
       else link.removeAttribute("aria-current");
     }
     panel.replaceChildren();
-    if (section === "modules") modules();
+    if (section === "modules") modules(tabs);
     if (section === "font") reader();
     if (section === "keys") await shortcuts(seq);
-    if (section === "sites") await sites(seq);
+    if (section === "sites") await sites(seq,tabs);
     if (seq === revision && focus) {
       Array.from(panel.querySelectorAll<HTMLElement>("[aria-label]"))
         .find(el => el.getAttribute("aria-label") === focus)?.focus({preventScroll:true});

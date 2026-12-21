@@ -6,6 +6,7 @@ import { el } from "../../utils";
 export { el };
 
 const paths = {
+  tabs: "M5 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM6 4h12M3 12h18",
   reader: "M12 6Q7 3 2.5 5v14Q7 17 12 20Q17 17 21.5 19V5Q17 3 12 6v14",
   outline: "M3 5h2m4 0h12M3 12h2m4 0h9M3 19h2m4 0h12",
   speed: "M3 18a10 10 0 1 1 18 0M12 14l5-6M13.5 15a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M5.5 13h1M8 8l.7.8",

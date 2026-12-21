@@ -39,7 +39,7 @@ const shortcuts = {_execute_action: ["打开 Air","A"], reader: ["切换阅读�
 export const browserManifest = {
   manifest_version: 3, name: "Air", version: "1.0.0",
   version_name: "1.1.0 开发版",
-  description: "在新标签页整理收藏，按需开启阅读、大纲、视频和图片工具。",
+  description: "在新标签页查找打开的网页、整理任务和收藏，按需开启阅读、大纲、视频及图片工具。",
   icons,
   chrome_url_overrides: { newtab: "newtab.html" },
   action: { default_title: "Air · 网页工具", default_icon: icons },
@@ -51,5 +51,6 @@ export const browserManifest = {
       ...(key ? {suggested_key:{default:"Alt+Shift+"+key, mac:"MacCtrl+Shift+"+key}} : {}),
     }])),
   permissions: ["favicon", "activeTab", "scripting", "storage"],
+  optional_permissions: ["tabs", "tabGroups", "alarms"],
   optional_host_permissions: ["https://*/*", "http://*/*"],
 };
