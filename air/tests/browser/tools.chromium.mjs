@@ -439,7 +439,11 @@ async function test() {
     return v.currentTime>.6 && v.currentTime<1.4 && !v.paused;
   });
   await clickPopup('.picture button[aria-label="暂停"]');
-  await web.waitForFunction(()=>document.querySelector("video").paused);
+  // 暂停可能早于本次拖动的 seeked。等媒体实际定位完毕，再严格核对退出前后的进度。
+  await web.waitForFunction(()=>{
+    const v=document.querySelector("video");
+    return v.paused && !v.seeking && v.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA;
+  });
   const pausedAt = await web.locator("video").evaluate(v=>v.currentTime);
   await closePopup();
   await toggle("pip");
