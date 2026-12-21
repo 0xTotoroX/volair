@@ -214,3 +214,17 @@ test("不接管其他窗口、共享、同名冲突、已改名和混合主题�
   list.push(tab(5,{groupId:9,url:"https://other.test"}));
   expect(plan([g])).toHaveLength(0);
 });
+
+test("已登记的组夹有外站页时只接收仍占多数的原站页面",()=>{
+  const g:chrome.tabGroups.TabGroup={id:9,color:"purple",shared:false,windowId:1,title:"示例新闻",collapsed:false};
+  const list=[tab(1,{groupId:9}),tab(2,{groupId:9}),tab(3,{groupId:9,url:"https://other.test/3"}),
+    tab(4),tab(5,{url:"https://other.test/5"})];
+  const known=new Map([[9,"guide.test"]]);
+  const plans=candidates(list,[g],new Set(),known);
+  expect(plans.map(p=>[p.target,p.tabs.map(t=>t.id)])).toEqual([[9,[4]]]);
+  expect(candidates(list,[g],new Set())).toHaveLength(0);
+  expect(candidates(list.slice(1),[g],new Set(),known)).toHaveLength(0);
+  expect(candidates(list,[{...g,shared:true}],new Set(),known)).toHaveLength(0);
+  expect(candidates(list,[{...g,windowId:2}],new Set(),known)).toHaveLength(0);
+  expect(candidates(list,[g,{...g,id:10}],new Set(),known)).toHaveLength(0);
+});

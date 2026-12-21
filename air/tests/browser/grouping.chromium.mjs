@@ -97,6 +97,14 @@ try {
   console.log("通过 · 按开关处理已有三页，两个视频保持原位，焦点不变");
   const more=await create("news.test",5,3);
   assert.deepEqual((await wait("示例新闻",8)).ids,[...news,...more]);
+  const [external]=await create("external.test",1);
+  await page.evaluate(({groupId,tabIds})=>chrome.tabs.group({groupId,tabIds}),{groupId:group.id,tabIds:[external]});
+  const [extra]=await create("news.test",1,42);
+  const mixed=await wait("示例新闻",10);
+  assert.equal(mixed.group.id,group.id);
+  assert(mixed.ids.includes(external) && mixed.ids.includes(extra));
+  await page.evaluate(ids=>chrome.tabs.ungroup(ids),[external,extra]);
+  console.log("通过 · 末尾混入外站页后原组继续接收本站，保留外站页");
   await page.evaluate(id=>chrome.tabs.ungroup(id),news[1]);
   await create("news.test",1,8);
   await delay();

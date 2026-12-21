@@ -25,13 +25,16 @@ async function snapshot() {
     if (!keys.has(value)) keys.set(value,token(value));
     return keys.get(value)!;
   };
-  const examples = new Map(tabs.filter(t=>titles.has(t.groupId)).map(t=>[t.groupId,siteOf(t)]));
-  const pairs = await Promise.all([...examples].map(async([id,site])=>({
-    id,site,name:prefix+"name."+await key(titles.get(id)!),host:site && prefix+"site."+await key(site),
-  })));
+  // 同组最后一页可能来自外站。用组名与站点的双向记录确认归属，不依赖标签顺序。
+  const pairs = await Promise.all(tabs.filter(t=>titles.has(t.groupId)).map(async tab=>{
+    const id = tab.groupId, site = siteOf(tab);
+    return {id,site,name:prefix+"name."+await key(titles.get(id)!),host:site && prefix+"site."+await key(site)};
+  }));
   if (pairs.length) {
-    const registrations = await chrome.storage.local.get(pairs.map(p=>p.name));
-    for (const p of pairs) if (p.site && registrations[p.name]===p.host) known.set(p.id,p.site);
+    const registrations = await chrome.storage.local.get([...new Set(pairs.flatMap(p=>p.host?[p.name,p.host]:[]))]);
+    for (const p of pairs) {
+      if (p.site && p.host && registrations[p.name]===p.host && registrations[p.host]===p.name) known.set(p.id,p.site);
+    }
   }
   return candidates(tabs,groups,excluded,known);
 }
