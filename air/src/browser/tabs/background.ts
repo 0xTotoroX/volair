@@ -1,7 +1,8 @@
 // [INPUT] 可选标签权限、设置变化、浏览器启动及定时唤醒。
-// [OUTPUT] 维护休眠时钟，标签离开时释放临时任务。
+// [OUTPUT] 按需启用同站归组，维护休眠时钟，标签离开时释放临时任务。
 // [POS] 浏览器后台唯一装配点，按设置对账。
 // [PROTOCOL] 停用后清除临时状态，不删除原生标签页和分组。
+import { excludedPrefix, registerGrouping } from "./grouping";
 import { idleAlarm, sleepIdle } from "./idle";
 import { access, clearTasks, cursorKey, preferences, tabKey, taskPrefix } from "./preferences";
 
@@ -33,6 +34,7 @@ function sync() {
   return pending;
 }
 export function registerTabs() {
+  registerGrouping();
   listen();
   chrome.runtime.onInstalled.addListener(()=>{ void sync(); });
   chrome.runtime.onStartup.addListener(()=>{ void sync(); });
@@ -59,7 +61,7 @@ export function registerTabs() {
     return true;
   });
   function release(id:number) { void chrome.storage.session.remove(taskPrefix+id); }
-  chrome.tabs.onRemoved.addListener(release);
+  chrome.tabs.onRemoved.addListener(id=>{ void chrome.storage.session.remove([taskPrefix+id,excludedPrefix+id]); });
   chrome.tabs.onDetached.addListener(release);
   // 部分浏览器休眠时替换底层标签编号，窗口和标签栏位置不变。
   chrome.tabs.onReplaced.addListener((added,removed)=>{

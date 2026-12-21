@@ -157,7 +157,7 @@ try {
   assert.equal(await duplicates.count(),0);
   assert.deepEqual(await tabs(),ids);
   assert.deepEqual(await groups(),[[group,"参考资料"]]);
-  assert.deepEqual(await options.evaluate(()=>chrome.storage.local.get("air.tabs.v1")),{"air.tabs.v1":{enabled:true,idle:true}});
+  assert.deepEqual(await options.evaluate(()=>chrome.storage.local.get("air.tabs.v1")),{"air.tabs.v1":{enabled:true,group:false,idle:true}});
   const tasks=()=>options.evaluate(async()=>Object.entries(await chrome.storage.session.get(null)).filter(([k])=>k.startsWith("air.task.")));
   assert.deepEqual((await tasks()).map(([,v])=>v),["海岸项目","海岸项目"]);
   assert.equal(await home.evaluate(()=>localStorage.getItem("air.bookmarks.v1")),null);

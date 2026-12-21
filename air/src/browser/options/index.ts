@@ -1,5 +1,5 @@
 // [INPUT] 本机功能开关、当前站点与浏览器许可。
-// [OUTPUT] 立即保存的独立配置、排版预览、快捷键录入与授权管理。
+// [OUTPUT] 独立的同站分组和休眠设置、排版预览、快捷键录入与授权管理。
 // [POS] 扩展选项页。与首页收藏和用户真实网页分别运行。
 // [PROTOCOL] 切换页面或操作过快时，迟到的结果不能覆盖当前值。
 import {
@@ -91,6 +91,7 @@ function modules(tabs:Preferences) {
     line.dataset.tabs = key;
     const input = toggle(label,tabs[key]);
     line.title = input.title = key==="enabled" ? "在新标签页的搜索中查看和整理已打开的网页"
+      : key==="group" ? "同一窗口满 3 页时归入浏览器分组，已收起的组请从浏览器重新打开"
       : "只检查已有网站权限的页面，切回时重新加载";
     if (key==="idle") line.append(link("权限","sites"));
     input.onchange = () => {
@@ -101,7 +102,10 @@ function modules(tabs:Preferences) {
     panel.append(line);
   }
   tabSwitch("enabled","标签页管理","tabs");
-  if (tabs.enabled) tabSwitch("idle","闲置 30 分钟后休眠");
+  if (tabs.enabled) {
+    tabSwitch("group","同站 3 页自动分组");
+    tabSwitch("idle","闲置 30 分钟后休眠");
+  }
 }
 
 function reader() {

@@ -4,6 +4,7 @@
 // [PROTOCOL] 禁止在日常浏览器中执行测试。
 import { expect, test } from "bun:test";
 import { browserManifest } from "./browser-package.mjs";
+import { candidates } from "./src/browser/tabs/site-groups";
 import { duplicateSets, samePage, sections, type Page } from "./src/browser/tabs/model";
 import { eligible, limit, sleepIdle } from "./src/browser/tabs/idle";
 import { access, clearTasks, preferences, setPreference, tabKey, taskPrefix } from "./src/browser/tabs/preferences";
@@ -124,7 +125,7 @@ function fake() {
 }
 
 test("默认关闭，拒绝权限、没有网站和后台同步失败时保持原状态",()=>simulate(async ({gates,local})=>{
-  expect(await preferences()).toEqual({enabled:false,idle:false});
+  expect(await preferences()).toEqual({enabled:false,group:false,idle:false});
   gates.access=false;
   await expect(setPreference("enabled",true)).rejects.toThrow("未获得");
   expect(local[tabKey]).toBeUndefined();
@@ -135,11 +136,11 @@ test("默认关闭，拒绝权限、没有网站和后台同步失败时保持�
   gates.sites=true;
   gates.sync=false;
   await expect(setPreference("idle",true)).rejects.toThrow("未能生效");
-  expect(local[tabKey]).toEqual({enabled:true,idle:false});
+  expect(local[tabKey]).toEqual({enabled:true,group:false,idle:false});
   gates.sync=true;
   await setPreference("idle",true);
   gates.access=false;
-  expect(await preferences()).toEqual({enabled:false,idle:false});
+  expect(await preferences()).toEqual({enabled:false,group:false,idle:false});
 }));
 
 test("轮流检查，每批最多八页，跳过任务且不保存网址，停用清理只限本模块",()=>simulate(async state=>{
@@ -155,7 +156,7 @@ test("轮流检查，每批最多八页，跳过任务且不保存网址，停�
   await clearTasks();
   expect(state.session).toEqual({unrelated:"keep"});
   await setPreference("enabled",false);
-  expect(state.local[tabKey]).toEqual({enabled:false,idle:false});
+  expect(state.local[tabKey]).toEqual({enabled:false,group:false,idle:false});
 }));
 
 test("页面检查后切换、跳转、加入任务、关闭或撤权，均不丢弃原页",()=>simulate(async state=>{
@@ -174,3 +175,42 @@ test("页面检查后切换、跳转、加入任务、关闭或撤权，均不�
   expect(state.inspected).toHaveLength(6);
   expect(state.discarded).toEqual([]);
 }));
+
+test("同站分组与休眠独立，升级和关闭总开关时不自动开启分组",()=>simulate(async state=>{
+  state.local[tabKey]={enabled:true,idle:true};
+  expect((await preferences()).group).toBeFalse();
+  await setPreference("group",true);
+  expect(await preferences()).toEqual({enabled:true,group:true,idle:true});
+  await setPreference("idle",false);
+  expect(await preferences()).toEqual({enabled:true,group:true,idle:false});
+  await setPreference("enabled",false);
+  await setPreference("enabled",true);
+  expect(await preferences()).toEqual({enabled:true,group:false,idle:false});
+}));
+
+test("三个同站页才建原生组，去掉 www，按多数文章尾缀识别中文站名",()=>{
+  const items=[tab(1,{title:"示例新闻"}),tab(2,{title:"科技 - 示例新闻"}),
+    tab(3,{title:"电影 - 示例新闻",url:"https://www.guide.test/3"})];
+  const plans=(list:chrome.tabs.Tab[],excluded=new Set<number>())=>candidates(list,[],excluded);
+  expect(plans(items)[0].title).toBe("示例新闻");
+  expect(plans(items.slice(0,2))).toHaveLength(0);
+  expect(plans(items,new Set([3]))).toHaveLength(0);
+  for (const change of [{url:"https://docs.guide.test/a"},{url:"https://guide.test:8443/"},
+    {url:"about:blank"},{pinned:true},{discarded:true},{incognito:true},{splitViewId:0},
+    {windowId:2},{pendingUrl:"https://guide.test/b"},{status:"loading" as const}]) {
+    expect(plans([items[0],items[1],tab(3,change)])).toHaveLength(0);
+  }
+});
+
+test("不接管其他窗口、共享、同名冲突、已改名和混合主题的组",()=>{
+  const g:chrome.tabGroups.TabGroup={id:9,color:"blue",shared:false,windowId:1,title:"guide.test",collapsed:false};
+  const list=[tab(1),tab(2),tab(3),tab(4,{groupId:9})];
+  const plan=(groups:chrome.tabGroups.TabGroup[])=>candidates(list,groups,new Set());
+  expect(plan([g])[0].target).toBe(9);
+  for (const patch of [{windowId:2},{shared:true},{title:"手动任务"}]) {
+    expect(plan([{...g,...patch}])).toHaveLength(0);
+  }
+  expect(plan([g,{...g,id:10,title:" GUIDE.test "}])).toHaveLength(0);
+  list.push(tab(5,{groupId:9,url:"https://other.test"}));
+  expect(plan([g])).toHaveLength(0);
+});
