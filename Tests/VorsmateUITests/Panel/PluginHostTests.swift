@@ -1,5 +1,5 @@
 // [INPUT]: 内置与可选资源计数插件、AppModel、PanelView 与临时配置存储。
-// [OUTPUT]: 全组合顺序、幂等启停、持久化失败、防锁屏恢复、同一身份的额度缓存、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
+// [OUTPUT]: 边界/成对/分类/多模块顺序与启停、幂等启停、持久化失败、防锁屏恢复、同一身份的额度缓存、禁用不刷新、时间对照按序分组与跨分类指示点响应式刷新测试。
 // [POS]: 内置宿主生命周期与主面板组织回归，不调用设备 API。
 // [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import Combine
@@ -13,11 +13,9 @@ import VorsmateSystem
 @Suite("插件宿主")
 @MainActor
 struct PluginHostTests {
-    // 一次验证一批组合，让主线程有机会处理其他测试的事件，避免每个掩码都注册一个用例。
-    @Test(
-        "任意组合保留顺序且关闭立即释放资源", .serialized,
-        arguments: stride(from: 0, to: 1 << PluginID.allCases.count, by: 256).map { $0 })
-    func combinations(firstMask: Int) throws {
+    // 覆盖全开/全关、单插件边界、任意两插件成对组合、按分类组合及确定性伪随机子集，避免随插件数按 2^N 指数膨胀。
+    @Test("边界、成对、分类及多模块组合保留顺序且关闭立即释放资源")
+    func combinations() throws {
         let ids = PluginID.allCases
         let probes = ids.map { PluginProbe(id: $0) }
         var saved: Set<PluginID> = []
@@ -25,8 +23,8 @@ struct PluginHostTests {
         host.panelDidChangeVisibility(true)
         host.start()
         defer { host.stop() }
-        for mask in firstMask..<min(firstMask + 256, 1 << ids.count) {
-            let disabled = Set(ids.enumerated().compactMap { (mask & (1 << $0.offset)) == 0 ? nil : $0.element })
+
+        func verify(disabled: Set<PluginID>, label: String) throws {
             for id in saved.symmetricDifference(disabled) {
                 try host.setEnabled(!disabled.contains(id), for: id)
             }
@@ -37,10 +35,68 @@ struct PluginHostTests {
                         && probe.shows == probe.starts && probe.visible == enabled
                 })
             else {
-                Issue.record("组合 \(mask) 的启用顺序、保存或显隐分发不正确")
+                Issue.record("组合 \(label) 的启用顺序、保存或显隐分发不正确")
                 return
             }
         }
+
+        try verify(disabled: [], label: "all-enabled")
+        try verify(disabled: Set(ids), label: "all-disabled")
+        for id in ids {
+            try verify(disabled: [id], label: "single-disabled-\(id.rawValue)")
+            try verify(disabled: Set(ids).subtracting([id]), label: "single-enabled-\(id.rawValue)")
+        }
+
+        for first in 0..<ids.count {
+            for second in (first + 1)..<ids.count {
+                let pair: Set<PluginID> = [ids[first], ids[second]]
+                try verify(disabled: pair, label: "pair-disabled-\(first)-\(second)")
+                try verify(disabled: Set(ids).subtracting(pair), label: "pair-enabled-\(first)-\(second)")
+            }
+        }
+
+        let categories = PluginCategory.allCases
+        for categoryMask in 0..<(1 << categories.count) {
+            let disabledCategories = Set(
+                categories.enumerated().compactMap { (categoryMask & (1 << $0.offset)) == 0 ? nil : $0.element })
+            let disabled = Set(ids.filter { disabledCategories.contains($0.defaultCategory) })
+            try verify(disabled: disabled, label: "category-\(categoryMask)")
+        }
+        for count in 1..<ids.count {
+            try verify(disabled: Set(ids.prefix(count)), label: "prefix-\(count)")
+        }
+        try verify(
+            disabled: Set(ids.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element : nil }),
+            label: "even")
+        try verify(
+            disabled: Set(ids.enumerated().compactMap { !$0.offset.isMultiple(of: 2) ? $0.element : nil }),
+            label: "odd")
+
+        var state: UInt64 = 0x564F_4C41_4952_2026
+        let fullMask = (UInt64(1) << UInt64(ids.count)) - 1
+        for step in 0..<256 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            let mask = (z ^ (z >> 31)) & fullMask
+            let disabled = Set(
+                ids.enumerated().compactMap { (mask & (UInt64(1) << UInt64($0.offset))) == 0 ? nil : $0.element })
+            if step.isMultiple(of: 2) {
+                try verify(disabled: disabled, label: "random-toggle-\(step)")
+            } else {
+                saved = disabled
+                host.applyDisabled(disabled)
+                #expect(host.enabledIDs == ids.filter { !disabled.contains($0) })
+                #expect(
+                    probes.allSatisfy { probe in
+                        let enabled = !disabled.contains(probe.id)
+                        return probe.starts - probe.stops == (enabled ? 1 : 0)
+                            && probe.shows == probe.starts && probe.visible == enabled
+                    })
+            }
+        }
+
         host.stop()
         host.stop()
         #expect(probes.allSatisfy { $0.stops == $0.starts })

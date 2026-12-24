@@ -1,13 +1,33 @@
 # [INPUT]: Swift 源码、测试、格式配置、打包脚本与只读发行查询凭据。
-# [OUTPUT]: macOS 构建与测试结果，不上传可分发应用或签名凭据。
-# [POS]: pull request / main 的只读验证入口。
+# [OUTPUT]: macOS 格式、测试、本机发行构建与许可核对；手动触发时额外验证 Universal 双架构包、连接器与 DMG，不上传可分发应用或签名凭据。
+# [POS]: pull request / main 的只读验证入口；跳过仅修改 Air、官网与文档的提交。
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'air/**'
+      - 'website/**'
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'DESIGN.md'
+      - 'README.md'
+      - 'README.en.md'
+      - 'CONTRIBUTING.md'
+      - 'SECURITY.md'
   pull_request:
+    paths-ignore:
+      - 'air/**'
+      - 'website/**'
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'DESIGN.md'
+      - 'README.md'
+      - 'README.en.md'
+      - 'CONTRIBUTING.md'
+      - 'SECURITY.md'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +42,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Toolchain
@@ -32,9 +52,13 @@ jobs:
       - name: Swift format
         run: xcrun swift-format lint --strict --recursive --configuration .swift-format Package.swift Sources Tests scripts/make-icon.swift scripts/verify-update.swift
       - name: Tests
-        # AppKit tests share the main actor with the exhaustive module lifecycle checks.
+        # AppKit tests share the main actor with the module lifecycle checks.
         run: swift test --no-parallel --explicit-target-dependency-import-check error
+      - name: Build native release app
+        if: github.event_name != 'workflow_dispatch'
+        run: bash scripts/build.sh
       - name: Build universal app with the latest stable Reminders Connector
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build.sh --universal
@@ -43,7 +67,9 @@ jobs:
           cmp LICENSE dist/Vorsmate.app/Contents/Resources/License/LICENSE
           cmp THIRD_PARTY_NOTICES.md dist/Vorsmate.app/Contents/Resources/License/THIRD_PARTY_NOTICES.md
           cmp LICENSES/macos-fan-control-MIT.txt dist/Vorsmate.app/Contents/Resources/License/LICENSES/macos-fan-control-MIT.txt
+          cmp LICENSES/Sparkle-LICENSE.txt dist/Vorsmate.app/Contents/Resources/License/LICENSES/Sparkle-LICENSE.txt
       - name: Package disk image
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/package.sh

@@ -8,7 +8,7 @@
 - Updates/UpdateSessionTests.swift：可推进等待器覆盖检查前卡住、下载停滞 / 续期、立即确认框架错误、安全重试、旧回调隔离、后台安静失败与安装阶段保护，不请求网络或真实安装。
 
 - MissionControl/MissionControlClickTests.swift：缩略图重排、按下松开配对、普通点击透传与重复点击拦截。
-- Panel/PluginHostTests.swift：Agent 额度刷新失败保留原时间、恢复后清除错误、隐藏后清除缓存和拒绝迟到结果、分批遍历全部启停组合、可见时逐项切换及隐藏时停止转发界面变化、时间对照调序及待办一级分类预览、保存失败不改运行态、禁用跨实例恢复。
+- Panel/PluginHostTests.swift：Agent 额度刷新失败保留原时间、恢复后清除错误、隐藏后清除缓存和拒绝迟到结果、覆盖边界/成对/分类及固定种子多模块启停组合与批量差量切换、可见时逐项切换及隐藏时停止转发界面变化、时间对照调序及待办一级分类预览、保存失败不改运行态、禁用跨实例恢复。
 - Panel/AgentQuotaOwnershipTests.swift：双账号切换、外部登录变化、同帧快速关开、未知身份、同号失败、并行身份复核、迟到回复，以及双列读数缺项和真实零值。
 - Panel/WidgetSectionTests.swift：自定义信息跨日、出错后恢复、多源本机配置、跨来源悬停与复位、窄面板与深浅外观。
 - Panel/TimeAlignmentTests.swift：时刻带整点、23/25 小时日、非整点时差和游标两端。
